@@ -175,13 +175,16 @@ export class GameEngine {
       const mod = await import('./renderer3d');
       if (!mod.isWebGLHardwareSupported()) {
         this.webglAvailable = false;
+        this.callbacks.onToast('WebGL no está disponible en este navegador.');
         return;
       }
       this.webglAvailable = true;
       const parent = this.canvas.parentElement;
       if (parent && !this.renderer3d) {
         this.renderer3d = new mod.Renderer3D(parent);
-        this.renderer3d.setGraphicsQuality(this.graphicsQuality);
+        // Si es una GPU de bajo rendimiento/software, usar calidad 'low' en 3D (sin caer jamás al modo 2D)
+        const effectiveQuality = mod.isLowPowerWebGL() ? 'low' : this.graphicsQuality;
+        this.renderer3d.setGraphicsQuality(effectiveQuality);
         this.renderer3d.resize(
           this.world.viewportWidth,
           this.world.viewportHeight,
@@ -573,7 +576,7 @@ export class GameEngine {
     const shakeY = this.world.shakeTime > 0 ? (Math.random() - 0.5) * this.world.shakeMag * 2 : 0;
     const touch = this.input.getTouchState();
 
-    if (this.world.tier >= 1 && this.renderer3d) {
+    if (this.renderer3d) {
       this.renderer3d.setVisible(true);
       const state3d = this.renderStateBuilder.build(this.world, shakeX, shakeY);
       this.renderer3d.render(state3d);
@@ -586,17 +589,9 @@ export class GameEngine {
       return;
     }
 
-    // Mientras Three.js termina de inicializar en un equipo con WebGL, no destellar el modo 2D heredado
-    if (this.world.tier >= 1 && this.webglAvailable !== false) {
-      const ctx2d = this.canvas.getContext('2d');
-      ctx2d?.clearRect(0, 0, this.canvas.width, this.canvas.height);
-      return;
-    }
-
-    if (this.renderer3d) {
-      this.renderer3d.setVisible(false);
-    }
-    this.renderer2d.renderScene(this.world, touch, shakeX, shakeY);
+    // Modo 2D heredado eliminado: limpiar el canvas overlay mientras Three.js inicializa
+    const ctx2d = this.canvas.getContext('2d');
+    ctx2d?.clearRect(0, 0, this.canvas.width, this.canvas.height);
   }
 
   public dispose(): void {

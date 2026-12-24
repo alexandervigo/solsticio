@@ -201,12 +201,12 @@ export class Renderer3D {
     this.entitySync = new EntitySync3D(this.scene, this.materials);
     this.vfxPools = new VfxPools3D(this.scene, this.materials, this.glowTex, this.alchemySealTex);
 
-    // Post-procesado HDR: MSAA 4× en desktop WebGL2; en pantallas táctiles/iOS usar render directo o FBO nítido 2× para evitar blur en Safari
+    // Post-procesado HDR: MSAA 4× en desktop WebGL2; en táctiles/WebGL1 usar UnsignedByteType seguro para nunca fallar al crear el renderer
     const isCoarseTouch =
       typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
     const isWebGL2 = this.renderer.capabilities.isWebGL2;
     this.composerTarget = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
-      type: isCoarseTouch ? THREE.UnsignedByteType : THREE.HalfFloatType,
+      type: isWebGL2 && !isCoarseTouch ? THREE.HalfFloatType : THREE.UnsignedByteType,
       samples: isWebGL2 && !isCoarseTouch ? 4 : 0,
     });
     this.composer = new EffectComposer(this.renderer, this.composerTarget);
