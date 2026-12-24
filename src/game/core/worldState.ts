@@ -1,0 +1,279 @@
+import { CHARACTER_MAP } from '../catalog';
+import type { CharacterId, PassiveId, PerformanceTier, SaveData, WeaponId } from '../types';
+import type {
+  AlchemySeal,
+  ArcaneBeam,
+  Brazier,
+  DashStreak,
+  Enemy,
+  FireZone,
+  FloatingText,
+  Gem,
+  GravityWell,
+  LightningBolt,
+  Particle,
+  Pickup,
+  Projectile,
+  Shockwave,
+  SlashEffect,
+  ThrownFlask,
+} from './entities';
+
+export const PLAYER_TIMINGS = {
+  attackAnimDuration: 0.28,
+  spinAnimDuration: 0.52,
+  dodgeDuration: 0.16,
+  dodgeCooldownMax: 0.95,
+} as const;
+
+export interface PlayerState {
+  characterId: CharacterId;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  facingX: number;
+  facingY: number;
+  isMoving: boolean;
+  hp: number;
+  maxHp: number;
+  invulnTimer: number;
+  xp: number;
+  xpNext: number;
+  level: number;
+  orbAngle: number;
+  walkAnim: number;
+  attackAnimTimer: number;
+  spinAnimTimer: number;
+  dodgeTimer: number;
+  dodgeCooldown: number;
+  dodgeDirX: number;
+  dodgeDirY: number;
+  dodgeTrailTick: number;
+}
+
+export interface DirectorState {
+  spawnTimer: number;
+  brazierTimer: number;
+  nextMiniBossTime: number;
+  bossSpawned: boolean;
+  waveAnnounced: number;
+}
+
+export interface WorldState {
+  running: boolean;
+  paused: boolean;
+  endlessMode: boolean;
+  godMode: boolean;
+  reducedMotion: boolean;
+  tier: PerformanceTier;
+  currentFps: number;
+  elapsed: number;
+  kills: number;
+  runGold: number;
+  shakeTime: number;
+  shakeMag: number;
+  viewportWidth: number;
+  viewportHeight: number;
+  saveSnapshot: SaveData;
+
+  player: PlayerState;
+  director: DirectorState;
+
+  weaponLevels: Map<WeaponId, number>;
+  evolvedWeapons: Set<WeaponId>;
+  weaponTimers: Map<WeaponId, number>;
+  passiveLevels: Map<PassiveId, number>;
+
+  nextEnemyId: number;
+  enemies: Enemy[];
+  projectiles: Projectile[];
+  slashes: SlashEffect[];
+  fireZones: FireZone[];
+  thrownFlasks: ThrownFlask[];
+  shockwaves: Shockwave[];
+  bolts: LightningBolt[];
+  beams: ArcaneBeam[];
+  vortices: GravityWell[];
+  alchemySeals: AlchemySeal[];
+  dashStreaks: DashStreak[];
+  gems: Gem[];
+  pickups: Pickup[];
+  braziers: Brazier[];
+  particles: Particle[];
+  floatingTexts: FloatingText[];
+}
+
+const EMPTY_SAVE: SaveData = {
+  gold: 0,
+  bestTime: 0,
+  bestKills: 0,
+  victories: 0,
+  metaLevels: { vitality: 0, might: 0, swiftness: 0, greed: 0 },
+  muted: false,
+  lightMode: false,
+};
+
+export function createWorldState(reducedMotion = false): WorldState {
+  return {
+    running: false,
+    paused: false,
+    endlessMode: false,
+    godMode: false,
+    reducedMotion,
+    tier: 2,
+    currentFps: 60,
+    elapsed: 0,
+    kills: 0,
+    runGold: 0,
+    shakeTime: 0,
+    shakeMag: 0,
+    viewportWidth: 1280,
+    viewportHeight: 720,
+    saveSnapshot: structuredClone(EMPTY_SAVE),
+    player: {
+      characterId: 'vaelen',
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      facingX: 1,
+      facingY: 0,
+      isMoving: false,
+      hp: 100,
+      maxHp: 100,
+      invulnTimer: 0,
+      xp: 0,
+      xpNext: 8,
+      level: 1,
+      orbAngle: 0,
+      walkAnim: 0,
+      attackAnimTimer: 0,
+      spinAnimTimer: 0,
+      dodgeTimer: 0,
+      dodgeCooldown: 0,
+      dodgeDirX: 1,
+      dodgeDirY: 0,
+      dodgeTrailTick: 0,
+    },
+    director: {
+      spawnTimer: 0.2,
+      brazierTimer: 3,
+      nextMiniBossTime: 110,
+      bossSpawned: false,
+      waveAnnounced: 0,
+    },
+    weaponLevels: new Map(),
+    evolvedWeapons: new Set(),
+    weaponTimers: new Map(),
+    passiveLevels: new Map(),
+    nextEnemyId: 1,
+    enemies: [],
+    projectiles: [],
+    slashes: [],
+    fireZones: [],
+    thrownFlasks: [],
+    shockwaves: [],
+    bolts: [],
+    beams: [],
+    vortices: [],
+    alchemySeals: [],
+    dashStreaks: [],
+    gems: [],
+    pickups: [],
+    braziers: [],
+    particles: [],
+    floatingTexts: [],
+  };
+}
+
+export function resetWorldForRun(
+  world: WorldState,
+  characterId: CharacterId,
+  save: SaveData
+): void {
+  const char = CHARACTER_MAP[characterId];
+  const maxHp = char.stats.maxHp + save.metaLevels.vitality * 15;
+
+  world.saveSnapshot = save;
+  world.elapsed = 0;
+  world.kills = 0;
+  world.runGold = 0;
+  world.shakeTime = 0;
+  world.shakeMag = 0;
+  world.endlessMode = false;
+  world.tier = 2;
+
+  world.player = {
+    characterId,
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    facingX: 1,
+    facingY: 0,
+    isMoving: false,
+    hp: maxHp,
+    maxHp,
+    invulnTimer: 0,
+    xp: 0,
+    xpNext: 8,
+    level: 1,
+    orbAngle: 0,
+    walkAnim: 0,
+    attackAnimTimer: 0,
+    spinAnimTimer: 0,
+    dodgeTimer: 0,
+    dodgeCooldown: 0,
+    dodgeDirX: 1,
+    dodgeDirY: 0,
+    dodgeTrailTick: 0,
+  };
+
+  world.weaponLevels.clear();
+  world.evolvedWeapons.clear();
+  world.weaponTimers.clear();
+  world.passiveLevels.clear();
+
+  world.weaponLevels.set(char.startWeapon, 1);
+  world.weaponTimers.set(char.startWeapon, 0.15);
+
+  world.enemies.length = 0;
+  world.projectiles.length = 0;
+  world.slashes.length = 0;
+  world.fireZones.length = 0;
+  world.thrownFlasks.length = 0;
+  world.shockwaves.length = 0;
+  world.bolts.length = 0;
+  world.beams.length = 0;
+  world.vortices.length = 0;
+  world.alchemySeals.length = 0;
+  world.dashStreaks.length = 0;
+  world.gems.length = 0;
+  world.pickups.length = 0;
+  world.braziers.length = 0;
+  world.particles.length = 0;
+  world.floatingTexts.length = 0;
+
+  world.director = {
+    spawnTimer: 0.2,
+    brazierTimer: 3,
+    nextMiniBossTime: 110,
+    bossSpawned: false,
+    waveAnnounced: 0,
+  };
+
+  // Initial braziers around spawn
+  for (let i = 0; i < 4; i++) {
+    const ang = (Math.PI * 2 * i) / 4 + 0.4;
+    world.braziers.push({
+      x: Math.cos(ang) * 320,
+      y: Math.sin(ang) * 320,
+      hp: 20,
+      hitFlash: 0,
+    });
+  }
+
+  world.running = true;
+  world.paused = false;
+}

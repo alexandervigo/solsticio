@@ -1,0 +1,139 @@
+import type { SoundEngine } from '../audio';
+import { PLAYER_TIMINGS, type WorldState } from '../core/worldState';
+import { getMoveSpeed } from './stats';
+
+function getDodgeColor(characterId: WorldState['player']['characterId']): string {
+  if (characterId === 'lyra') return '#56F0D2';
+  if (characterId === 'kael') return '#FF4C4C';
+  return '#F6D38B';
+}
+
+export function triggerPlayerDodge(
+  world: WorldState,
+  sound: SoundEngine,
+  dx: number,
+  dy: number
+): void {
+  const p = world.player;
+  if (p.dodgeCooldown > 0 || p.dodgeTimer > 0) return;
+
+  const d = Math.hypot(dx, dy);
+  p.dodgeDirX = d > 0 ? dx / d : p.facingX;
+  p.dodgeDirY = d > 0 ? dy / d : p.facingY;
+  p.dodgeTimer = PLAYER_TIMINGS.dodgeDuration;
+  p.dodgeCooldown = PLAYER_TIMINGS.dodgeCooldownMax;
+  p.dodgeTrailTick = 0;
+  p.invulnTimer = Math.max(p.invulnTimer, 0.28);
+  sound.playSlash(false);
+
+  const dashAngle = Math.atan2(p.dodgeDirY, p.dodgeDirX);
+  const dodgeColor = getDodgeColor(p.characterId);
+  const perpX = -p.dodgeDirY;
+  const perpY = p.dodgeDirX;
+
+  for (const off of [-16, 0, 16]) {
+    world.dashStreaks.push({
+      x: p.x + perpX * off,
+      y: p.y + perpY * off,
+      angle: dashAngle,
+      length: off === 0 ? 135 : 95,
+      color: dodgeColor,
+      life: 0.18,
+      maxLife: 0.18,
+    });
+  }
+
+  for (let i = 0; i < 8; i++) {
+    const spread = (Math.random() - 0.5) * 0.45;
+    const backAng = dashAngle + Math.PI + spread;
+    const spd = 240 + Math.random() * 220;
+    world.particles.push({
+      x: p.x,
+      y: p.y,
+      vx: Math.cos(backAng) * spd,
+      vy: Math.sin(backAng) * spd,
+      size: 2.2 + Math.random() * 2.2,
+      color: dodgeColor,
+      life: 0.18,
+      maxLife: 0.18,
+    });
+  }
+}
+
+export function updatePlayerTimersAndRegen(world: WorldState, dt: number): void {
+  const p = world.player;
+  if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+  if (world.shakeTime > 0) world.shakeTime = Math.max(0, world.shakeTime - dt);
+  if (p.attackAnimTimer > 0) p.attackAnimTimer = Math.max(0, p.attackAnimTimer - dt);
+  if (p.spinAnimTimer > 0) p.spinAnimTimer = Math.max(0, p.spinAnimTimer - dt);
+  if (p.dodgeTimer > 0) p.dodgeTimer = Math.max(0, p.dodgeTimer - dt);
+  if (p.dodgeCooldown > 0) p.dodgeCooldown = Math.max(0, p.dodgeCooldown - dt);
+
+  const chalice = world.passiveLevels.get('crimson_chalice') ?? 0;
+  if (chalice > 0 && p.hp < p.maxHp) {
+    p.hp = Math.min(p.maxHp, p.hp + chalice * 0.65 * dt);
+  }
+}
+
+export function updatePlayerMovement(
+  world: WorldState,
+  dt: number,
+  moveX: number,
+  moveY: number
+): void {
+  const p = world.player;
+
+  if (p.dodgeTimer > 0) {
+    const progress = p.dodgeTimer / PLAYER_TIMINGS.dodgeDuration;
+    const burstMult = 2.2 + 3.4 * progress;
+    const dashSpeed = getMoveSpeed(world) * burstMult;
+    p.vx = p.dodgeDirX * dashSpeed;
+    p.vy = p.dodgeDirY * dashSpeed;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.facingX = p.dodgeDirX;
+    p.facingY = p.dodgeDirY;
+    p.isMoving = true;
+
+    p.dodgeTrailTick -= dt;
+    if (p.dodgeTrailTick <= 0) {
+      p.dodgeTrailTick = 0.032;
+      const dashAngle = Math.atan2(p.dodgeDirY, p.dodgeDirX);
+      const dodgeColor = getDodgeColor(p.characterId);
+      const perpX = -p.dodgeDirY;
+      const perpY = p.dodgeDirX;
+      const offset = (Math.random() - 0.5) * 24;
+      world.dashStreaks.push({
+        x: p.x - p.dodgeDirX * 18 + perpX * offset,
+        y: p.y - p.dodgeDirY * 18 + perpY * offset,
+        angle: dashAngle,
+        length: 92 + Math.random() * 44,
+        color: dodgeColor,
+        life: 0.16,
+        maxLife: 0.16,
+      });
+    }
+    return;
+  }
+
+  const len = Math.hypot(moveX, moveY);
+  const speed = getMoveSpeed(world);
+  const targetVx = len > 0 ? (moveX / len) * speed : 0;
+  const targetVy = len > 0 ? (moveY / len) * speed : 0;
+  const rate = len > 0 ? 16 : 13;
+  const blend = 1 - Math.exp(-rate * dt);
+  p.vx += (targetVx - p.vx) * blend;
+  p.vy += (targetVy - p.vy) * blend;
+
+  const curSpeed = Math.hypot(p.vx, p.vy);
+  p.isMoving = curSpeed > 14;
+  if (curSpeed > 1) {
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    if (len > 0) {
+      p.facingX = moveX / len;
+      p.facingY = moveY / len;
+    }
+    p.walkAnim += dt * (curSpeed / Math.max(1, speed)) * 11.5;
+  }
+}

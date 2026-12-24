@@ -6,6 +6,7 @@ import {
   createSharedMaterials,
   type Rig3D,
 } from './models3d';
+import { disposeRigGeometries } from './render/materials3d';
 import { isWebGLHardwareSupported } from './renderer3d';
 import type { CharacterId } from './types';
 
@@ -187,6 +188,10 @@ export class CharacterPreview3D {
 
   public dispose(): void {
     this.setActive(false);
+    for (const slot of this.slots.values()) {
+      disposeRigGeometries(slot.rig);
+    }
+    this.slots.clear();
     this.materials.dispose();
     this.envTex.dispose();
     this.renderer.dispose();

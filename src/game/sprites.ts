@@ -124,7 +124,7 @@ const CHEST_F1 = [
   '.kggppppppggk.',
   '.kgppggggppgk.',
   '.kggggyyggggk.',
-  '.kssppyyppask.',
+  '.kssppyyppssk.',
   '.kssppggppssk.',
   '.kssppppppssk.',
   '.kggggggggggk.',
