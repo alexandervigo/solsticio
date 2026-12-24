@@ -127,11 +127,19 @@ export function mountApp(root: HTMLElement): () => void {
 
   const studioView = new StudioDrawerView(root, {
     getSelectedChar: () => selectedChar,
+    getSelectedSkin: (id) => save.selectedSkins[id],
     onSwitchHero: (id) => {
       selectedChar = id;
       engine.debugSwitchCharacter(id);
       studioView.renderWeapons(lastHudSnap);
     },
+    onSelectSkin: (skinId) => {
+      save.selectedSkins[selectedChar] = skinId;
+      persistSave(save);
+      engine.debugSetSkin(skinId);
+    },
+    onTriggerRoll: () => engine.debugTriggerRoll(),
+    onTriggerAttack: () => engine.debugTriggerAttack(),
     onToggleWeapon: (wId, evolve) => {
       engine.debugToggleWeapon(wId, evolve);
     },

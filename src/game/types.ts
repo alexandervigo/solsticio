@@ -1,5 +1,40 @@
 export type CharacterId = 'vaelen' | 'lyra' | 'kael';
 
+export type SkinOrnament =
+  | 'none'
+  | 'eclipse_halo'
+  | 'reliquary_crest'
+  | 'astral_crescent'
+  | 'blood_ring'
+  | 'plague_censer'
+  | 'gilded_band';
+
+export interface SkinMaterialSpec {
+  primaryColor?: number;
+  secondaryColor?: number;
+  trimColor?: number;
+  clothColor?: number;
+  glowColor?: number;
+  glowEmissive?: number;
+  hairColor?: number;
+  metalnessShift?: number;
+  roughnessShift?: number;
+}
+
+export interface SkinDef {
+  id: string;
+  characterId: CharacterId;
+  name: string;
+  subtitle: string;
+  swatchColors: [string, string, string];
+  accentColor: string;
+  dodgeColor: string;
+  slashOuterHex?: number;
+  slashInnerHex?: number;
+  ornament: SkinOrnament;
+  materials: SkinMaterialSpec;
+}
+
 export type WeaponId =
   // Vaelen (5 exclusivas)
   | 'scythe'
@@ -103,6 +138,7 @@ export interface SaveData {
   bestKills: number;
   victories: number;
   metaLevels: Record<MetaUpgradeId, number>;
+  selectedSkins: Record<CharacterId, string>;
   muted: boolean;
   lightMode: boolean;
 }

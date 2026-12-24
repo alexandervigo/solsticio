@@ -1,4 +1,5 @@
-import type { MetaUpgradeId, SaveData } from './types';
+import { DEFAULT_SKIN_IDS, getSkinDef } from './catalog';
+import type { CharacterId, MetaUpgradeId, SaveData } from './types';
 
 const STORAGE_KEY = 'solsticio_ceniza_save_v1';
 
@@ -13,6 +14,7 @@ const DEFAULT_SAVE: SaveData = {
     swiftness: 0,
     greed: 0,
   },
+  selectedSkins: { ...DEFAULT_SKIN_IDS },
   muted: false,
   lightMode: false,
 };
@@ -28,12 +30,19 @@ export function loadSave(): SaveData {
       swiftness: clampInt(parsed.metaLevels?.swiftness, 0, 5),
       greed: clampInt(parsed.metaLevels?.greed, 0, 5),
     };
+    const rawSkins = parsed.selectedSkins ?? ({} as Partial<Record<CharacterId, string>>);
+    const selectedSkins: Record<CharacterId, string> = {
+      vaelen: getSkinDef('vaelen', rawSkins.vaelen).id,
+      lyra: getSkinDef('lyra', rawSkins.lyra).id,
+      kael: getSkinDef('kael', rawSkins.kael).id,
+    };
     return {
       gold: Math.max(0, Math.floor(Number(parsed.gold) || 0)),
       bestTime: Math.max(0, Number(parsed.bestTime) || 0),
       bestKills: Math.max(0, Math.floor(Number(parsed.bestKills) || 0)),
       victories: Math.max(0, Math.floor(Number(parsed.victories) || 0)),
       metaLevels: meta,
+      selectedSkins,
       muted: Boolean(parsed.muted),
       lightMode: Boolean(parsed.lightMode),
     };
