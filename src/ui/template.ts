@@ -62,9 +62,14 @@ export function buildAppShellHtml(): string {
           </div>
           <div class="hud-bottom-row">
             <div class="slot-dock" id="hud-slots" aria-label="Armas y reliquias equipadas"></div>
-            <button type="button" class="touch-dodge-btn" id="btn-hud-dodge" aria-label="Esquivar">
-              <span>ESQ</span>
-            </button>
+            <div class="touch-actions">
+              <button type="button" class="touch-ult-btn" id="btn-hud-ult-touch" hidden aria-label="Desatar Ultimate">
+                <span>ULT</span>
+              </button>
+              <button type="button" class="touch-dodge-btn" id="btn-hud-dodge" aria-label="Esquivar">
+                <span>ESQ</span>
+              </button>
+            </div>
           </div>
         </div>
 

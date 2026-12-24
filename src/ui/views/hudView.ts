@@ -24,6 +24,7 @@ export class HudView {
   private readonly hudHpFill: HTMLElement;
   private readonly hudDodgeFill: HTMLElement;
   private readonly hudUltBtn: HTMLButtonElement;
+  private readonly hudUltTouchBtn: HTMLButtonElement;
   private readonly hudUltFill: HTMLElement;
   private readonly hudUltText: HTMLElement;
   private readonly hudSlots: HTMLElement;
@@ -54,6 +55,7 @@ export class HudView {
     this.hudHpFill = root.querySelector<HTMLElement>('#hud-hp-fill')!;
     this.hudDodgeFill = root.querySelector<HTMLElement>('#hud-dodge-fill')!;
     this.hudUltBtn = root.querySelector<HTMLButtonElement>('#hud-ult-btn')!;
+    this.hudUltTouchBtn = root.querySelector<HTMLButtonElement>('#btn-hud-ult-touch')!;
     this.hudUltFill = root.querySelector<HTMLElement>('#hud-ult-fill')!;
     this.hudUltText = root.querySelector<HTMLElement>('#hud-ult-text')!;
     this.hudSlots = root.querySelector<HTMLElement>('#hud-slots')!;
@@ -73,6 +75,15 @@ export class HudView {
     this.btnMute.addEventListener('click', () => callbacks.onToggleMute());
     root.querySelector('#btn-hud-pause')!.addEventListener('click', () => callbacks.onTogglePause());
     this.hudUltBtn.addEventListener('click', () => callbacks.onTriggerUltimate());
+    this.hudUltTouchBtn.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      callbacks.onTriggerUltimate();
+    }, { passive: false });
+    this.hudUltTouchBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      callbacks.onTriggerUltimate();
+    });
     root.querySelector('#btn-hud-dodge')?.addEventListener('touchstart', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -126,6 +137,7 @@ export class HudView {
     this.hudUltFill.style.width = `${snap.ultCharge}%`;
     const ultReady = snap.ultCharge >= 100;
     this.hudUltBtn.classList.toggle('ds-ult-frame--ready', ultReady);
+    this.hudUltTouchBtn.hidden = !ultReady;
     this.hudUltBtn.title = ultReady
       ? `Perihelio al 100% — Pulsa [Q] para activar ${snap.ultName}`
       : `Perihelio (${snap.ultCharge}%) — Se carga al abatir enemigos`;
