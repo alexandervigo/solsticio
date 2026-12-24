@@ -1,8 +1,9 @@
 import type { SoundEngine } from '../audio';
-import { CHARACTER_MAP } from '../catalog';
+import { CHARACTER_MAP, getSkinDef } from '../catalog';
 import type { EnemyKind } from '../core/entities';
-import type { WorldState } from '../core/worldState';
+import { PLAYER_TIMINGS, type WorldState } from '../core/worldState';
 import type { CharacterId, WeaponId } from '../types';
+import { triggerPlayerDodge } from './playerSystem';
 import { computeMaxHpForCharacter } from './stats';
 import { spawnEnemy } from './waveDirector';
 
@@ -43,6 +44,7 @@ export class DebugSandbox {
     const char = CHARACTER_MAP[id];
     const p = this.world.player;
     p.characterId = id;
+    p.skinId = getSkinDef(id, this.world.saveSnapshot?.selectedSkins?.[id]).id;
     p.maxHp = computeMaxHpForCharacter(this.world, id);
     p.hp = p.maxHp;
 
@@ -54,6 +56,72 @@ export class DebugSandbox {
 
     this.hooks.emitHud();
     this.hooks.onToast(`HÉROE ACTIVO: ${char.name.toUpperCase()}`);
+  }
+
+  public setSkin(skinId: string): void {
+    const p = this.world.player;
+    const skin = getSkinDef(p.characterId, skinId);
+    p.skinId = skin.id;
+    if (this.world.saveSnapshot?.selectedSkins) {
+      this.world.saveSnapshot.selectedSkins[p.characterId] = skin.id;
+    }
+    this.hooks.onToast(`SKIN: ${skin.name.toUpperCase()}`);
+  }
+
+  public triggerTestRoll(): void {
+    if (!this.world.running || this.world.paused) return;
+    const p = this.world.player;
+    p.dodgeCooldown = 0;
+    p.dodgeTimer = 0;
+    triggerPlayerDodge(this.world, this.hooks.sound, p.facingX, p.facingY);
+  }
+
+  public triggerTestAttack(): void {
+    if (!this.world.running || this.world.paused) return;
+    const p = this.world.player;
+    p.attackAnimTimer = PLAYER_TIMINGS.attackAnimDuration;
+    const angle = Math.atan2(p.facingY, p.facingX);
+    if (p.characterId === 'vaelen') {
+      this.world.slashes.push({
+        x: p.x,
+        y: p.y,
+        angle,
+        radius: 120,
+        arc: Math.PI * 0.9,
+        life: 0.32,
+        maxLife: 0.32,
+        evolved: false,
+      });
+      this.hooks.sound.playSlash(false);
+    } else if (p.characterId === 'kael') {
+      const dist = 165;
+      this.world.thrownFlasks.push({
+        startX: p.x,
+        startY: p.y,
+        targetX: p.x + Math.cos(angle) * dist,
+        targetY: p.y + Math.sin(angle) * dist,
+        x: p.x,
+        y: p.y,
+        height: 1.0,
+        progress: 0,
+        duration: 0.44,
+        radius: 64,
+        damage: 18,
+        zoneLife: 2.6,
+      });
+      this.hooks.sound.playSlash(false);
+    } else {
+      this.world.shockwaves.push({
+        x: p.x + Math.cos(angle) * 55,
+        y: p.y + Math.sin(angle) * 55,
+        radius: 14,
+        maxRadius: 96,
+        life: 0.32,
+        maxLife: 0.32,
+        color: getSkinDef(p.characterId, p.skinId).accentColor,
+      });
+      this.hooks.sound.playNeedle(false);
+    }
   }
 
   public toggleWeapon(wId: WeaponId, evolve = false): boolean {

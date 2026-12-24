@@ -1,10 +1,14 @@
-import { CHARACTER_MAP, WEAPONS } from '../../game/catalog';
+import { CHARACTER_MAP, WEAPONS, getHeroSkins, getSkinDef } from '../../game/catalog';
 import type { EnemyKind } from '../../game/core/entities';
 import type { CharacterId, HudSnapshot, WeaponId } from '../../game/types';
 
 export interface StudioDrawerCallbacks {
   getSelectedChar: () => CharacterId;
+  getSelectedSkin: (id: CharacterId) => string;
   onSwitchHero: (id: CharacterId) => void;
+  onSelectSkin: (skinId: string) => void;
+  onTriggerRoll: () => void;
+  onTriggerAttack: () => void;
   onToggleWeapon: (wId: WeaponId, evolve: boolean) => void;
   onSpawnEnemy: (kind: EnemyKind) => void;
   onToggleGodMode: () => void;
@@ -22,6 +26,8 @@ export class StudioDrawerView {
   private readonly drawerEl: HTMLElement;
   private readonly weaponsLabel: HTMLElement;
   private readonly weaponsGrid: HTMLElement;
+  private readonly skinsLabel: HTMLElement;
+  private readonly skinsGrid: HTMLElement;
   private readonly btnGod: HTMLButtonElement;
   private readonly callbacks: StudioDrawerCallbacks;
 
@@ -30,6 +36,8 @@ export class StudioDrawerView {
     this.drawerEl = root.querySelector<HTMLElement>('#studio-drawer')!;
     this.weaponsLabel = root.querySelector<HTMLElement>('#studio-weapons-label')!;
     this.weaponsGrid = root.querySelector<HTMLElement>('#studio-weapons-grid')!;
+    this.skinsLabel = root.querySelector<HTMLElement>('#studio-skins-label')!;
+    this.skinsGrid = root.querySelector<HTMLElement>('#studio-skins-grid')!;
     this.btnGod = root.querySelector<HTMLButtonElement>('#btn-dbg-god')!;
 
     root.querySelector('#btn-studio-close')!.addEventListener('click', () => this.toggle(false));
@@ -48,6 +56,8 @@ export class StudioDrawerView {
     });
 
     this.btnGod.addEventListener('click', () => this.callbacks.onToggleGodMode());
+    root.querySelector('#btn-dbg-roll')!.addEventListener('click', () => this.callbacks.onTriggerRoll());
+    root.querySelector('#btn-dbg-attack')!.addEventListener('click', () => this.callbacks.onTriggerAttack());
     root.querySelector('#btn-dbg-lvl')!.addEventListener('click', () => this.callbacks.onOpenLevelUp());
     root.querySelector('#btn-dbg-chest')!.addEventListener('click', () => this.callbacks.onOpenChest());
     root.querySelector('#btn-dbg-pause')!.addEventListener('click', () => this.callbacks.onOpenPause());
@@ -73,7 +83,31 @@ export class StudioDrawerView {
     this.btnGod.classList.toggle('studio-chip--active', enabled);
   }
 
+  public renderSkins(): void {
+    const charId = this.callbacks.getSelectedChar();
+    const char = CHARACTER_MAP[charId];
+    const skins = getHeroSkins(charId);
+    const activeSkin = getSkinDef(charId, this.callbacks.getSelectedSkin(charId));
+    this.skinsLabel.textContent = `Skins de ${char.name}`;
+    this.skinsGrid.innerHTML = '';
+
+    for (const s of skins) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `studio-chip ${s.id === activeSkin.id ? 'studio-chip--active' : ''}`;
+      btn.dataset.dbgSkin = s.id;
+      btn.textContent = s.name.split(' ')[0];
+      btn.title = `${s.name} — ${s.subtitle}`;
+      btn.addEventListener('click', () => {
+        this.callbacks.onSelectSkin(s.id);
+        this.renderSkins();
+      });
+      this.skinsGrid.appendChild(btn);
+    }
+  }
+
   public renderWeapons(snap: HudSnapshot | null): void {
+    this.renderSkins();
     const char = CHARACTER_MAP[this.callbacks.getSelectedChar()];
     this.weaponsLabel.textContent = `Habilidades de ${char.name}`;
     this.weaponsGrid.innerHTML = '';

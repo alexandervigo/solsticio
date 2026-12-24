@@ -109,6 +109,19 @@ export function buildAppShellHtml(): string {
         </div>
 
         <div class="studio-group">
+          <span class="studio-group__label" id="studio-skins-label">Skins de Vaelen</span>
+          <div class="studio-grid studio-grid--3" id="studio-skins-grid"></div>
+        </div>
+
+        <div class="studio-group">
+          <span class="studio-group__label">Probar Animaciones</span>
+          <div class="studio-grid">
+            <button type="button" class="studio-chip" id="btn-dbg-roll">Probar Roll</button>
+            <button type="button" class="studio-chip" id="btn-dbg-attack">Probar Ataque</button>
+          </div>
+        </div>
+
+        <div class="studio-group">
           <span class="studio-group__label" id="studio-weapons-label">Habilidades de Vaelen</span>
           <div class="studio-grid" id="studio-weapons-grid"></div>
         </div>

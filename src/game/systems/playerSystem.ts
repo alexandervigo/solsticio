@@ -1,11 +1,10 @@
 import type { SoundEngine } from '../audio';
+import { getSkinDef } from '../catalog';
 import { PLAYER_TIMINGS, type WorldState } from '../core/worldState';
 import { getMoveSpeed } from './stats';
 
-function getDodgeColor(characterId: WorldState['player']['characterId']): string {
-  if (characterId === 'lyra') return '#56F0D2';
-  if (characterId === 'kael') return '#FF4C4C';
-  return '#F6D38B';
+function getDodgeColor(world: WorldState): string {
+  return getSkinDef(world.player.characterId, world.player.skinId).dodgeColor;
 }
 
 export function triggerPlayerDodge(
@@ -23,11 +22,11 @@ export function triggerPlayerDodge(
   p.dodgeTimer = PLAYER_TIMINGS.dodgeDuration;
   p.dodgeCooldown = PLAYER_TIMINGS.dodgeCooldownMax;
   p.dodgeTrailTick = 0;
-  p.invulnTimer = Math.max(p.invulnTimer, 0.28);
+  p.invulnTimer = Math.max(p.invulnTimer, 0.34);
   sound.playSlash(false);
 
   const dashAngle = Math.atan2(p.dodgeDirY, p.dodgeDirX);
-  const dodgeColor = getDodgeColor(p.characterId);
+  const dodgeColor = getDodgeColor(world);
   const perpX = -p.dodgeDirY;
   const perpY = p.dodgeDirX;
 
@@ -85,7 +84,7 @@ export function updatePlayerMovement(
 
   if (p.dodgeTimer > 0) {
     const progress = p.dodgeTimer / PLAYER_TIMINGS.dodgeDuration;
-    const burstMult = 2.2 + 3.4 * progress;
+    const burstMult = 1.25 + 2.05 * progress;
     const dashSpeed = getMoveSpeed(world) * burstMult;
     p.vx = p.dodgeDirX * dashSpeed;
     p.vy = p.dodgeDirY * dashSpeed;
@@ -97,9 +96,9 @@ export function updatePlayerMovement(
 
     p.dodgeTrailTick -= dt;
     if (p.dodgeTrailTick <= 0) {
-      p.dodgeTrailTick = 0.032;
+      p.dodgeTrailTick = 0.036;
       const dashAngle = Math.atan2(p.dodgeDirY, p.dodgeDirX);
-      const dodgeColor = getDodgeColor(p.characterId);
+      const dodgeColor = getDodgeColor(world);
       const perpX = -p.dodgeDirY;
       const perpY = p.dodgeDirX;
       const offset = (Math.random() - 0.5) * 24;
