@@ -55,6 +55,12 @@ export interface RenderState3D {
     alpha: number;
     evolved: boolean;
   }>;
+  heavenlyScythes: Array<{
+    x: number;
+    y: number;
+    angle: number;
+    progress: number;
+  }>;
   dashStreaks: Array<{
     x: number;
     y: number;

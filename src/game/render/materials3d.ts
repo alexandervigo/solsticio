@@ -1,4 +1,9 @@
 import * as THREE from 'three';
+import {
+  createCarvedStonePBR,
+  createClothWeaveMaps,
+  createForgedSteelPBR,
+} from './pbrTextures3d';
 
 export interface Rig3D {
   root: THREE.Group;
@@ -7,6 +12,7 @@ export interface Rig3D {
   rightLeg?: THREE.Object3D;
   leftArm?: THREE.Object3D;
   rightArm?: THREE.Object3D;
+  weapon?: THREE.Object3D;
   cape?: THREE.Object3D;
   leftWing?: THREE.Object3D;
   rightWing?: THREE.Object3D;
@@ -38,33 +44,11 @@ export interface SharedMaterials {
   dispose: () => void;
 }
 
-function createForgedSteelTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
-  const ctx = c.getContext('2d')!;
-  const g = ctx.createLinearGradient(0, 0, 256, 256);
-  g.addColorStop(0, '#7c8390');
-  g.addColorStop(0.5, '#646b78');
-  g.addColorStop(1, '#858d9c');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 240; i++) {
-    const x = (i * 53) % 256;
-    const y = (i * 97) % 256;
-    const w = 14 + (i % 38);
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(220,230,245,0.12)' : 'rgba(20,24,32,0.18)';
-    ctx.fillRect(x, y, w, 1.5);
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
 export function createSharedMaterials(): SharedMaterials {
-  const steelTex = createForgedSteelTexture();
+  const steelPbr = createForgedSteelPBR();
+  const stonePbr = createCarvedStonePBR();
+  const clothMaps = createClothWeaveMaps();
+
   const smooth = (
     color: number,
     roughness = 0.65,
@@ -83,69 +67,118 @@ export function createSharedMaterials(): SharedMaterials {
 
   return {
     steelDark: new THREE.MeshStandardMaterial({
-      color: 0x9aa2b2,
-      map: steelTex,
-      bumpMap: steelTex,
-      bumpScale: 0.03,
-      roughness: 0.36,
-      metalness: 0.64,
+      color: 0x9aa6ba,
+      map: steelPbr.map,
+      normalMap: steelPbr.normalMap,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughnessMap: steelPbr.roughnessMap,
+      roughness: 0.92,
+      metalness: 0.84,
     }),
     steelBright: new THREE.MeshStandardMaterial({
-      color: 0xd4dce8,
-      map: steelTex,
-      roughness: 0.24,
-      metalness: 0.72,
+      color: 0xdce4f0,
+      map: steelPbr.map,
+      normalMap: steelPbr.normalMap,
+      normalScale: new THREE.Vector2(0.35, 0.35),
+      roughnessMap: steelPbr.roughnessMap,
+      roughness: 0.65,
+      metalness: 0.9,
     }),
-    bronze: smooth(0xc99f54, 0.32, 0.68),
-    goldGlow: smooth(0xf6d38b, 0.2, 0.5, 0xe59834, 1.25),
+    bronze: new THREE.MeshStandardMaterial({
+      color: 0xd4a656,
+      normalMap: steelPbr.normalMap,
+      normalScale: new THREE.Vector2(0.4, 0.4),
+      roughnessMap: steelPbr.roughnessMap,
+      roughness: 0.72,
+      metalness: 0.86,
+    }),
+    goldGlow: smooth(0xf6d38b, 0.24, 0.72, 0xd48a28, 0.52),
     crimsonCloth: new THREE.MeshStandardMaterial({
-      color: 0x821c22,
-      roughness: 0.82,
-      metalness: 0.06,
+      color: 0x861b22,
+      normalMap: clothMaps.normalMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughnessMap: clothMaps.roughnessMap,
+      roughness: 0.95,
+      metalness: 0.04,
       side: THREE.DoubleSide,
     }),
     ochreCloth: new THREE.MeshStandardMaterial({
-      color: 0xb59142,
-      roughness: 0.84,
-      metalness: 0.06,
+      color: 0xba9242,
+      normalMap: clothMaps.normalMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughnessMap: clothMaps.roughnessMap,
+      roughness: 0.95,
+      metalness: 0.05,
       side: THREE.DoubleSide,
     }),
-    crimsonGlow: smooth(0xe63c3e, 0.22, 0.12, 0xd4262a, 1.4),
+    crimsonGlow: smooth(0xe63c3e, 0.22, 0.12, 0xd4262a, 1.05),
     obsidian: new THREE.MeshStandardMaterial({
-      color: 0x1c1d27,
-      roughness: 0.48,
-      metalness: 0.35,
+      color: 0x1e202c,
+      normalMap: stonePbr.normalMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughnessMap: stonePbr.roughnessMap,
+      roughness: 0.58,
+      metalness: 0.42,
       side: THREE.DoubleSide,
     }),
     slateStone: new THREE.MeshStandardMaterial({
-      color: 0x3b3e4a,
-      roughness: 0.92,
-      metalness: 0.14,
-      flatShading: true,
+      color: 0x9aa0b0,
+      map: stonePbr.map,
+      normalMap: stonePbr.normalMap,
+      normalScale: new THREE.Vector2(0.95, 0.95),
+      roughnessMap: stonePbr.roughnessMap,
+      roughness: 0.95,
+      metalness: 0.12,
+      flatShading: false,
     }),
     jadeCloth: new THREE.MeshStandardMaterial({
-      color: 0x1f524a,
-      roughness: 0.72,
-      metalness: 0.14,
+      color: 0x1e564e,
+      normalMap: clothMaps.normalMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughnessMap: clothMaps.roughnessMap,
+      roughness: 0.88,
+      metalness: 0.12,
       side: THREE.DoubleSide,
     }),
-    jadeGlow: smooth(0x74dec8, 0.16, 0.2, 0x3ec4aa, 1.45),
+    jadeGlow: smooth(0x74dec8, 0.2, 0.2, 0x3ec4aa, 0.92),
     silverHair: new THREE.MeshStandardMaterial({
       color: 0xe6ebf5,
-      roughness: 0.34,
-      metalness: 0.25,
+      roughness: 0.3,
+      metalness: 0.28,
       emissive: 0x343d52,
       emissiveIntensity: 0.24,
       side: THREE.DoubleSide,
     }),
-    skinPale: smooth(0xebd8cb, 0.58, 0.04),
-    burgundy: smooth(0x571a2a, 0.74, 0.12),
-    ashCloth: smooth(0x5c5854, 0.86, 0.05),
+    skinPale: smooth(0xebd8cb, 0.56, 0.04),
+    burgundy: new THREE.MeshStandardMaterial({
+      color: 0x5c1a2c,
+      normalMap: clothMaps.normalMap,
+      normalScale: new THREE.Vector2(0.4, 0.4),
+      roughnessMap: clothMaps.roughnessMap,
+      roughness: 0.9,
+      metalness: 0.08,
+    }),
+    ashCloth: new THREE.MeshStandardMaterial({
+      color: 0x5e5a56,
+      normalMap: clothMaps.normalMap,
+      normalScale: new THREE.Vector2(0.4, 0.4),
+      roughnessMap: clothMaps.roughnessMap,
+      roughness: 0.96,
+      metalness: 0.04,
+    }),
     bone: smooth(0xdfd6c7, 0.62, 0.06),
-    leatherDark: smooth(0x221c20, 0.54, 0.24),
+    leatherDark: new THREE.MeshStandardMaterial({
+      color: 0x261f23,
+      normalMap: clothMaps.normalMap,
+      normalScale: new THREE.Vector2(0.3, 0.3),
+      roughness: 0.52,
+      metalness: 0.22,
+    }),
     hitFlash: new THREE.MeshBasicMaterial({ color: 0xf6f0e6 }),
     dispose() {
-      steelTex.dispose();
+      steelPbr.dispose();
+      stonePbr.dispose();
+      clothMaps.dispose();
       Object.values(this).forEach((v) => {
         if (v instanceof THREE.Material) v.dispose();
       });
@@ -215,20 +248,35 @@ export function makeDrapedSheet(
   return new THREE.Mesh(geo, mat);
 }
 
-/** Genera un mapa de entorno PBR 360° luminoso para reflejos metálicos */
+/**
+ * Genera un mapa de entorno PBR 360° de catedral gótica de alto contraste:
+ * claristorio frío de luz de luna arriba + reflejos cálidos de braseros en los flancos
+ * + bóveda de obsidiana profunda para que el acero y bronce destellen con realismo.
+ */
 export function createCathedralEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color(0x3a4052);
+  envScene.background = new THREE.Color(0x181c29);
 
-  const panels: Array<[number, number, number, number, number, number]> = [
-    [0, 9, 2, 16, 16, 0xf2f6ff],
-    [0, 3, 9, 14, 10, 0xd8e0f0],
-    [-8, 4, -4, 10, 8, 0xffc67a],
-    [8, 4, 4, 10, 8, 0xa8bcd8],
+  // [x, y, z, w, h, color, intensityMultiplier]
+  const panels: Array<[number, number, number, number, number, number, number]> = [
+    // Claristorio superior lunar (reflejo frío nítido en hombreras y yelmos)
+    [0, 10, 2, 14, 10, 0xdce8ff, 2.2],
+    [4, 9, -6, 8, 8, 0xa8c4f0, 1.5],
+    // Ventanal frontal sutil
+    [0, 3.5, 10, 12, 7, 0xcbd6eb, 1.15],
+    // Braseros cálidos laterales (rebote ámbar/oro en el acero)
+    [-9, 2.5, -2, 7, 5, 0xffad52, 2.4],
+    [9, 2.2, 3, 7, 5, 0xff9438, 2.0],
+    // Acentos de vitral carmesí y jade para profundidad cromática en metales
+    [-6, 6, 7, 4.5, 6, 0xb8293d, 1.2],
+    [7, 6, -6, 4.5, 6, 0x2f9e8c, 1.1],
+    // Suelo oscuro absorbente
+    [0, -8, 0, 24, 24, 0x0b0c12, 0.6],
   ];
   const created: THREE.Mesh[] = [];
-  for (const [x, y, z, w, h, col] of panels) {
+  for (const [x, y, z, w, h, hex, mult] of panels) {
+    const col = new THREE.Color(hex).multiplyScalar(mult);
     const p = new THREE.Mesh(
       new THREE.PlaneGeometry(w, h),
       new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide })
@@ -238,7 +286,7 @@ export function createCathedralEnvironment(renderer: THREE.WebGLRenderer): THREE
     envScene.add(p);
     created.push(p);
   }
-  const rt = pmrem.fromScene(envScene, 0.04);
+  const rt = pmrem.fromScene(envScene, 0.035);
   pmrem.dispose();
   created.forEach((p) => {
     p.geometry.dispose();

@@ -38,48 +38,96 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
     }
   }
 
-  // Pose cinematográfica de Ultimate (Farmeo de Aura con gesto único)
+  // Ocultar la hoz de mano de Vaelen mientras la Guadaña Sagrada toma protagonismo (reaparece suavemente al aterrizar)
+  if (rig.weapon) {
+    rig.weapon.visible = !(characterId === 'vaelen' && ultProgress > 0 && ultProgress < 0.9);
+  }
+
+  // Pose cinematográfica de Ultimate (Perihelio: carga + detonación + transición sutil a normalidad)
   if (ultProgress > 0) {
-    rig.body.scale.set(1, 1, 1);
-    const chargePhase = Math.min(1, ultProgress / 0.48);
-    const releasePhase = Math.max(0, (ultProgress - 0.48) / 0.52);
-    if (characterId === 'lyra') {
-      rig.body.position.y = 0.65 * Math.sin(chargePhase * Math.PI * 0.5) + Math.sin(time * 8) * 0.06;
-      rig.body.rotation.x = -0.14 * chargePhase;
-      rig.body.rotation.y = releasePhase * 0.4;
-      rig.body.rotation.z = 0;
-      if (rig.leftArm) { rig.leftArm.rotation.x = -0.55 * chargePhase; rig.leftArm.rotation.z = 1.25 * chargePhase; }
-      if (rig.rightArm) { rig.rightArm.rotation.x = -0.55 * chargePhase; rig.rightArm.rotation.z = -1.25 * chargePhase; }
-      if (rig.leftLeg) rig.leftLeg.rotation.x = 0.22 * chargePhase;
-      if (rig.rightLeg) rig.rightLeg.rotation.x = -0.18 * chargePhase;
-      if (rig.cape) rig.cape.rotation.x = 0.85 * chargePhase + Math.sin(time * 12) * 0.14;
-    } else if (characterId === 'kael') {
-      const slam = releasePhase > 0 ? 1 : Math.pow(chargePhase, 1.4);
-      rig.body.position.y = -0.22 * slam;
-      rig.body.rotation.x = 0.44 * slam;
-      rig.body.rotation.y = 0;
-      rig.body.rotation.z = 0;
-      if (rig.leftArm) { rig.leftArm.rotation.x = -1.15 * slam; rig.leftArm.rotation.z = 0.25 * slam; }
-      if (rig.rightArm) { rig.rightArm.rotation.x = -1.15 * slam; rig.rightArm.rotation.z = -0.25 * slam; }
-      if (rig.leftLeg) rig.leftLeg.rotation.x = -0.45 * slam;
-      if (rig.rightLeg) rig.rightLeg.rotation.x = 0.45 * slam;
-      if (rig.cape) rig.cape.rotation.x = 1.05 * slam;
-    } else {
-      rig.body.position.y = 0.14 * chargePhase;
-      rig.body.rotation.x = -0.12 * chargePhase + 0.18 * releasePhase;
-      rig.body.rotation.y = releasePhase > 0 ? releasePhase * Math.PI * 2 : -0.35 * chargePhase;
-      rig.body.rotation.z = 0;
-      if (rig.rightArm) {
-        rig.rightArm.rotation.x = releasePhase > 0 ? -1.3 : -2.35 * chargePhase;
-        rig.rightArm.rotation.z = releasePhase > 0 ? -1.25 : -0.25 * chargePhase;
+    const poseEnd = characterId === 'vaelen' ? 0.98 : characterId === 'lyra' ? 0.58 : 0.54;
+    if (ultProgress < poseEnd) {
+      rig.body.scale.set(1, 1, 1);
+
+      if (characterId === 'lyra') {
+        const chargePhase = Math.min(1, ultProgress / 0.42);
+        const smoothCharge = Math.sin(chargePhase * Math.PI * 0.5);
+        const descend = ultProgress > 0.47 ? Math.min(1, (ultProgress - 0.47) / 0.11) : 0;
+        const hold = 1 - descend * descend;
+        rig.body.position.y = (0.78 * smoothCharge + Math.sin(time * 7) * 0.05) * hold;
+        rig.body.rotation.x = -0.14 * smoothCharge * hold;
+        rig.body.rotation.y = (ultProgress > 0.42 ? 0.35 : 0) * hold;
+        rig.body.rotation.z = 0;
+        if (rig.leftArm) {
+          rig.leftArm.rotation.x = -0.58 * smoothCharge * hold;
+          rig.leftArm.rotation.z = 1.28 * smoothCharge * hold;
+        }
+        if (rig.rightArm) {
+          rig.rightArm.rotation.x = -0.58 * smoothCharge * hold;
+          rig.rightArm.rotation.z = -1.28 * smoothCharge * hold;
+        }
+        if (rig.leftLeg) rig.leftLeg.rotation.x = 0.22 * smoothCharge * hold;
+        if (rig.rightLeg) rig.rightLeg.rotation.x = -0.18 * smoothCharge * hold;
+        if (rig.cape) rig.cape.rotation.x = (0.85 * smoothCharge + Math.sin(time * 10) * 0.12) * hold;
+      } else if (characterId === 'kael') {
+        const chargePhase = Math.min(1, ultProgress / 0.36);
+        const rise = ultProgress > 0.42 ? Math.min(1, (ultProgress - 0.42) / 0.12) : 0;
+        const slam = Math.pow(chargePhase, 1.3) * (1 - rise * rise);
+        rig.body.position.y = -0.24 * slam;
+        rig.body.rotation.x = 0.46 * slam;
+        rig.body.rotation.y = 0;
+        rig.body.rotation.z = 0;
+        if (rig.leftArm) { rig.leftArm.rotation.x = -1.18 * slam; rig.leftArm.rotation.z = 0.28 * slam; }
+        if (rig.rightArm) { rig.rightArm.rotation.x = -1.18 * slam; rig.rightArm.rotation.z = -0.28 * slam; }
+        if (rig.leftLeg) rig.leftLeg.rotation.x = -0.46 * slam;
+        if (rig.rightLeg) rig.rightLeg.rotation.x = 0.46 * slam;
+        if (rig.cape) rig.cape.rotation.x = 1.05 * slam;
+      } else {
+        // Vaelen — Coreografía de 5 pasos:
+        // 1) Se eleva en el aire (0.00 -> 0.24)
+        // 2) Extiende su hoz hacia arriba mientras crece y se vuelve dorada milagrosa (0.04 -> 0.30)
+        // 3) Extiende su mano al cielo invocando la lluvia de guadañas (0.26 -> 0.42)
+        // 4) Comanda los swipes celestes flotando majestuosamente (0.42 -> 0.78)
+        // 5) Transición sutil y sedosa de regreso a la normalidad (0.78 -> 0.98)
+        const riseT = Math.min(1, ultProgress / 0.24);
+        const smoothRise = riseT * riseT * (3 - 2 * riseT);
+        const skyHandT = Math.max(0, Math.min(1, (ultProgress - 0.24) / 0.14));
+        const smoothSkyHand = skyHandT * skyHandT * (3 - 2 * skyHandT);
+        const settleT = ultProgress > 0.78 ? Math.min(1, (ultProgress - 0.78) / 0.2) : 0;
+        const smoothSettle = settleT * settleT * (3 - 2 * settleT);
+        const activeWeight = 1 - smoothSettle;
+
+        const hoverHeight = (1.58 * smoothRise + Math.sin(time * 5.2) * 0.055) * activeWeight;
+        rig.body.position.y = hoverHeight;
+        rig.body.rotation.x = (-0.14 * smoothRise + 0.06 * smoothSkyHand) * activeWeight;
+        rig.body.rotation.y = Math.sin(ultProgress * Math.PI * 1.4) * 0.18 * activeWeight;
+        rig.body.rotation.z = 0;
+
+        if (rig.leftLeg) rig.leftLeg.rotation.x = 0.24 * smoothRise * activeWeight;
+        if (rig.rightLeg) rig.rightLeg.rotation.x = -0.16 * smoothRise * activeWeight;
+
+        // Brazo derecho: extiende la hoz hacia el cielo y luego baja con solemnidad tras lanzarla
+        const rightLower = Math.max(0, Math.min(1, (ultProgress - 0.36) / 0.16));
+        if (rig.rightArm) {
+          const raiseX = -2.85 * smoothRise * (1 - rightLower * 0.65);
+          rig.rightArm.rotation.x = raiseX * activeWeight;
+          rig.rightArm.rotation.z = (-0.18 - rightLower * 0.42) * smoothRise * activeWeight;
+        }
+
+        // Brazo izquierdo: se extiende alto al cielo para convocar las guadañas doradas
+        if (rig.leftArm) {
+          const leftX = (-0.55 * smoothRise - 2.35 * smoothSkyHand) * activeWeight;
+          const leftZ = (0.45 * smoothRise - 0.22 * smoothSkyHand) * activeWeight;
+          rig.leftArm.rotation.x = leftX;
+          rig.leftArm.rotation.z = leftZ;
+        }
+
+        if (rig.cape) {
+          rig.cape.rotation.x = (0.14 + (0.76 * smoothRise + Math.sin(time * 8.5) * 0.1) * activeWeight);
+        }
       }
-      if (rig.leftArm) {
-        rig.leftArm.rotation.x = -0.85 * chargePhase;
-        rig.leftArm.rotation.z = 0.55 * chargePhase;
-      }
-      if (rig.cape) rig.cape.rotation.x = 0.92 * chargePhase + Math.sin(time * 14) * 0.1;
+      return;
     }
-    return;
   }
 
   if (dodgeProgress > 0) {
@@ -136,29 +184,42 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
   rig.body.rotation.z *= 0.75;
 
   if (isFloating) {
-    rig.body.position.y = 0.24 + Math.sin(time * 4.5 + walkPhase) * 0.14;
-    rig.body.rotation.x = 0.1;
+    rig.body.position.y = 0.26 + Math.sin(time * 4.2 + walkPhase) * 0.15;
+    rig.body.rotation.x = 0.12 + Math.cos(time * 3.1 + walkPhase) * 0.05;
+    rig.body.rotation.z = Math.sin(time * 2.8 + walkPhase) * 0.08;
   } else if (isMoving) {
     const stride = Math.sin(walkPhase);
-    rig.body.position.y = Math.abs(stride) * 0.11;
-    rig.body.rotation.x = 0.08;
-    if (rig.leftLeg) rig.leftLeg.rotation.x = stride * 0.68;
-    if (rig.rightLeg) rig.rightLeg.rotation.x = -stride * 0.68;
-    if (rig.leftArm) rig.leftArm.rotation.x = -stride * 0.45;
-    if (rig.rightArm && attackProgress <= 0 && spinProgress <= 0) {
-      rig.rightArm.rotation.x = stride * 0.35;
+    const bounce = Math.abs(stride);
+    rig.body.position.y = bounce * 0.125;
+    rig.body.rotation.x = 0.11 + bounce * 0.04;
+    rig.body.rotation.z = stride * 0.055;
+    if (rig.leftLeg) rig.leftLeg.rotation.x = stride * 0.74;
+    if (rig.rightLeg) rig.rightLeg.rotation.x = -stride * 0.74;
+    if (rig.leftArm) {
+      rig.leftArm.rotation.x = -stride * 0.52;
+      rig.leftArm.rotation.z = 0.1 + bounce * 0.06;
     }
-    if (rig.cape) rig.cape.rotation.x = 0.26 + Math.abs(stride) * 0.2;
+    if (rig.rightArm && attackProgress <= 0 && spinProgress <= 0) {
+      rig.rightArm.rotation.x = stride * 0.42;
+      rig.rightArm.rotation.z = -0.08 - bounce * 0.05;
+    }
+    if (rig.cape) rig.cape.rotation.x = 0.28 + bounce * 0.24 + Math.sin(time * 9) * 0.04;
   } else {
-    rig.body.position.y = Math.sin(time * 2.5) * 0.025;
-    rig.body.rotation.x = 0;
+    const breath = Math.sin(time * 2.6);
+    rig.body.position.y = breath * 0.032;
+    rig.body.rotation.x = breath * 0.018;
+    rig.body.rotation.z *= 0.82;
     if (rig.leftLeg) rig.leftLeg.rotation.x *= 0.82;
     if (rig.rightLeg) rig.rightLeg.rotation.x *= 0.82;
-    if (rig.leftArm) rig.leftArm.rotation.x *= 0.82;
+    if (rig.leftArm) {
+      rig.leftArm.rotation.x *= 0.82;
+      rig.leftArm.rotation.z = 0.08 + breath * 0.03;
+    }
     if (rig.rightArm && attackProgress <= 0 && spinProgress <= 0) {
       rig.rightArm.rotation.x *= 0.82;
+      rig.rightArm.rotation.z = -0.08 - breath * 0.03;
     }
-    if (rig.cape) rig.cape.rotation.x = 0.1 + Math.sin(time * 2.1) * 0.04;
+    if (rig.cape) rig.cape.rotation.x = 0.12 + Math.sin(time * 2.2) * 0.05;
   }
 
   if (spinProgress > 0) {
@@ -177,18 +238,45 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
   } else if (attackProgress > 0) {
     const t = 1 - attackProgress;
     const ease = 1 - Math.pow(1 - t, 3);
-    rig.body.rotation.y = -0.75 + ease * 1.65;
-    if (rig.rightArm) {
-      rig.rightArm.rotation.x = -1.25 * Math.sin(t * Math.PI);
-      rig.rightArm.rotation.z = -0.35 - Math.sin(t * Math.PI) * 0.85;
-    }
-    if (rig.leftArm) {
-      rig.leftArm.rotation.x = -0.45 * Math.sin(t * Math.PI);
+    const arc = Math.sin(t * Math.PI);
+    if (characterId === 'lyra') {
+      // Lyra: proyección arcana elegante con ligera elevación
+      rig.body.position.y += arc * 0.14;
+      rig.body.rotation.y = -0.35 + ease * 0.85;
+      if (rig.rightArm) {
+        rig.rightArm.rotation.x = -1.35 * arc;
+        rig.rightArm.rotation.z = -0.25 * arc;
+      }
+      if (rig.leftArm) {
+        rig.leftArm.rotation.x = -0.85 * arc;
+        rig.leftArm.rotation.z = 0.65 * arc;
+      }
+    } else if (characterId === 'kael') {
+      // Kael: lanzamiento ágil con giro rápido de torso
+      rig.body.rotation.y = -0.55 + ease * 1.3;
+      if (rig.rightArm) {
+        rig.rightArm.rotation.x = -1.55 * arc;
+        rig.rightArm.rotation.z = -0.45 * arc;
+      }
+      if (rig.leftArm) {
+        rig.leftArm.rotation.x = 0.45 * arc;
+      }
+    } else {
+      // Vaelen: tajo pesado con inercia de hombros y capa
+      rig.body.rotation.y = -0.88 + ease * 1.85;
+      rig.body.rotation.x += arc * 0.14;
+      if (rig.rightArm) {
+        rig.rightArm.rotation.x = -1.38 * arc;
+        rig.rightArm.rotation.z = -0.35 - arc * 0.95;
+      }
+      if (rig.leftArm) {
+        rig.leftArm.rotation.x = -0.55 * arc;
+      }
+      if (rig.cape) rig.cape.rotation.x += arc * 0.35;
     }
   } else {
-    rig.body.rotation.y *= 0.78;
-    if (rig.rightArm) rig.rightArm.rotation.z *= 0.78;
-    if (rig.leftArm) rig.leftArm.rotation.z *= 0.78;
+    const runTwist = isMoving ? Math.sin(walkPhase) * 0.14 : 0;
+    rig.body.rotation.y = rig.body.rotation.y * 0.78 + runTwist * 0.22;
   }
 
   if (rig.spinner) {

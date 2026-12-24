@@ -2,9 +2,10 @@
 
 El juego detecta y carga automáticamente tus propios archivos de música y efectos de sonido si los colocás en estas carpetas (sin tocar código). Si un archivo no existe, el motor usa el sintetizador procedural integrado como respaldo.
 
-## 1. Soundtrack (Música de fondo en loop + Crossfade de Jefe)
+## 1. Soundtrack (Menú Principal + Exploración + Crossfade de Jefe)
 Colocá tus pistas en `public/audio/music/` (soporta `.mp3`, `.ogg` o `.wav`):
-  - `public/audio/music/soundtrack.mp3` -> Música principal de la catedral
+  - `public/audio/music/menu.mp3`       -> Música del Menú Principal (Santuario / Selección de Héroe)
+  - `public/audio/music/soundtrack.mp3` -> Música principal durante la partida en la catedral
   - `public/audio/music/boss.mp3`       -> Música épica del Jefe Final (Arconte del Solsticio) con crossfade automático
 
 ## 2. Efectos de Sonido (SFX de ataques y combate)

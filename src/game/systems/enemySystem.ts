@@ -1,4 +1,5 @@
 import { ULTIMATE_NAMES } from '../catalog';
+import { resolveCathedralCollisions } from '../core/cathedralLayout';
 import type { Enemy, Gem } from '../core/entities';
 import type { WorldState } from '../core/worldState';
 import {
@@ -80,8 +81,12 @@ export function updateEnemies(world: WorldState, dt: number, combat: CombatConte
     }
 
     const moveFactor = e.kind === 'cultist' && dist < 240 ? 0.35 : 1;
-    e.x += ((dx / dist) * e.speed * moveFactor + e.vx) * dt;
-    e.y += ((dy / dist) * e.speed * moveFactor + e.vy) * dt;
+    const nx = e.x + ((dx / dist) * e.speed * moveFactor + e.vx) * dt;
+    const ny = e.y + ((dy / dist) * e.speed * moveFactor + e.vy) * dt;
+    const isFloating = e.kind === 'wisp' || e.kind === 'wraith';
+    const resolved = resolveCathedralCollisions(nx, ny, e.radius * 0.72, !isFloating);
+    e.x = resolved.x;
+    e.y = resolved.y;
     const drag = Math.pow(0.04, dt);
     e.vx *= drag;
     e.vy *= drag;

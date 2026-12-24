@@ -1,5 +1,5 @@
 import { PLAYER_TIMINGS } from '../../core/worldState';
-import { damageEnemy, findNearestEnemies } from '../combatSystem';
+import { damageEnemy, findNearestEnemies, isOnScreen } from '../combatSystem';
 import type { WeaponStrategy } from './meleeWeapons';
 
 export const fireKnives: WeaponStrategy = ({ world, combat, level, evolved, cdMult, dmgMult }) => {
@@ -146,12 +146,13 @@ export const fireArcaneBeam: WeaponStrategy = ({ world, combat, level, evolved, 
   const width = (evolved ? 48 : 28 + level * 4) * areaMult;
   const dmg = (evolved ? 72 : 30 + level * 11) * dmgMult;
   p.attackAnimTimer = PLAYER_TIMINGS.attackAnimDuration;
-  combat.sound.playLightning();
+  combat.sound.playEnergyOrb(true);
   world.beams.push({ x: p.x, y: p.y, angle, length, width, life: 0.34, maxLife: 0.34, evolved });
 
   const dirX = Math.cos(angle);
   const dirY = Math.sin(angle);
   for (const e of world.enemies) {
+    if (!isOnScreen(world, e.x, e.y, 12)) continue;
     const rx = e.x - p.x;
     const ry = e.y - p.y;
     const proj = rx * dirX + ry * dirY;

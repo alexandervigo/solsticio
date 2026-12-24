@@ -28,3 +28,9 @@ Para evitar iteraciones desordenadas, el desarrollo de **Solsticio** sigue el pi
 - **Tipografías:** `Cinzel` (títulos, botones, HUD) + `EB Garamond` (descripciones y lore), autoalojadas WOFF2.
 - **Tokens y Componentes:** `src/styles/tokens.css`, `src/styles/components.css`, `src/ui/icons.ts`.
 - **Assets de Personajes:** `public/sprites/*.webp` (`vaelen`, `lyra`, `kael`, `wisp`, `acolyte`, `golem`, `cultist`, `boss`).
+
+## 4. Pantalla Principal — Dirección de Arte Aprobada (Remake Fase 1)
+- **Alternativa elegida:** **Alternativa A — "Catedral del Eclipse"** (Dark Souls III / Elden Ring, Monumental & Atmosférica).
+- **Key Art:** `public/art/title_cathedral_eclipse.webp` (1344×756 WebP optimizado, 166 KB).
+- **Composición y movimiento:** Key Art 16:9 a pantalla completa con respiración lenta (*Ken Burns*), brasas y cenizas en vivo sobre Canvas 2D (`#title-embers-canvas`, Tier 0 sin WebGL), titular esculpido en pergamino/oro anclado en el tercio inferior-central dejando el Eclipse y las bóvedas libres arriba, prompt limpio sin caja y alternativa estática bajo `prefers-reduced-motion`.
+- **Audio:** `/audio/music/menu.mp3` vía instancia única `HTMLAudioElement` con fade-in sincronizado al primer gesto sin cortes al pasar al selector.

@@ -1,5 +1,5 @@
 import { CHARACTER_MAP } from '../catalog';
-import { PLAYER_TIMINGS, type WorldState } from '../core/worldState';
+import { getUltimateTimings, PLAYER_TIMINGS, type WorldState } from '../core/worldState';
 import { getAreaMult } from '../systems/stats';
 import type { RenderState3D } from './types';
 
@@ -36,6 +36,7 @@ export class RenderStateBuilder {
     beams: [],
     vortices: [],
     alchemySeals: [],
+    heavenlyScythes: [],
     dashStreaks: [],
     particles: [],
     enemies: [],
@@ -72,17 +73,18 @@ export class RenderStateBuilder {
       p.spinAnimTimer > 0 ? p.spinAnimTimer / PLAYER_TIMINGS.spinAnimDuration : 0;
     s.player.dodgeProgress =
       p.dodgeTimer > 0 ? p.dodgeTimer / PLAYER_TIMINGS.dodgeDuration : 0;
+    const ultDuration = getUltimateTimings(p.characterId).duration;
     s.player.ultProgress =
-      p.ultTimer > 0 ? 1 - p.ultTimer / PLAYER_TIMINGS.ultDuration : 0;
+      p.ultTimer > 0 ? 1 - p.ultTimer / ultDuration : 0;
     s.player.hurtFlash =
-      p.invulnTimer > 0 && p.dodgeTimer <= 0 && Math.floor(p.invulnTimer * 18) % 2 === 0;
+      p.hurtFlashTimer > 0 && Math.floor(p.hurtFlashTimer * 18) % 2 === 0;
     s.player.accentColor = char.accentColor;
 
     s.ultimate =
       p.ultTimer > 0
         ? {
             characterId: p.characterId,
-            progress: 1 - p.ultTimer / PLAYER_TIMINGS.ultDuration,
+            progress: 1 - p.ultTimer / ultDuration,
             detonated: p.ultDetonated,
           }
         : null;
@@ -157,6 +159,17 @@ export class RenderStateBuilder {
         radius: a.radius,
         alpha: Math.min(1, a.life / Math.min(0.9, a.maxLife)),
         evolved: a.evolved,
+      });
+    }
+
+    s.heavenlyScythes.length = 0;
+    for (const hs of world.heavenlyScythes) {
+      if (hs.delay > 0) continue;
+      s.heavenlyScythes.push({
+        x: hs.x,
+        y: hs.y,
+        angle: hs.angle,
+        progress: Math.min(1, hs.elapsed / hs.duration),
       });
     }
 

@@ -248,18 +248,18 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
 export const ULTIMATE_NAMES: Record<CharacterId, { name: string; callout: string; subtitle: string }> = {
   vaelen: {
     name: 'Guadaña del Solsticio',
-    callout: 'SOLSTICIO DE CENIZA',
-    subtitle: 'Vaelen invoca la Guadaña Colosal',
+    callout: 'LET JUDGMENT FALL',
+    subtitle: 'Vaelen consagra su hoz en juicio solar colosal',
   },
   lyra: {
-    name: 'Eclipse Atómico',
-    callout: 'I AM ATOMIC',
-    subtitle: 'Lyra colapsa toda la catedral en luz pura',
+    name: 'Eclipse Esmeralda',
+    callout: 'THE POWER OF THE SUN',
+    subtitle: 'Lyra desata el núcleo solar esmeralda sobre la catedral',
   },
   kael: {
     name: 'Transmutación Absoluta',
-    callout: 'TRANSMUTACIÓN ABSOLUTA',
-    subtitle: 'Kael despliega el Círculo Elemental',
+    callout: 'ALL MATTER DISSOLVES',
+    subtitle: 'Kael descompone la catedral en fuego alquímico',
   },
 };
 

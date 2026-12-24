@@ -5,6 +5,7 @@ import { animateRig } from './animator3d';
 import { buildEnemyRig } from './enemies3d';
 import { buildHeroRig } from './heroes3d';
 import { disposeRigGeometries, type Rig3D, type SharedMaterials } from './materials3d';
+import { createContactShadowTexture } from './pbrTextures3d';
 import { WORLD_SCALE, type RenderState3D } from './types';
 
 /**
@@ -15,6 +16,9 @@ export class EntitySync3D {
   private readonly scene: THREE.Scene;
   private readonly materials: SharedMaterials;
   private readonly heroRing: THREE.Mesh;
+  private readonly contactShadowTex: THREE.CanvasTexture;
+  private readonly contactShadowIM: THREE.InstancedMesh;
+  private readonly shadowDummy = new THREE.Object3D();
 
   private heroRig: Rig3D | null = null;
   private heroCharId: CharacterId | null = null;
@@ -39,6 +43,20 @@ export class EntitySync3D {
     this.heroRing.rotation.x = -Math.PI * 0.5;
     this.heroRing.position.y = 0.03;
     this.scene.add(this.heroRing);
+
+    // Sombras de contacto suaves instanciadas (1 draw call para héroe + todos los enemigos)
+    this.contactShadowTex = createContactShadowTexture();
+    const shadowGeo = new THREE.PlaneGeometry(1.5, 1.5);
+    shadowGeo.rotateX(-Math.PI * 0.5);
+    const shadowMat = new THREE.MeshBasicMaterial({
+      map: this.contactShadowTex,
+      transparent: true,
+      depthWrite: false,
+    });
+    this.contactShadowIM = new THREE.InstancedMesh(shadowGeo, shadowMat, 160);
+    this.contactShadowIM.count = 0;
+    this.contactShadowIM.frustumCulled = false;
+    this.scene.add(this.contactShadowIM);
   }
 
   public sync(state: RenderState3D, dt: number): void {
@@ -47,6 +65,29 @@ export class EntitySync3D {
 
     this.syncHero(state, px, pz, dt);
     this.syncEnemies(state, px, pz);
+    this.syncContactShadows(state, px, pz);
+  }
+
+  private syncContactShadows(state: RenderState3D, px: number, pz: number): void {
+    let idx = 0;
+    // Hero contact shadow
+    this.shadowDummy.position.set(px, 0.025, pz);
+    this.shadowDummy.rotation.set(0, 0, 0);
+    this.shadowDummy.scale.set(1.15, 1, 1.15);
+    this.shadowDummy.updateMatrix();
+    this.contactShadowIM.setMatrixAt(idx++, this.shadowDummy.matrix);
+
+    const maxEnemies = Math.min(state.enemies.length, 159);
+    for (let i = 0; i < maxEnemies; i++) {
+      const e = state.enemies[i];
+      const sc = e.kind === 'boss' ? 2.4 : e.kind === 'miniboss' ? 1.65 : e.kind === 'golem' ? 1.35 : 0.95;
+      this.shadowDummy.position.set(e.x * WORLD_SCALE, 0.022, e.y * WORLD_SCALE);
+      this.shadowDummy.scale.set(sc, 1, sc);
+      this.shadowDummy.updateMatrix();
+      this.contactShadowIM.setMatrixAt(idx++, this.shadowDummy.matrix);
+    }
+    this.contactShadowIM.count = idx;
+    this.contactShadowIM.instanceMatrix.needsUpdate = true;
   }
 
   private syncHero(state: RenderState3D, px: number, pz: number, dt: number): void {
@@ -168,5 +209,10 @@ export class EntitySync3D {
     this.scene.remove(this.heroRing);
     this.heroRing.geometry.dispose();
     (this.heroRing.material as THREE.Material).dispose();
+
+    this.scene.remove(this.contactShadowIM);
+    this.contactShadowIM.geometry.dispose();
+    (this.contactShadowIM.material as THREE.Material).dispose();
+    this.contactShadowTex.dispose();
   }
 }

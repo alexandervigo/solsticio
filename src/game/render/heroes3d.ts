@@ -234,7 +234,7 @@ export function buildVaelenRig(m: SharedMaterials): Rig3D {
   scythe.add(shaft, collar, blade, filigree);
   rightArm.add(scythe);
 
-  return finalizeRig(root, body, { leftLeg, rightLeg, leftArm, rightArm, cape });
+  return finalizeRig(root, body, { leftLeg, rightLeg, leftArm, rightArm, weapon: scythe, cape });
 }
 
 /** LYRA — Tejedora Rúnica */
@@ -294,9 +294,9 @@ export function buildLyraRig(m: SharedMaterials): Rig3D {
   collarChoker.position.y = 1.5;
   body.add(waistBelt, collarChoker);
 
-  const cape = makePivot(0, 1.44, -0.1);
-  const cloakBack = makeDrapedSheet(0.5, 0.84, 1.38, 0.18, 0.035, false, m.jadeCloth);
-  cloakBack.position.set(0, 0, -0.06);
+  const cape = makePivot(0, 1.44, -0.09);
+  const cloakBack = makeDrapedSheet(0.5, 0.82, 1.36, 0.11, 0.032, false, m.jadeCloth);
+  cloakBack.position.set(0, 0, -0.02);
   cape.add(cloakBack);
   body.add(cape);
 
@@ -319,8 +319,10 @@ export function buildLyraRig(m: SharedMaterials): Rig3D {
   hairCap.position.set(0, 0.02, -0.02);
   head.add(hairCap);
 
-  const hairVeil = makeDrapedSheet(0.42, 0.5, 0.48, 0.12, 0.025, false, m.silverHair);
-  hairVeil.position.set(0, 0.06, -0.12);
+  // Cabello plateado separado por detrás de la capa para evitar clipping / z-fighting al moverse
+  const hairVeil = makeDrapedSheet(0.4, 0.46, 0.42, 0.08, 0.022, false, m.silverHair);
+  hairVeil.position.set(0, 0.06, -0.175);
+  hairVeil.rotation.x = 0.22;
   head.add(hairVeil);
 
   for (const side of [-1, 1]) {

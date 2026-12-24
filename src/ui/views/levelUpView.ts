@@ -88,7 +88,7 @@ export class LevelUpView {
         <span class="skew-card__star" aria-hidden="true">✦</span>
         <div class="skew-card__art-box">
           <span class="skew-card__level-badge ${isHittingMax ? 'skew-card__level-badge--max' : ''}">${levelPillText}</span>
-          <span class="skew-card__sigil-wrap">${renderIcon(choice.icon, 44)}</span>
+          <span class="skew-card__sigil-wrap">${renderIcon(choice.icon, 54)}</span>
         </div>
         <div class="skew-card__ribbon">
           <h3 class="skew-card__title">${choice.title}</h3>

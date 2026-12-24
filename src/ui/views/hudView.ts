@@ -1,5 +1,5 @@
 import { PASSIVES, WEAPONS } from '../../game/catalog';
-import type { HudSnapshot } from '../../game/types';
+import type { CharacterId, HudSnapshot } from '../../game/types';
 import { formatTime, ROMAN } from '../format';
 import { renderIcon } from '../icons';
 
@@ -77,6 +77,10 @@ export class HudView {
     if (!visible) this.lastSlotsSignature = '';
   }
 
+  public setCharacter(id: CharacterId): void {
+    this.hudUltBtn.dataset.char = id;
+  }
+
   public syncMuteButton(muted: boolean): void {
     this.btnMute.innerHTML = renderIcon(muted ? 'sound_off' : 'sound_on', 16);
   }
@@ -100,9 +104,12 @@ export class HudView {
     this.hudUltFill.style.width = `${snap.ultCharge}%`;
     const ultReady = snap.ultCharge >= 100;
     this.hudUltBtn.classList.toggle('ds-ult-frame--ready', ultReady);
+    this.hudUltBtn.title = ultReady
+      ? `Perihelio al 100% — Pulsa [Q] para activar ${snap.ultName}`
+      : `Perihelio (${snap.ultCharge}%) — Se carga al abatir enemigos`;
     this.hudUltText.textContent = ultReady
-      ? `✦ ${snap.ultName.toUpperCase()} [Q] ✦`
-      : `AURA ${snap.ultCharge}%`;
+      ? `✦ PERIHELIO [Q] · LISTA ✦`
+      : `PERIHELIO ${snap.ultCharge}%`;
 
     this.updateAltarDisplay(snap);
     this.updateBossDisplay(snap);

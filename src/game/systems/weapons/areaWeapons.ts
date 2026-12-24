@@ -1,5 +1,5 @@
 import { PLAYER_TIMINGS } from '../../core/worldState';
-import { damageArea, spawnParticles, triggerShake } from '../combatSystem';
+import { damageArea, findNearestEnemies, isOnScreen, spawnParticles, triggerShake } from '../combatSystem';
 import type { WeaponStrategy } from './meleeWeapons';
 
 export const fireGravityWell: WeaponStrategy = ({ world, combat, level, evolved, cdMult, dmgMult, areaMult }) => {
@@ -69,7 +69,7 @@ export const fireAlchemicalBlast: WeaponStrategy = ({ world, combat, level, evol
 
 export const fireLightning: WeaponStrategy = ({ world, combat, level, evolved, cdMult, dmgMult, areaMult }) => {
   const p = world.player;
-  const candidates = world.enemies.filter((e) => Math.hypot(e.x - p.x, e.y - p.y) < 460);
+  const candidates = world.enemies.filter((e) => isOnScreen(world, e.x, e.y, -12));
   if (candidates.length === 0) return 0.35;
 
   const timer = (evolved ? 0.55 : Math.max(0.75, 1.9 - level * 0.18)) * cdMult;
@@ -130,15 +130,20 @@ export const fireFlask: WeaponStrategy = ({ world, level, evolved, cdMult, dmgMu
   const count = evolved ? 5 : level >= 3 ? 3 : level;
   const radius = (evolved ? 84 : 58 + level * 8) * areaMult;
   const dmg = (evolved ? 18 : 11 + level * 4) * dmgMult;
-  p.attackAnimTimer = PLAYER_TIMINGS.attackAnimDuration;
-  const baseAng = Math.atan2(p.facingY, p.facingX);
 
+  // Frasco Carmesí teledirigido: busca automáticamente a los enemigos más cercanos en rango corto/medio
+  const targets = findNearestEnemies(world, count).filter(
+    (e) => Math.hypot(e.x - p.x, e.y - p.y) <= 360
+  );
+  if (targets.length === 0) return 0.28;
+
+  p.attackAnimTimer = PLAYER_TIMINGS.attackAnimDuration;
   for (let i = 0; i < count; i++) {
-    const spread = count === 1 ? 0 : (i - (count - 1) / 2) * 0.38;
-    const ang = baseAng + spread;
-    const dist = 145 + (i % 2) * 38 + Math.random() * 24;
-    const tx = p.x + Math.cos(ang) * dist;
-    const ty = p.y + Math.sin(ang) * dist;
+    const target = targets[i % targets.length];
+    const jitterX = i >= targets.length ? (Math.random() - 0.5) * 64 : (Math.random() - 0.5) * 18;
+    const jitterY = i >= targets.length ? (Math.random() - 0.5) * 64 : (Math.random() - 0.5) * 18;
+    const tx = target.x + jitterX;
+    const ty = target.y + jitterY;
     world.thrownFlasks.push({
       startX: p.x,
       startY: p.y,
@@ -148,7 +153,7 @@ export const fireFlask: WeaponStrategy = ({ world, level, evolved, cdMult, dmgMu
       y: p.y,
       height: 0.85,
       progress: 0,
-      duration: 0.4 + i * 0.04,
+      duration: 0.36 + i * 0.04,
       radius,
       damage: dmg,
       zoneLife: 3.4 + level * 0.3,

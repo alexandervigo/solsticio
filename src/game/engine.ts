@@ -35,6 +35,7 @@ import { updateWaveDirector } from './systems/waveDirector';
 import { updateWeapons } from './systems/weaponSystem';
 import type {
   CharacterId,
+  GraphicsQuality,
   HudSnapshot,
   PerformanceTier,
   RunSummary,
@@ -50,6 +51,7 @@ export interface EngineCallbacks {
   onRunEnd: (summary: RunSummary) => void;
   onPauseRequest: () => void;
   onUltimate?: (charId: CharacterId, callout: string, subtitle: string) => void;
+  onUltimateImpact?: (charId: CharacterId) => void;
 }
 
 /**
@@ -72,6 +74,7 @@ export class GameEngine {
   private renderer3d: Renderer3D | null = null;
   private renderer3dLoading = false;
   private webglAvailable: boolean | null = null;
+  private graphicsQuality: GraphicsQuality = 'high';
   private rafId: number | null = null;
   private lastFrameTime = 0;
   private fpsSamples: number[] = [];
@@ -100,6 +103,7 @@ export class GameEngine {
 
     this.ultHooks = {
       onUltimate: (charId, callout, subtitle) => this.callbacks.onUltimate?.(charId, callout, subtitle),
+      onUltimateImpact: (charId) => this.callbacks.onUltimateImpact?.(charId),
       onToast: (msg) => this.callbacks.onToast(msg),
       onTriggerChest: () => this.triggerUpgradeModal('chest'),
     };
@@ -133,6 +137,13 @@ export class GameEngine {
     return this.world.tier;
   }
 
+  public setGraphicsQuality(quality: GraphicsQuality): void {
+    this.graphicsQuality = quality;
+    if (this.renderer3d) {
+      this.renderer3d.setGraphicsQuality(quality);
+    }
+  }
+
   private async ensureRenderer3D(): Promise<void> {
     if (this.renderer3d || this.renderer3dLoading || this.webglAvailable === false) return;
     this.renderer3dLoading = true;
@@ -146,6 +157,7 @@ export class GameEngine {
       const parent = this.canvas.parentElement;
       if (parent && !this.renderer3d) {
         this.renderer3d = new mod.Renderer3D(parent);
+        this.renderer3d.setGraphicsQuality(this.graphicsQuality);
         this.renderer3d.resize(
           this.world.viewportWidth,
           this.world.viewportHeight,
@@ -180,6 +192,7 @@ export class GameEngine {
   }
 
   public startRun(characterId: CharacterId, save: SaveData): void {
+    this.setGraphicsQuality(save.graphicsQuality);
     resetWorldForRun(this.world, characterId, save);
     this.input.clear();
     this.fpsSamples.length = 0;
@@ -327,7 +340,12 @@ export class GameEngine {
   }
 
   private update(dt: number): void {
-    const worldDt = stepUltimateTimeScale(this.world, dt, this.combatContext);
+    const worldDt = stepUltimateTimeScale(
+      this.world,
+      dt,
+      this.combatContext,
+      this.ultHooks.onUltimateImpact
+    );
     this.world.elapsed += worldDt;
     updatePlayerTimersAndRegen(this.world, worldDt);
 

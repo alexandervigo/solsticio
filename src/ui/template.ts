@@ -19,9 +19,9 @@ export function buildAppShellHtml(): string {
               <div class="ds-stamina-frame" title="Esquive [Espacio]">
                 <div class="ds-stamina-fill" id="hud-dodge-fill"></div>
               </div>
-              <button type="button" class="ds-ult-frame" id="hud-ult-btn" title="Ultimate de Farmeo de Aura [Q]">
+              <button type="button" class="ds-ult-frame" id="hud-ult-btn" title="Perihelio — Pulsa [Q] al 100% para desatar tu Ultimate">
                 <div class="ds-ult-fill" id="hud-ult-fill"></div>
-                <span class="ds-ult-label tabular" id="hud-ult-text">AURA 0%</span>
+                <span class="ds-ult-label tabular" id="hud-ult-text">PERIHELIO 0%</span>
               </button>
               <div class="ds-vitality-meta tabular">
                 <strong id="hud-lvl">NV 1</strong>
@@ -81,10 +81,35 @@ export function buildAppShellHtml(): string {
         </div>
       </section>
 
-      <!-- Banner Cinematográfico de Ultimate (Farmeo de Aura) -->
+      <!-- Impact Frame Cinematográfico de Ultimate (Hit-stop + Flash estilizado) -->
+      <div id="ult-impact-frame" class="ult-impact-frame" data-active="false" data-char="vaelen" aria-hidden="true">
+        <svg class="ult-impact-frame__rays" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" fill="none">
+          <g stroke="currentColor" stroke-linecap="butt">
+            <line x1="600" y1="400" x2="600" y2="-40" stroke-width="4" opacity="0.85"/>
+            <line x1="600" y1="400" x2="600" y2="840" stroke-width="4" opacity="0.85"/>
+            <line x1="600" y1="400" x2="-40" y2="400" stroke-width="4" opacity="0.85"/>
+            <line x1="600" y1="400" x2="1240" y2="400" stroke-width="4" opacity="0.85"/>
+            <line x1="600" y1="400" x2="60" y2="30" stroke-width="6" opacity="0.9"/>
+            <line x1="600" y1="400" x2="1140" y2="770" stroke-width="6" opacity="0.9"/>
+            <line x1="600" y1="400" x2="1140" y2="30" stroke-width="6" opacity="0.9"/>
+            <line x1="600" y1="400" x2="60" y2="770" stroke-width="6" opacity="0.9"/>
+            <line x1="600" y1="400" x2="310" y2="-40" stroke-width="2.5" opacity="0.7"/>
+            <line x1="600" y1="400" x2="890" y2="-40" stroke-width="2.5" opacity="0.7"/>
+            <line x1="600" y1="400" x2="310" y2="840" stroke-width="2.5" opacity="0.7"/>
+            <line x1="600" y1="400" x2="890" y2="840" stroke-width="2.5" opacity="0.7"/>
+            <line x1="600" y1="400" x2="-40" y2="190" stroke-width="2.5" opacity="0.7"/>
+            <line x1="600" y1="400" x2="1240" y2="190" stroke-width="2.5" opacity="0.7"/>
+            <line x1="600" y1="400" x2="-40" y2="610" stroke-width="2.5" opacity="0.7"/>
+            <line x1="600" y1="400" x2="1240" y2="610" stroke-width="2.5" opacity="0.7"/>
+          </g>
+          <circle cx="600" cy="400" r="145" stroke="currentColor" stroke-width="3" opacity="0.9"/>
+        </svg>
+      </div>
+
+      <!-- Banner Cinematográfico de Ultimate (Perihelio) -->
       <div id="ult-banner" class="ult-banner" data-open="false" data-char="vaelen" aria-hidden="true">
         <div class="ult-banner__inner">
-          <div class="ult-banner__eyebrow">✦ DESPERTAR DE AURA ✦</div>
+          <div class="ult-banner__eyebrow">✦ CENIT DEL PERIHELIO ✦</div>
           <div class="ult-banner__callout" id="ult-banner-callout">I AM ATOMIC</div>
           <div class="ult-banner__sub" id="ult-banner-sub"></div>
         </div>
@@ -147,8 +172,52 @@ export function buildAppShellHtml(): string {
         </div>
       </aside>
 
+      <!-- Pantalla Principal (Remake: Catedral del Eclipse — Key Art + Brasas 2D en vivo) -->
+      <section id="screen-title" class="title-stage" role="dialog" aria-modal="true" aria-labelledby="title-main-heading">
+        <div class="title-stage__media" aria-hidden="true">
+          <img
+            class="title-stage__art"
+            src="/art/title_cathedral_eclipse.webp"
+            alt=""
+            width="1344"
+            height="756"
+            fetchpriority="high"
+            decoding="async"
+          />
+          <div class="title-stage__veil"></div>
+          <canvas id="title-embers-canvas" class="title-stage__embers"></canvas>
+        </div>
+
+        <header class="title-stage__topbar">
+          <span class="title-stage__edition">Catedral de Ceniza · Acto I</span>
+          <button type="button" class="ds-btn ds-btn--quiet" id="btn-title-mute" aria-label="Silenciar o activar sonido"></button>
+        </header>
+
+        <div class="title-stage__spacer" aria-hidden="true"></div>
+
+        <div class="title-stage__hero">
+          <h1 id="title-main-heading" class="title-stage__heading">Solsticio</h1>
+
+          <div class="title-stage__rule" aria-hidden="true">
+            <span class="title-stage__rule-line"></span>
+            <span class="title-stage__byline">✦ by inception estudio ✦</span>
+            <span class="title-stage__rule-line title-stage__rule-line--right"></span>
+          </div>
+
+          <p class="title-stage__tagline">
+            Cuando el último sol se apaga, solo la ceniza recuerda el camino.
+          </p>
+
+          <button type="button" class="title-enter-btn" id="btn-title-enter">
+            <span class="title-enter-btn__line" aria-hidden="true"></span>
+            <span class="title-enter-btn__text">✦ Pulsa cualquier tecla o haz clic para entrar ✦</span>
+            <span class="title-enter-btn__line title-enter-btn__line--right" aria-hidden="true"></span>
+          </button>
+        </div>
+      </section>
+
       <!-- Pantalla de Inicio Full-Bleed (Estética Editorial Metaphor × DS3) -->
-      <div id="screen-start" class="start-stage" role="dialog" aria-modal="true" aria-labelledby="game-title">
+      <div id="screen-start" class="start-stage" role="dialog" aria-modal="true" aria-labelledby="game-title" hidden>
         <div class="start-backdrop" aria-hidden="true">
           <svg class="start-backdrop__svg" viewBox="0 0 1440 820" preserveAspectRatio="xMidYMid slice" fill="none">
             <circle cx="720" cy="40" r="190" stroke="rgba(230,222,200,0.18)" stroke-width="1"/>
@@ -165,7 +234,39 @@ export function buildAppShellHtml(): string {
             <div style="display:flex;gap:8px;align-items:center;">
               <button type="button" class="ds-btn ds-btn--quiet" id="btn-start-studio">✦ Campo de Pruebas</button>
             </div>
-            <button type="button" class="ds-btn ds-btn--quiet" id="btn-start-mute"></button>
+            <div class="audio-menu-wrap">
+              <button type="button" class="ds-btn ds-btn--quiet" id="btn-start-audio" aria-expanded="false" aria-controls="start-audio-popover">
+                Ajustes
+              </button>
+              <button type="button" class="ds-btn ds-btn--quiet" id="btn-start-mute"></button>
+              <div id="start-audio-popover" class="audio-popover" hidden>
+                <div class="audio-slider-row">
+                  <label class="audio-slider-label" for="vol-start-music">
+                    <span>Música</span>
+                    <strong class="tabular" id="vol-start-music-val">45%</strong>
+                  </label>
+                  <input type="range" id="vol-start-music" class="ds-range" min="0" max="100" value="45" />
+                </div>
+                <div class="audio-slider-row">
+                  <label class="audio-slider-label" for="vol-start-sfx">
+                    <span>Efectos (SFX)</span>
+                    <strong class="tabular" id="vol-start-sfx-val">75%</strong>
+                  </label>
+                  <input type="range" id="vol-start-sfx" class="ds-range" min="0" max="100" value="75" />
+                </div>
+                <div class="quality-group">
+                  <div class="audio-slider-label">
+                    <span>Gráficos</span>
+                    <strong class="quality-hint" data-gfx-hint>Bloom · Sombras HD</strong>
+                  </div>
+                  <div class="quality-seg" role="group" aria-label="Calidad gráfica">
+                    <button type="button" class="quality-seg__btn" data-gfx-quality="low" aria-pressed="false">Bajos</button>
+                    <button type="button" class="quality-seg__btn" data-gfx-quality="medium" aria-pressed="false">Medios</button>
+                    <button type="button" class="quality-seg__btn" data-gfx-quality="high" aria-pressed="true">Altos</button>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
 
           <header class="title-hero">
@@ -252,6 +353,33 @@ export function buildAppShellHtml(): string {
           <div class="eyebrow" style="margin-top:4px;">✦ Vigilia Detenida ✦</div>
           <h2 id="pause-title" class="title-display" style="font-size:2.1rem;margin-top:4px;">Pausa</h2>
           <div class="pause-summary tabular" id="pause-summary"></div>
+          <div class="pause-audio-box" aria-label="Control de volumen">
+            <div class="audio-slider-row">
+              <label class="audio-slider-label" for="vol-pause-music">
+                <span>Música</span>
+                <strong class="tabular" id="vol-pause-music-val">45%</strong>
+              </label>
+              <input type="range" id="vol-pause-music" class="ds-range" min="0" max="100" value="45" />
+            </div>
+            <div class="audio-slider-row">
+              <label class="audio-slider-label" for="vol-pause-sfx">
+                <span>Efectos (SFX)</span>
+                <strong class="tabular" id="vol-pause-sfx-val">75%</strong>
+              </label>
+              <input type="range" id="vol-pause-sfx" class="ds-range" min="0" max="100" value="75" />
+            </div>
+            <div class="quality-group">
+              <div class="audio-slider-label">
+                <span>Gráficos</span>
+                <strong class="quality-hint" data-gfx-hint>Bloom · Sombras HD</strong>
+              </div>
+              <div class="quality-seg" role="group" aria-label="Calidad gráfica">
+                <button type="button" class="quality-seg__btn" data-gfx-quality="low" aria-pressed="false">Bajos</button>
+                <button type="button" class="quality-seg__btn" data-gfx-quality="medium" aria-pressed="false">Medios</button>
+                <button type="button" class="quality-seg__btn" data-gfx-quality="high" aria-pressed="true">Altos</button>
+              </div>
+            </div>
+          </div>
           <div class="pause-actions">
             <span class="ds-btn--parchment-wrap">
               <button type="button" class="ds-btn--parchment" id="btn-pause-resume">✦ Continuar ✦</button>

@@ -1,4 +1,5 @@
 import type { SoundEngine } from '../audio';
+import { resolveCathedralCollisions } from '../core/cathedralLayout';
 import { PLAYER_TIMINGS, type WorldState } from '../core/worldState';
 import { getMoveSpeed } from './stats';
 
@@ -63,6 +64,7 @@ export function triggerPlayerDodge(
 export function updatePlayerTimersAndRegen(world: WorldState, dt: number): void {
   const p = world.player;
   if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+  if (p.hurtFlashTimer > 0) p.hurtFlashTimer = Math.max(0, p.hurtFlashTimer - dt);
   if (world.shakeTime > 0) world.shakeTime = Math.max(0, world.shakeTime - dt);
   if (p.attackAnimTimer > 0) p.attackAnimTimer = Math.max(0, p.attackAnimTimer - dt);
   if (p.spinAnimTimer > 0) p.spinAnimTimer = Math.max(0, p.spinAnimTimer - dt);
@@ -89,8 +91,9 @@ export function updatePlayerMovement(
     const dashSpeed = getMoveSpeed(world) * burstMult;
     p.vx = p.dodgeDirX * dashSpeed;
     p.vy = p.dodgeDirY * dashSpeed;
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
+    const resolved = resolveCathedralCollisions(p.x + p.vx * dt, p.y + p.vy * dt, 18, true);
+    p.x = resolved.x;
+    p.y = resolved.y;
     p.facingX = p.dodgeDirX;
     p.facingY = p.dodgeDirY;
     p.isMoving = true;
@@ -128,8 +131,9 @@ export function updatePlayerMovement(
   const curSpeed = Math.hypot(p.vx, p.vy);
   p.isMoving = curSpeed > 14;
   if (curSpeed > 1) {
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
+    const resolved = resolveCathedralCollisions(p.x + p.vx * dt, p.y + p.vy * dt, 18, true);
+    p.x = resolved.x;
+    p.y = resolved.y;
     if (len > 0) {
       p.facingX = moveX / len;
       p.facingY = moveY / len;

@@ -14,10 +14,21 @@ export class SoundEngine {
   private noiseBuffer: AudioBuffer | null = null;
 
   private muted = false;
+  private musicVolume = 0.45;
+  private sfxVolume = 0.75;
   private lastPlayed = new Map<string, number>();
   private gemStep = 0;
 
-  // Howler.js: soundtrack externo (exploración + jefe con crossfade) y banco de SFX reales
+  // Soundtrack de menú (HTMLAudioElement único: inmune a doble reproducción y pérdida de gesto de usuario)
+  private menuAudio: HTMLAudioElement | null = null;
+  private wantMenuMusic = false;
+  private menuFadeRaf: number | null = null;
+  // Voces de Ultimate decodificadas directamente en Web Audio API (0ms latencia, 100% fiables)
+  private ultVoiceBuffers = new Map<'vaelen' | 'lyra' | 'kael', AudioBuffer>();
+  private ultVoiceLoading = new Set<'vaelen' | 'lyra' | 'kael'>();
+  private activeVoiceSource: AudioBufferSourceNode | null = null;
+
+  // Howler.js: soundtrack externo de combate/jefe y banco de SFX reales
   private musicHowl: Howl | null = null;
   private bossMusicHowl: Howl | null = null;
   private musicProbeDone = false;
@@ -27,6 +38,21 @@ export class SoundEngine {
   private bossMusicActive = false;
   private sfxHowls = new Map<string, Howl>();
   private sfxPreloaded = false;
+
+  constructor() {
+    if (typeof window !== 'undefined') {
+      // Precargar pista de menú de forma síncrona para que play() conserve el gesto del usuario
+      const audio = new Audio('/audio/music/menu.mp3');
+      audio.loop = true;
+      audio.preload = 'auto';
+      audio.volume = 0;
+      this.menuAudio = audio;
+
+      // Precargar inmediatamente los SFX reales de /audio/sfx/ para que estén listos desde el primer ataque
+      this.sfxPreloaded = true;
+      void this.preloadCustomSfx();
+    }
+  }
 
   private musicTimer: number | null = null;
   private musicStep = 0;
@@ -42,13 +68,56 @@ export class SoundEngine {
   public setMuted(muted: boolean): void {
     this.muted = muted;
     Howler.mute(muted);
+    if (this.menuAudio) {
+      this.menuAudio.muted = muted;
+    }
+    if (muted && this.activeVoiceSource) {
+      try {
+        this.activeVoiceSource.stop();
+      } catch {
+        // ignore
+      }
+      this.activeVoiceSource = null;
+    }
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.42, this.ctx.currentTime, 0.04);
+      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.42 * this.sfxVolume, this.ctx.currentTime, 0.04);
     }
   }
 
   public isMuted(): boolean {
     return this.muted;
+  }
+
+  public setMusicVolume(volume: number): void {
+    this.musicVolume = Math.max(0, Math.min(1, volume));
+    if (this.menuAudio && !this.menuAudio.paused && this.wantMenuMusic) {
+      this.cancelMenuFade();
+      this.menuAudio.volume = this.musicVolume;
+    }
+    if (this.musicHowl && this.musicHowl.playing() && !this.bossMusicActive) {
+      this.musicHowl.volume(this.musicVolume);
+    }
+    if (this.bossMusicHowl && this.bossMusicHowl.playing() && this.bossMusicActive) {
+      this.bossMusicHowl.volume(Math.min(1, this.musicVolume * 1.1));
+    }
+    if (this.droneGain && this.ctx) {
+      this.droneGain.gain.setTargetAtTime(0.075 * this.musicVolume, this.ctx.currentTime, 0.06);
+    }
+  }
+
+  public getMusicVolume(): number {
+    return this.musicVolume;
+  }
+
+  public setSfxVolume(volume: number): void {
+    this.sfxVolume = Math.max(0, Math.min(1, volume));
+    if (this.masterGain && this.ctx && !this.muted) {
+      this.masterGain.gain.setTargetAtTime(0.42 * this.sfxVolume, this.ctx.currentTime, 0.04);
+    }
+  }
+
+  public getSfxVolume(): number {
+    return this.sfxVolume;
   }
 
   public unlock(): void {
@@ -69,7 +138,7 @@ export class SoundEngine {
       compressor.release.value = 0.18;
 
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this.muted ? 0 : 0.42;
+      this.masterGain.gain.value = this.muted ? 0 : 0.42 * this.sfxVolume;
 
       this.dryBus = this.ctx.createGain();
       this.dryBus.gain.value = 0.92;
@@ -98,15 +167,72 @@ export class SoundEngine {
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume();
     }
+    // Decodificar las 3 voces de Ultimate en Web Audio API apenas se desbloquea el AudioContext
+    this.preloadUltimateVoices();
     if (!this.sfxPreloaded) {
       this.sfxPreloaded = true;
       void this.preloadCustomSfx();
     }
   }
 
+  private preloadUltimateVoices(): void {
+    if (!this.ctx) return;
+    (['vaelen', 'lyra', 'kael'] as const).forEach((hero) => {
+      void this.loadUltimateVoiceBuffer(hero);
+    });
+  }
+
+  private async loadUltimateVoiceBuffer(hero: 'vaelen' | 'lyra' | 'kael'): Promise<AudioBuffer | null> {
+    const existing = this.ultVoiceBuffers.get(hero);
+    if (existing) return existing;
+    if (!this.ctx || this.ultVoiceLoading.has(hero)) return null;
+    this.ultVoiceLoading.add(hero);
+    try {
+      const res = await fetch(`/audio/sfx/ult_${hero}_voice.wav?v=4`, { cache: 'no-store' });
+      if (!res.ok) return null;
+      const arr = await res.arrayBuffer();
+      if (!this.ctx) return null;
+      const decoded = await this.ctx.decodeAudioData(arr);
+      this.ultVoiceBuffers.set(hero, decoded);
+      return decoded;
+    } catch {
+      return null;
+    } finally {
+      this.ultVoiceLoading.delete(hero);
+    }
+  }
+
   private async preloadCustomSfx(): Promise<void> {
-    const keys = ['slash', 'needle', 'energy', 'lightning', 'flask', 'nova', 'hit', 'crit', 'levelup', 'boss_horn'];
-    const exts = ['mp3', 'ogg', 'wav'];
+    const keys = [
+      'slash',
+      'needle',
+      'energy',
+      'lightning',
+      'lightning_1',
+      'lightning_2',
+      'lightning_3',
+      'flask',
+      'nova',
+      'hit',
+      'crit',
+      'hit_magic',
+      'crit_magic',
+      'hurt',
+      'ult_charge',
+      'ult_release',
+      'ult_vaelen_charge',
+      'ult_vaelen_release',
+      'ult_vaelen_voice',
+      'ult_lyra_charge',
+      'ult_lyra_release',
+      'ult_lyra_voice',
+      'ult_kael_charge',
+      'ult_kael_release',
+      'ult_kael_voice',
+      'levelup',
+      'boss_horn',
+    ];
+    const exts = ['wav', 'mp3', 'ogg'];
     await Promise.all(
       keys.map(async (key) => {
         for (const ext of exts) {
@@ -134,10 +260,96 @@ export class SoundEngine {
   private playCustomSfx(key: string, volume = 0.55, pitchJitter = 0.08, _withReverb = true): boolean {
     const howl = this.sfxHowls.get(key);
     if (!howl || howl.state() !== 'loaded') return false;
+    if (this.sfxVolume <= 0.001) return true;
     const id = howl.play();
-    howl.volume(volume, id);
+    howl.volume(volume * this.sfxVolume, id);
     howl.rate(this.jitter(1.0, pitchJitter), id);
     return true;
+  }
+
+  private cancelMenuFade(): void {
+    if (this.menuFadeRaf !== null) {
+      window.cancelAnimationFrame(this.menuFadeRaf);
+      this.menuFadeRaf = null;
+    }
+  }
+
+  private fadeMenuVolume(target: number, durationMs: number, onDone?: () => void): void {
+    const audio = this.menuAudio;
+    if (!audio) return;
+    this.cancelMenuFade();
+    const startVol = audio.volume;
+    const clampedTarget = Math.max(0, Math.min(1, target));
+    if (durationMs <= 0 || Math.abs(clampedTarget - startVol) < 0.002) {
+      audio.volume = clampedTarget;
+      onDone?.();
+      return;
+    }
+    const t0 = performance.now();
+    const step = (now: number) => {
+      const p = Math.min(1, (now - t0) / durationMs);
+      audio.volume = Math.max(0, Math.min(1, startVol + (clampedTarget - startVol) * p));
+      if (p < 1) {
+        this.menuFadeRaf = window.requestAnimationFrame(step);
+      } else {
+        this.menuFadeRaf = null;
+        onDone?.();
+      }
+    };
+    this.menuFadeRaf = window.requestAnimationFrame(step);
+  }
+
+  /** Inicia la música del menú principal (/audio/music/menu.mp3) sin duplicados ni pérdida de gesto */
+  public startMenuMusic(): void {
+    this.wantMenuMusic = true;
+    const audio = this.menuAudio;
+    if (!audio || this.musicHowl?.playing()) return;
+
+    audio.muted = this.muted;
+    if (!audio.paused) {
+      // Ya está sonando: asegurar que llegue al volumen objetivo si venía de un fade-out
+      if (audio.volume < this.musicVolume - 0.02) {
+        this.fadeMenuVolume(this.musicVolume, 600);
+      }
+      return;
+    }
+
+    audio.volume = 0;
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise
+        .then(() => {
+          if (!this.wantMenuMusic) {
+            audio.pause();
+            audio.currentTime = 0;
+            return;
+          }
+          this.fadeMenuVolume(this.musicVolume, 1000);
+        })
+        .catch(() => {
+          // Autoplay bloqueado por el navegador hasta el primer gesto del usuario;
+          // se reintentará automáticamente en el primer pointerdown o keydown.
+        });
+    } else {
+      this.fadeMenuVolume(this.musicVolume, 1000);
+    }
+  }
+
+  public stopMenuMusic(): void {
+    this.wantMenuMusic = false;
+    const audio = this.menuAudio;
+    if (!audio) return;
+    if (audio.paused) {
+      this.cancelMenuFade();
+      audio.volume = 0;
+      return;
+    }
+    this.fadeMenuVolume(0, 460, () => {
+      if (!this.wantMenuMusic && this.menuAudio) {
+        this.menuAudio.pause();
+        this.menuAudio.currentTime = 0;
+      }
+    });
   }
 
   private async probeCustomMusic(): Promise<string | null> {
@@ -198,7 +410,7 @@ export class SoundEngine {
         }
         if (!this.bossMusicHowl.playing()) {
           const id = this.bossMusicHowl.play();
-          this.bossMusicHowl.fade(0, 0.5, 1100, id);
+          this.bossMusicHowl.fade(0, Math.min(1, this.musicVolume * 1.1), 1100, id);
         }
       });
     } else {
@@ -211,9 +423,9 @@ export class SoundEngine {
       if (this.musicHowl) {
         if (!this.musicHowl.playing()) {
           const id = this.musicHowl.play();
-          this.musicHowl.fade(0, 0.45, 1000, id);
+          this.musicHowl.fade(0, this.musicVolume, 1000, id);
         } else {
-          this.musicHowl.fade(this.musicHowl.volume(), 0.45, 1000);
+          this.musicHowl.fade(this.musicHowl.volume(), this.musicVolume, 1000);
         }
       }
     }
@@ -261,10 +473,11 @@ export class SoundEngine {
   // MÚSICA AMBIENTAL GÓTICA (Soundtrack propio con Howler.js o Drone procedural)
   // =========================================================================
   public startMusic(): void {
+    this.stopMenuMusic();
     if (this.musicHowl) {
       if (!this.musicHowl.playing()) {
         const id = this.musicHowl.play();
-        this.musicHowl.fade(0, 0.45, 1200, id);
+        this.musicHowl.fade(0, this.musicVolume, 1200, id);
       }
       return;
     }
@@ -281,7 +494,7 @@ export class SoundEngine {
         });
         this.musicHowl = howl;
         const id = howl.play();
-        howl.fade(0, 0.45, 1400, id);
+        howl.fade(0, this.musicVolume, 1400, id);
       }
     });
 
@@ -293,7 +506,7 @@ export class SoundEngine {
 
     this.droneGain = this.ctx.createGain();
     this.droneGain.gain.setValueAtTime(0.0001, now);
-    this.droneGain.gain.linearRampToValueAtTime(0.075, now + 1.8);
+    this.droneGain.gain.linearRampToValueAtTime(0.075 * this.musicVolume, now + 1.8);
 
     this.droneOsc1 = this.ctx.createOscillator();
     this.droneOsc1.type = 'sawtooth';
@@ -425,19 +638,20 @@ export class SoundEngine {
     this.swoosh(t, 0.13, 900, 2600, 620, 0.18);
   }
 
-  /** Relámpago de Runa (chasquido de alto voltaje + trueno retumbante en catedral) */
+  /** Relámpago de Runa (3 variantes rotativas + trueno grave en catedral, sin monotonía) */
   public playLightning(): void {
-    if (!this.canPlay('lightning', 140) || !this.ctx) return;
-    if (this.playCustomSfx('lightning', 0.68, 0.07, true)) return;
+    if (!this.canPlay('lightning', 230) || !this.ctx) return;
+    const variants = ['lightning_1', 'lightning_2', 'lightning_3'];
+    const pick = variants[Math.floor(Math.random() * variants.length)];
+    const played =
+      this.playCustomSfx(pick, 0.44 + Math.random() * 0.14, 0.16, true) ||
+      this.playCustomSfx('lightning', 0.46, 0.15, true);
     const t = this.ctx.currentTime;
-    // 1. Chasquido eléctrico inicial (doble impacto agudo)
-    this.noiseBurst(t, 0.038, 'highpass', 3800, 1600, 0.8, 0.42, false);
-    this.noiseBurst(t + 0.045, 0.055, 'bandpass', 2600, 900, 1.4, 0.34, true);
-    // 2. Golpe de presión subgrave
-    this.synthTone(t, 135, 34, 0.42, 'sine', 0.36, true);
-    // 3. Trueno retumbante prolongado con eco de catedral
-    this.noiseBurst(t + 0.03, 0.78, 'lowpass', 380, 48, 0.9, 0.46, true);
-    this.noiseBurst(t + 0.18, 0.65, 'lowpass', 240, 42, 0.7, 0.28, true);
+    // Cola sutil de trueno lejano en la catedral para dar peso orgánico distinto cada vez
+    this.noiseBurst(t + 0.04, 0.55 + Math.random() * 0.25, 'lowpass', this.jitter(260, 0.22), 46, 0.8, 0.24, true);
+    if (played) return;
+    this.noiseBurst(t, 0.038, 'highpass', 3800, 1600, 0.8, 0.36, false);
+    this.synthTone(t, this.jitter(130, 0.15), 34, 0.38, 'sine', 0.28, true);
   }
 
   /** Frasco Carmesí (cristal rompiéndose + ignición alquímica) */
@@ -464,10 +678,21 @@ export class SoundEngine {
     this.synthTone(t, 220.0, 214, 0.42, 'sine', 0.07, true);
   }
 
-  /** Impacto físico en enemigo (golpe visceral en carne/armadura + acero en crítico) */
-  public playHit(isCrit = false): void {
-    if (!this.canPlay(isCrit ? 'crit' : 'hit', isCrit ? 65 : 55) || !this.ctx) return;
-    if (this.playCustomSfx(isCrit ? 'crit' : 'hit', isCrit ? 0.52 : 0.38, 0.12, false)) return;
+  /** Impacto en enemigo (mágico cristalino/arcano para Lyra, filo/acero para físicos) */
+  public playHit(isCrit = false, style: 'physical' | 'magic' = 'physical'): void {
+    const throttleKey = `${style}_${isCrit ? 'crit' : 'hit'}`;
+    if (!this.canPlay(throttleKey, isCrit ? 65 : 55) || !this.ctx) return;
+
+    if (style === 'magic') {
+      const sfxKey = isCrit ? 'crit_magic' : 'hit_magic';
+      if (this.playCustomSfx(sfxKey, isCrit ? 0.48 : 0.34, 0.14, true)) return;
+      const t = this.ctx.currentTime;
+      this.bellTone(t, this.jitter(isCrit ? 1320 : 940, 0.08), isCrit ? 0.24 : 0.16, isCrit ? 0.14 : 0.09);
+      this.synthTone(t, this.jitter(isCrit ? 880 : 620), 320, 0.12, 'sine', 0.12, true);
+      return;
+    }
+
+    if (this.playCustomSfx(isCrit ? 'crit' : 'hit', isCrit ? 0.48 : 0.34, 0.12, false)) return;
     const t = this.ctx.currentTime;
 
     this.synthTone(t, this.jitter(isCrit ? 210 : 155), 42, 0.085, 'sine', isCrit ? 0.26 : 0.18, false);
@@ -495,13 +720,261 @@ export class SoundEngine {
     }
   }
 
-  /** Daño recibido por el jugador (golpe pesado + disonancia tensa) */
+  /** Daño recibido por el jugador (impacto seco en armadura/carne, sin zumbido robótico) */
   public playPlayerHurt(): void {
-    if (!this.canPlay('hurt', 200) || !this.ctx) return;
+    if (!this.canPlay('hurt', 220) || !this.ctx) return;
+    if (this.playCustomSfx('hurt', 0.62, 0.08, false)) return;
     const t = this.ctx.currentTime;
-    this.synthTone(t, 130, 38, 0.24, 'sawtooth', 0.24, false);
-    this.noiseBurst(t, 0.16, 'lowpass', 950, 180, 1.2, 0.25, true);
-    this.synthTone(t, 233.08, 220.0, 0.18, 'triangle', 0.1, true);
+    this.synthTone(t, 120, 42, 0.18, 'sine', 0.28, false);
+    this.noiseBurst(t, 0.14, 'lowpass', 720, 140, 1.1, 0.26, true);
+  }
+
+  /** Baja temporalmente la música de fondo para dar impacto cinematográfico a las Ultimates */
+  private duckMusic(durationMs = 2600, floorFactor = 0.16): void {
+    const targetVol = this.musicVolume * floorFactor;
+    if (this.musicHowl && this.musicHowl.playing() && !this.bossMusicActive) {
+      this.musicHowl.fade(this.musicHowl.volume(), targetVol, 220);
+      window.setTimeout(() => {
+        if (this.musicHowl && this.musicHowl.playing() && !this.bossMusicActive) {
+          this.musicHowl.fade(this.musicHowl.volume(), this.musicVolume, 900);
+        }
+      }, durationMs);
+    }
+    if (this.bossMusicHowl && this.bossMusicHowl.playing() && this.bossMusicActive) {
+      const bossVol = Math.min(1, this.musicVolume * 1.1);
+      this.bossMusicHowl.fade(this.bossMusicHowl.volume(), bossVol * floorFactor, 220);
+      window.setTimeout(() => {
+        if (this.bossMusicHowl && this.bossMusicHowl.playing() && this.bossMusicActive) {
+          this.bossMusicHowl.fade(this.bossMusicHowl.volume(), bossVol, 900);
+        }
+      }, durationMs);
+    }
+    if (this.droneGain && this.ctx) {
+      const now = this.ctx.currentTime;
+      this.droneGain.gain.cancelScheduledValues(now);
+      this.droneGain.gain.setTargetAtTime(0.012 * this.musicVolume, now, 0.08);
+      this.droneGain.gain.setTargetAtTime(0.075 * this.musicVolume, now + durationMs / 1000, 0.35);
+    }
+  }
+
+  /** Curva de saturación suave para que los subgraves (26–55 Hz) retumben tanto en auriculares como en parlantes */
+  private createSaturationCurve(drive = 2.6): Float32Array<ArrayBuffer> {
+    const samples = 512;
+    const curve = new Float32Array(new ArrayBuffer(samples * 4));
+    for (let i = 0; i < samples; i++) {
+      const x = (i * 2) / samples - 1;
+      curve[i] = Math.tanh(x * drive);
+    }
+    return curve;
+  }
+
+  /** Subgrave cinematográfico con saturación armónica controlada (bass drop / braam) */
+  private subBassDrop(
+    startTime: number,
+    startFreq: number,
+    endFreq: number,
+    duration: number,
+    volume: number,
+    drive = 2.4,
+    withReverb = true
+  ): void {
+    if (!this.ctx || !this.dryBus || !this.reverbBus) return;
+    const oscSub = this.ctx.createOscillator();
+    const oscHarm = this.ctx.createOscillator();
+    const shaper = this.ctx.createWaveShaper();
+    const lp = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+
+    oscSub.type = 'sine';
+    oscSub.frequency.setValueAtTime(startFreq, startTime);
+    oscSub.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), startTime + duration * 0.72);
+    oscSub.frequency.exponentialRampToValueAtTime(Math.max(18, endFreq * 0.85), startTime + duration);
+
+    oscHarm.type = 'triangle';
+    oscHarm.frequency.setValueAtTime(startFreq * 1.5, startTime);
+    oscHarm.frequency.exponentialRampToValueAtTime(Math.max(24, endFreq * 2.0), startTime + duration * 0.75);
+
+    shaper.curve = this.createSaturationCurve(drive);
+    shaper.oversample = '2x';
+
+    lp.type = 'lowpass';
+    lp.Q.value = 1.8;
+    lp.frequency.setValueAtTime(520, startTime);
+    lp.frequency.exponentialRampToValueAtTime(95, startTime + duration * 0.85);
+
+    g.gain.setValueAtTime(0.001, startTime);
+    g.gain.linearRampToValueAtTime(volume, startTime + 0.018);
+    g.gain.setValueAtTime(volume * 0.92, startTime + Math.min(0.22, duration * 0.2));
+    g.gain.exponentialRampToValueAtTime(0.0005, startTime + duration);
+
+    const harmGain = this.ctx.createGain();
+    harmGain.gain.value = 0.34;
+
+    oscSub.connect(shaper);
+    oscHarm.connect(harmGain);
+    harmGain.connect(shaper);
+    shaper.connect(lp);
+    lp.connect(g);
+    g.connect(this.dryBus);
+    if (withReverb) g.connect(this.reverbBus);
+
+    oscSub.start(startTime);
+    oscHarm.start(startTime);
+    oscSub.stop(startTime + duration + 0.04);
+    oscHarm.stop(startTime + duration + 0.04);
+  }
+
+  /** Braam cinematográfico de metales oscuros (acorde grave saturado con barrido de filtro) */
+  private darkBraam(startTime: number, freqs: number[], duration: number, volume: number): void {
+    if (!this.ctx || !this.dryBus || !this.reverbBus) return;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.Q.value = 2.4;
+    lp.frequency.setValueAtTime(1450, startTime);
+    lp.frequency.exponentialRampToValueAtTime(160, startTime + duration);
+
+    const shaper = this.ctx.createWaveShaper();
+    shaper.curve = this.createSaturationCurve(2.2);
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, startTime);
+    g.gain.linearRampToValueAtTime(volume, startTime + 0.045);
+    g.gain.exponentialRampToValueAtTime(0.0005, startTime + duration);
+
+    shaper.connect(lp);
+    lp.connect(g);
+    g.connect(this.dryBus);
+    g.connect(this.reverbBus);
+
+    freqs.forEach((f) => {
+      if (!this.ctx) return;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f, startTime);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, f * 0.94), startTime + duration);
+      osc.connect(shaper);
+      osc.start(startTime);
+      osc.stop(startTime + duration + 0.04);
+    });
+  }
+
+  private playVoiceBufferNow(buf: AudioBuffer): void {
+    if (!this.ctx || this.muted || this.sfxVolume <= 0.001) return;
+    if (this.activeVoiceSource) {
+      try {
+        this.activeVoiceSource.stop();
+      } catch {
+        // ignore
+      }
+      this.activeVoiceSource = null;
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const gain = this.ctx.createGain();
+    gain.gain.value = Math.min(1.25, 1.05 * this.sfxVolume);
+    src.connect(gain);
+    gain.connect(this.ctx.destination);
+    src.onended = () => {
+      if (this.activeVoiceSource === src) this.activeVoiceSource = null;
+    };
+    this.activeVoiceSource = src;
+    src.start(0);
+  }
+
+  private playUltimateVoice(charId: 'vaelen' | 'lyra' | 'kael'): boolean {
+    if (this.muted || this.sfxVolume <= 0.001 || !this.ctx) return false;
+    const cached = this.ultVoiceBuffers.get(charId);
+    if (cached) {
+      this.playVoiceBufferNow(cached);
+      return true;
+    }
+    // Si todavía no había terminado de decodificar, cargarlo y dispararlo al instante
+    void this.loadUltimateVoiceBuffer(charId).then((buf) => {
+      if (buf) this.playVoiceBufferNow(buf);
+    });
+    return true;
+  }
+
+  /** Sonido cinematográfico especial al iniciar la Ultimate (carga / ascensión del Perihelio) */
+  public playUltimateCharge(charId: 'vaelen' | 'lyra' | 'kael'): void {
+    if (!this.canPlay('ult_charge', 400) || !this.ctx) return;
+    this.duckMusic(charId === 'lyra' ? 5400 : 4800, 0.09);
+
+    // Línea de voz limpia del personaje (Vaelen / Lyra / Kael)
+    const hasVoice = this.playUltimateVoice(charId);
+
+    // Si existe un archivo específico del héroe en /audio/sfx/ult_<heroe>_charge.(mp3|ogg|wav), priorizarlo
+    if (this.playCustomSfx(`ult_${charId}_charge`, hasVoice ? 0.35 : 0.82, 0.01, true)) return;
+    if (!hasVoice) {
+      this.playCustomSfx('ult_charge', 0.38, 0.02, true);
+    }
+
+    const t = this.ctx.currentTime;
+    const bed = hasVoice ? 0.28 : 0.92;
+    if (charId === 'lyra') {
+      // Colchón subgrave contenido para que "The power of the sun!" suene 100% claro
+      this.subBassDrop(t, 120, 34, 2.2, 0.32 * bed, 1.8, true);
+      this.darkBraam(t, [55.0, 110.0], 2.1, 0.11 * bed);
+      this.bellTone(t + 2.05, 1760.0, 0.22, 0.08);
+      this.synthTone(t + 2.1, 62, 26, 0.16, 'sine', 0.26, false);
+    } else if (charId === 'vaelen') {
+      // "LET JUDGMENT FALL" — Coro/órgano pedal contenido + campanas sagradas ascendentes
+      this.darkBraam(t, [36.71, 73.42, 110.0], 1.7, 0.2 * bed);
+      this.bellTone(t, 293.66, 2.0, 0.15 * bed);
+      this.bellTone(t + 0.34, 440.0, 1.9, 0.14 * bed);
+      this.bellTone(t + 0.68, 587.33, 2.0, 0.15 * bed);
+      this.bellTone(t + 1.05, 739.99, 1.6, 0.13 * bed);
+      this.swoosh(t + 0.25, 1.2, 180, 720, 260, 0.18 * bed);
+    } else {
+      // "ALL MATTER DISSOLVES" — Presión alquímica subgrave ascendente contenida para destacar la voz
+      this.subBassDrop(t, 44, 98, 1.6, 0.34 * bed, 2.0, true);
+      this.noiseBurst(t, 1.45, 'bandpass', 360, 2200, 3.2, 0.16 * bed, true);
+      [293.66, 349.23, 440.0, 523.25, 659.25].forEach((f, idx) => {
+        this.bellTone(t + idx * 0.26, f, 0.9, 0.11 * bed);
+      });
+    }
+  }
+
+  /** Sonido cinematográfico de detonación de Ultimate (1.48s) */
+  public playUltimateRelease(charId: 'vaelen' | 'lyra' | 'kael'): void {
+    if (!this.canPlay('ult_release', 400) || !this.ctx) return;
+
+    if (this.playCustomSfx(`ult_${charId}_release`, 0.9, 0.01, true)) return;
+    this.playCustomSfx('ult_release', 0.42, 0.02, true);
+
+    const t = this.ctx.currentTime;
+    if (charId === 'lyra') {
+      // "I AM ATOMIC" — IMPACTO NUCLEAR SUBGRAVE
+      // 1) Transiente de plasma instantáneo (0ms)
+      this.noiseBurst(t, 0.06, 'highpass', 3200, 900, 0.9, 0.38, false);
+      // 2) Bass Drop sísmico saturado (95Hz -> 24Hz durante 2.4s)
+      this.subBassDrop(t, 96, 24, 2.4, 0.68, 3.2, true);
+      // 3) Segundo sub-pulso puro para retumbar en pecho/subwoofer
+      this.synthTone(t + 0.02, 58, 22, 2.2, 'sine', 0.42, false);
+      // 4) Braam oscuro masivo en Re menor con tensión disonante
+      this.darkBraam(t + 0.01, [36.71, 73.42, 74.2, 110.0, 146.83], 2.15, 0.34);
+      // 5) Réplica de onda expansiva grave retumbando por la catedral
+      this.noiseBurst(t + 0.04, 2.1, 'lowpass', 420, 42, 0.85, 0.46, true);
+      // 6) Brillo arcano etéreo flotando sobre el estruendo grave
+      this.bellTone(t + 0.08, 880.0, 2.2, 0.13);
+      this.bellTone(t + 0.16, 1318.5, 1.9, 0.09);
+    } else if (charId === 'vaelen') {
+      // "SOLSTICIO INVICTO" — Golpe solar grave + barrido lento y majestuoso de guadaña gigante
+      this.subBassDrop(t, 115, 28, 1.9, 0.54, 2.5, true);
+      this.darkBraam(t, [73.42, 110.0, 146.83, 220.0], 1.7, 0.26);
+      this.swoosh(t + 0.05, 1.28, 190, 1350, 140, 0.44);
+      this.bellTone(t, 587.33, 2.3, 0.19);
+      this.bellTone(t + 0.12, 880.0, 2.0, 0.14);
+    } else {
+      // "GRAN TRANSMUTACIÓN" — Detonación alquímica grave + estallidos elementales escalonados
+      this.subBassDrop(t, 125, 27, 1.85, 0.54, 2.8, true);
+      this.darkBraam(t, [65.41, 98.0, 130.81], 1.5, 0.24);
+      this.noiseBurst(t, 1.2, 'lowpass', 620, 65, 1.0, 0.38, true);
+      // Tres estallidos elementales (fuego, hielo, éter) escalonados
+      this.swoosh(t + 0.08, 0.48, 280, 1900, 260, 0.32);
+      this.bellTone(t + 0.18, 1046.5, 1.1, 0.13);
+      this.noiseBurst(t + 0.26, 0.42, 'bandpass', 2400, 480, 2.2, 0.26, true);
+    }
   }
 
   /** Recolección de gema de alma (campanilla cristalina en catedral) */
@@ -699,6 +1172,21 @@ export class SoundEngine {
 
   public dispose(): void {
     this.stopMusic();
+    this.cancelMenuFade();
+    if (this.menuAudio) {
+      this.menuAudio.pause();
+      this.menuAudio.src = '';
+      this.menuAudio = null;
+    }
+    if (this.activeVoiceSource) {
+      try {
+        this.activeVoiceSource.stop();
+      } catch {
+        // ignore
+      }
+      this.activeVoiceSource = null;
+    }
+    this.ultVoiceBuffers.clear();
     if (this.musicHowl) {
       this.musicHowl.unload();
       this.musicHowl = null;

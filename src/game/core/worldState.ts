@@ -26,8 +26,29 @@ export const PLAYER_TIMINGS = {
   spinAnimDuration: 0.52,
   dodgeDuration: 0.16,
   dodgeCooldownMax: 0.95,
-  ultDuration: 2.4,
+  ultDuration: 4.8,
 } as const;
+
+export function getUltimateTimings(charId: CharacterId): { duration: number; detonateAt: number } {
+  if (charId === 'lyra') {
+    return { duration: 5.2, detonateAt: 2.25 };
+  }
+  if (charId === 'kael') {
+    return { duration: 4.8, detonateAt: 1.85 };
+  }
+  // Vaelen: 1.95s ascensión + hoz milagrosa + mano al cielo, ~2.4s lluvia de guadañas, ~1.05s transición sutil
+  return { duration: 5.4, detonateAt: 1.95 };
+}
+
+export interface HeavenlyScytheStrike {
+  x: number;
+  y: number;
+  angle: number;
+  delay: number;
+  elapsed: number;
+  duration: number;
+  struck: boolean;
+}
 
 export interface PlayerState {
   characterId: CharacterId;
@@ -41,6 +62,7 @@ export interface PlayerState {
   hp: number;
   maxHp: number;
   invulnTimer: number;
+  hurtFlashTimer: number;
   xp: number;
   xpNext: number;
   level: number;
@@ -106,6 +128,7 @@ export interface WorldState {
   beams: ArcaneBeam[];
   vortices: GravityWell[];
   alchemySeals: AlchemySeal[];
+  heavenlyScythes: HeavenlyScytheStrike[];
   dashStreaks: DashStreak[];
   gems: Gem[];
   pickups: Pickup[];
@@ -122,6 +145,9 @@ const EMPTY_SAVE: SaveData = {
   metaLevels: { vitality: 0, might: 0, swiftness: 0, greed: 0 },
   muted: false,
   lightMode: false,
+  musicVolume: 0.45,
+  sfxVolume: 0.75,
+  graphicsQuality: 'high',
 };
 
 export function createWorldState(reducedMotion = false): WorldState {
@@ -153,6 +179,7 @@ export function createWorldState(reducedMotion = false): WorldState {
       hp: 100,
       maxHp: 100,
       invulnTimer: 0,
+      hurtFlashTimer: 0,
       xp: 0,
       xpNext: 8,
       level: 1,
@@ -195,6 +222,7 @@ export function createWorldState(reducedMotion = false): WorldState {
     beams: [],
     vortices: [],
     alchemySeals: [],
+    heavenlyScythes: [],
     dashStreaks: [],
     gems: [],
     pickups: [],
@@ -233,6 +261,7 @@ export function resetWorldForRun(
     hp: maxHp,
     maxHp,
     invulnTimer: 0,
+    hurtFlashTimer: 0,
     xp: 0,
     xpNext: 8,
     level: 1,
@@ -271,6 +300,7 @@ export function resetWorldForRun(
   world.beams.length = 0;
   world.vortices.length = 0;
   world.alchemySeals.length = 0;
+  world.heavenlyScythes.length = 0;
   world.dashStreaks.length = 0;
   world.gems.length = 0;
   world.pickups.length = 0;

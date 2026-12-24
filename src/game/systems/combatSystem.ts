@@ -42,11 +42,25 @@ export function triggerShake(world: WorldState, duration: number, magnitude: num
   world.shakeMag = Math.max(world.shakeMag, magnitude);
 }
 
+/**
+ * Determina si una coordenada de mundo (x, y) está dentro del área visible en pantalla
+ * alrededor del jugador, evitando que rayos o habilidades maten enemigos fuera de cámara.
+ */
+export function isOnScreen(world: WorldState, x: number, y: number, marginPx = 0): boolean {
+  const halfW = Math.min(world.viewportWidth * 0.44, 420) + marginPx;
+  const halfH = Math.min(world.viewportHeight * 0.4, 275) + marginPx;
+  return (
+    Math.abs(x - world.player.x) <= halfW &&
+    Math.abs(y - world.player.y) <= halfH
+  );
+}
+
 export function findNearestEnemies(world: WorldState, count: number): Enemy[] {
   if (world.enemies.length === 0) return [];
   const px = world.player.x;
   const py = world.player.y;
-  return [...world.enemies]
+  return world.enemies
+    .filter((e) => isOnScreen(world, e.x, e.y, 10))
     .sort((a, b) => Math.hypot(a.x - px, a.y - py) - Math.hypot(b.x - px, b.y - py))
     .slice(0, count);
 }
@@ -89,7 +103,15 @@ export function damageEnemy(
     });
   }
 
-  ctx.sound.playHit(isCrit);
+  const isMagicHit =
+    world.player.characterId === 'lyra' ||
+    sourceId === 'orbs' ||
+    sourceId === 'arcane_beam' ||
+    sourceId === 'gravity_well' ||
+    sourceId === 'lightning' ||
+    sourceId === 'arcane_orbs' ||
+    sourceId === 'ult_lyra';
+  ctx.sound.playHit(isCrit, isMagicHit ? 'magic' : 'physical');
   if (isCrit && (e.kind === 'boss' || e.kind === 'miniboss')) {
     triggerShake(world, 0.08, 4);
   }
@@ -133,6 +155,7 @@ export function damageArea(
   sourceId?: string
 ): void {
   for (const e of world.enemies) {
+    if (!isOnScreen(world, e.x, e.y, 24)) continue;
     const dx = e.x - x;
     const dy = e.y - y;
     if (Math.hypot(dx, dy) <= radius + e.radius) {
@@ -147,6 +170,7 @@ export function damagePlayer(world: WorldState, ctx: CombatContext, amount: numb
   if (p.invulnTimer > 0 || world.godMode || world.paused) return;
   p.hp = Math.max(0, p.hp - amount);
   p.invulnTimer = 0.48;
+  p.hurtFlashTimer = 0.42;
   ctx.sound.playPlayerHurt();
   triggerShake(world, 0.14, 5);
   spawnParticles(world, p.x, p.y, '#FB7185', 8);

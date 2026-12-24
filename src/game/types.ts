@@ -31,6 +31,7 @@ export type PassiveId =
 export type MetaUpgradeId = 'vitality' | 'might' | 'swiftness' | 'greed';
 
 export type PerformanceTier = 0 | 1 | 2;
+export type GraphicsQuality = 'low' | 'medium' | 'high';
 
 export interface CharacterDef {
   id: CharacterId;
@@ -105,6 +106,9 @@ export interface SaveData {
   metaLevels: Record<MetaUpgradeId, number>;
   muted: boolean;
   lightMode: boolean;
+  musicVolume: number; // 0..1
+  sfxVolume: number; // 0..1
+  graphicsQuality: GraphicsQuality;
 }
 
 export interface HudSnapshot {

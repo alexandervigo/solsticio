@@ -3,6 +3,7 @@ import { GameEngine } from '../game/engine';
 import { loadSave, persistSave } from '../game/storage';
 import type {
   CharacterId,
+  GraphicsQuality,
   HudSnapshot,
   MetaUpgradeId,
   RunSummary,
@@ -16,16 +17,19 @@ import { LevelUpView } from './views/levelUpView';
 import { PauseView } from './views/pauseView';
 import { StartView } from './views/startView';
 import { StudioDrawerView } from './views/studioDrawerView';
+import { TitleView } from './views/titleView';
 
-type ActiveModal = 'none' | 'start' | 'levelup' | 'pause' | 'gameover';
+type ActiveModal = 'none' | 'title' | 'start' | 'levelup' | 'pause' | 'gameover';
 
 export function mountApp(root: HTMLElement): () => void {
   const save: SaveData = loadSave();
   const sound = new SoundEngine();
+  sound.setMusicVolume(save.musicVolume);
+  sound.setSfxVolume(save.sfxVolume);
   sound.setMuted(save.muted);
 
   let selectedChar: CharacterId = 'vaelen';
-  let activeModal: ActiveModal = 'start';
+  let activeModal: ActiveModal = 'title';
   let lastHudSnap: HudSnapshot | null = null;
   let toastTimeout: number | null = null;
   let pauseResumeTimer: number | null = null;
@@ -37,7 +41,9 @@ export function mountApp(root: HTMLElement): () => void {
   const ultBanner = root.querySelector<HTMLElement>('#ult-banner')!;
   const ultBannerCallout = root.querySelector<HTMLElement>('#ult-banner-callout')!;
   const ultBannerSub = root.querySelector<HTMLElement>('#ult-banner-sub')!;
+  const ultImpactFrame = root.querySelector<HTMLElement>('#ult-impact-frame')!;
   let ultBannerTimer: number | null = null;
+  let ultImpactTimer: number | null = null;
 
   const engine = new GameEngine(canvas, sound, {
     onHudUpdate: (snap) => handleHudUpdate(snap),
@@ -53,7 +59,31 @@ export function mountApp(root: HTMLElement): () => void {
       if (ultBannerTimer !== null) window.clearTimeout(ultBannerTimer);
       ultBannerTimer = window.setTimeout(() => {
         ultBanner.dataset.open = 'false';
-      }, 1450);
+      }, charId === 'lyra' ? 2300 : 1600);
+    },
+    onUltimateImpact: (charId) => {
+      ultImpactFrame.dataset.char = charId;
+      ultImpactFrame.dataset.active = 'false';
+      void ultImpactFrame.offsetWidth;
+      ultImpactFrame.dataset.active = 'true';
+      if (ultImpactTimer !== null) window.clearTimeout(ultImpactTimer);
+      ultImpactTimer = window.setTimeout(() => {
+        ultImpactFrame.dataset.active = 'false';
+      }, 220);
+    },
+  });
+
+  const titleView = new TitleView(root, {
+    onFirstInteract: () => {
+      sound.unlock();
+      sound.startMenuMusic();
+    },
+    onToggleMute: () => toggleMute(),
+    onEnter: () => {
+      activeModal = 'start';
+      sound.playUiClick();
+      startView.render(save);
+      startView.setVisible(true, true);
     },
   });
 
@@ -62,6 +92,7 @@ export function mountApp(root: HTMLElement): () => void {
     onSelectChar: (id) => {
       selectedChar = id;
       sound.unlock();
+      sound.startMenuMusic();
       sound.playUiClick();
     },
     onBuyMeta: (id: MetaUpgradeId, cost: number) => {
@@ -69,6 +100,7 @@ export function mountApp(root: HTMLElement): () => void {
       save.metaLevels[id] += 1;
       persistSave(save);
       sound.unlock();
+      sound.startMenuMusic();
       sound.playPickupSpecial();
       startView.render(save);
     },
@@ -83,6 +115,7 @@ export function mountApp(root: HTMLElement): () => void {
     onToggleMute: () => toggleMute(),
     onTabClick: () => {
       sound.unlock();
+      sound.startMenuMusic();
       sound.playUiClick();
     },
   });
@@ -129,6 +162,7 @@ export function mountApp(root: HTMLElement): () => void {
     getSelectedChar: () => selectedChar,
     onSwitchHero: (id) => {
       selectedChar = id;
+      hudView.setCharacter(id);
       engine.debugSwitchCharacter(id);
       studioView.renderWeapons(lastHudSnap);
     },
@@ -155,10 +189,115 @@ export function mountApp(root: HTMLElement): () => void {
   });
 
   function syncAllMuteButtons(): void {
+    titleView.syncMuteButton(save.muted);
     startView.syncMuteButton(save.muted);
     pauseView.syncMuteButton(save.muted);
     hudView.syncMuteButton(save.muted);
   }
+
+  // Controles sincronizados de volumen (Menú Principal + Pausa)
+  const btnStartAudio = root.querySelector<HTMLButtonElement>('#btn-start-audio')!;
+  const startAudioPopover = root.querySelector<HTMLElement>('#start-audio-popover')!;
+  const musicSliders = [
+    root.querySelector<HTMLInputElement>('#vol-start-music')!,
+    root.querySelector<HTMLInputElement>('#vol-pause-music')!,
+  ];
+  const musicLabels = [
+    root.querySelector<HTMLElement>('#vol-start-music-val')!,
+    root.querySelector<HTMLElement>('#vol-pause-music-val')!,
+  ];
+  const sfxSliders = [
+    root.querySelector<HTMLInputElement>('#vol-start-sfx')!,
+    root.querySelector<HTMLInputElement>('#vol-pause-sfx')!,
+  ];
+  const sfxLabels = [
+    root.querySelector<HTMLElement>('#vol-start-sfx-val')!,
+    root.querySelector<HTMLElement>('#vol-pause-sfx-val')!,
+  ];
+
+  function syncVolumeUI(): void {
+    const mPct = Math.round(save.musicVolume * 100);
+    const sPct = Math.round(save.sfxVolume * 100);
+    musicSliders.forEach((el) => { el.value = String(mPct); });
+    musicLabels.forEach((el) => { el.textContent = `${mPct}%`; });
+    sfxSliders.forEach((el) => { el.value = String(sPct); });
+    sfxLabels.forEach((el) => { el.textContent = `${sPct}%`; });
+  }
+
+  btnStartAudio.addEventListener('click', () => {
+    const open = startAudioPopover.hidden;
+    startAudioPopover.hidden = !open;
+    btnStartAudio.setAttribute('aria-expanded', String(open));
+    sound.unlock();
+    sound.playUiClick();
+  });
+
+  musicSliders.forEach((slider) => {
+    slider.addEventListener('input', () => {
+      const val = Math.max(0, Math.min(1, Number(slider.value) / 100));
+      save.musicVolume = val;
+      if (save.muted && val > 0) {
+        save.muted = false;
+        sound.setMuted(false);
+        syncAllMuteButtons();
+      }
+      sound.unlock();
+      sound.setMusicVolume(val);
+      persistSave(save);
+      syncVolumeUI();
+    });
+  });
+
+  sfxSliders.forEach((slider) => {
+    slider.addEventListener('input', () => {
+      const val = Math.max(0, Math.min(1, Number(slider.value) / 100));
+      save.sfxVolume = val;
+      if (save.muted && val > 0) {
+        save.muted = false;
+        sound.setMuted(false);
+        syncAllMuteButtons();
+      }
+      sound.unlock();
+      sound.setSfxVolume(val);
+      persistSave(save);
+      syncVolumeUI();
+    });
+    slider.addEventListener('change', () => {
+      sound.playUiClick();
+    });
+  });
+
+  // Controles sincronizados de Calidad Gráfica (Menú Principal + Pausa)
+  const gfxButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-gfx-quality]'));
+  const gfxHints = Array.from(root.querySelectorAll<HTMLElement>('[data-gfx-hint]'));
+  const GFX_HINT_LABELS: Record<GraphicsQuality, string> = {
+    low: 'Máx. FPS · Sin sombras',
+    medium: 'Sombras · Sin Bloom',
+    high: 'Bloom HDR · Sombras HD',
+  };
+
+  function syncGraphicsUI(): void {
+    const q = save.graphicsQuality;
+    gfxButtons.forEach((btn) => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.gfxQuality === q));
+    });
+    gfxHints.forEach((el) => {
+      el.textContent = GFX_HINT_LABELS[q];
+    });
+  }
+
+  gfxButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const q = btn.dataset.gfxQuality as GraphicsQuality | undefined;
+      if (q !== 'low' && q !== 'medium' && q !== 'high') return;
+      save.graphicsQuality = q;
+      persistSave(save);
+      engine.setGraphicsQuality(q);
+      syncGraphicsUI();
+      sound.unlock();
+      sound.playUiClick();
+    });
+  });
 
   function toggleMute(): void {
     save.muted = !save.muted;
@@ -178,10 +317,13 @@ export function mountApp(root: HTMLElement): () => void {
 
   function startRun(): void {
     activeModal = 'none';
+    startAudioPopover.hidden = true;
+    btnStartAudio.setAttribute('aria-expanded', 'false');
     startView.setVisible(false);
     gameOverView.close();
     pauseView.close();
     levelUpView.closeImmediate();
+    hudView.setCharacter(selectedChar);
     hudView.setVisible(true);
     syncAllMuteButtons();
     engine.startRun(selectedChar, save);
@@ -250,9 +392,16 @@ export function mountApp(root: HTMLElement): () => void {
     activeModal = 'start';
     startView.render(save);
     startView.setVisible(true);
+    sound.startMenuMusic();
   }
 
   const onWindowKeyDown = (e: KeyboardEvent): void => {
+    if (activeModal === 'title') {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.key === 'Shift' || e.key === 'Tab') return;
+      e.preventDefault();
+      titleView.triggerEnter();
+      return;
+    }
     if (activeModal === 'levelup') {
       if (e.key === '1') levelUpView.pick(0);
       else if (e.key === '2') levelUpView.pick(1);
@@ -261,14 +410,33 @@ export function mountApp(root: HTMLElement): () => void {
   };
   window.addEventListener('keydown', onWindowKeyDown);
 
+  // Desbloquear música de menú en la primera interacción del usuario en portada o selector
+  const onFirstPointerDown = (): void => {
+    if (activeModal === 'title' || activeModal === 'start') {
+      sound.unlock();
+      sound.startMenuMusic();
+    }
+  };
+  window.addEventListener('pointerdown', onFirstPointerDown, { once: true });
+
   syncAllMuteButtons();
+  syncVolumeUI();
+  syncGraphicsUI();
+  engine.setGraphicsQuality(save.graphicsQuality);
   startView.render(save);
+  startView.setVisible(false);
+  titleView.setVisible(true);
+  // Intenta iniciar el soundtrack de menú inmediatamente (y se desbloquea en el primer gesto si el navegador lo pausa)
+  sound.startMenuMusic();
 
   return () => {
     window.removeEventListener('keydown', onWindowKeyDown);
+    window.removeEventListener('pointerdown', onFirstPointerDown);
+    titleView.dispose();
     if (toastTimeout !== null) window.clearTimeout(toastTimeout);
     if (pauseResumeTimer !== null) window.clearTimeout(pauseResumeTimer);
     if (ultBannerTimer !== null) window.clearTimeout(ultBannerTimer);
+    if (ultImpactTimer !== null) window.clearTimeout(ultImpactTimer);
     engine.dispose();
     sound.dispose();
   };

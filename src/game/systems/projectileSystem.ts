@@ -4,6 +4,7 @@ import {
   damageEnemy,
   damagePlayer,
   hitBraziersInRadius,
+  isOnScreen,
   spawnParticles,
   type CombatContext,
 } from './combatSystem';
@@ -27,6 +28,12 @@ export function updateProjectiles(world: WorldState, dt: number, combat: CombatC
         world.projectiles.splice(i, 1);
         if (world.paused) return;
       }
+      continue;
+    }
+
+    // Los proyectiles del jugador no dañan enemigos fuera de la pantalla visible
+    if (!isOnScreen(world, proj.x, proj.y, 24)) {
+      world.projectiles.splice(i, 1);
       continue;
     }
 

@@ -1,4 +1,4 @@
-import type { MetaUpgradeId, SaveData } from './types';
+import type { GraphicsQuality, MetaUpgradeId, SaveData } from './types';
 
 const STORAGE_KEY = 'solsticio_ceniza_save_v1';
 
@@ -15,6 +15,9 @@ const DEFAULT_SAVE: SaveData = {
   },
   muted: false,
   lightMode: false,
+  musicVolume: 0.45,
+  sfxVolume: 0.75,
+  graphicsQuality: 'high',
 };
 
 export function loadSave(): SaveData {
@@ -36,6 +39,9 @@ export function loadSave(): SaveData {
       metaLevels: meta,
       muted: Boolean(parsed.muted),
       lightMode: Boolean(parsed.lightMode),
+      musicVolume: clampFloat(parsed.musicVolume, 0, 1, 0.45),
+      sfxVolume: clampFloat(parsed.sfxVolume, 0, 1, 0.75),
+      graphicsQuality: parseGraphicsQuality(parsed.graphicsQuality),
     };
   } catch {
     return structuredClone(DEFAULT_SAVE);
@@ -53,4 +59,15 @@ export function persistSave(data: SaveData): void {
 function clampInt(val: unknown, min: number, max: number): number {
   const n = Math.floor(Number(val) || 0);
   return Math.max(min, Math.min(max, n));
+}
+
+function clampFloat(val: unknown, min: number, max: number, fallback: number): number {
+  const n = typeof val === 'number' ? val : Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+function parseGraphicsQuality(val: unknown): GraphicsQuality {
+  if (val === 'low' || val === 'medium' || val === 'high') return val;
+  return 'high';
 }

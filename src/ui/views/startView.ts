@@ -66,9 +66,16 @@ export class StartView {
     this.btnMute.addEventListener('click', () => this.callbacks.onToggleMute());
   }
 
-  public setVisible(visible: boolean): void {
+  public setVisible(visible: boolean, animateEnter = false): void {
+    this.screenEl.classList.remove('start-stage--entering');
     this.screenEl.hidden = !visible;
-    if (visible) this.btnPlay.focus();
+    if (visible) {
+      if (animateEnter) {
+        void this.screenEl.offsetWidth;
+        this.screenEl.classList.add('start-stage--entering');
+      }
+      this.btnPlay.focus();
+    }
   }
 
   public syncMuteButton(muted: boolean): void {
