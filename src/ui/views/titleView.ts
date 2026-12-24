@@ -1,6 +1,7 @@
 import { renderIcon } from '../icons';
 
 export interface TitleViewCallbacks {
+  onBeginEnter?: () => void;
   onEnter: () => void;
   onToggleMute: () => void;
   onFirstInteract: () => void;
@@ -95,19 +96,22 @@ export class TitleView {
       this.stopEmbers();
       this.screenEl.hidden = true;
       this.leaving = false;
+      this.callbacks.onBeginEnter?.();
       this.callbacks.onEnter();
       return;
     }
 
+    // Revelar el selector inmediatamente detrás mientras los Portones del Eclipse se abren
+    this.callbacks.onBeginEnter?.();
+    this.stopEmbers();
     this.screenEl.classList.add('title-stage--leaving');
     this.leaveTimer = window.setTimeout(() => {
       this.leaveTimer = null;
-      this.stopEmbers();
       this.screenEl.hidden = true;
       this.screenEl.classList.remove('title-stage--leaving');
       this.leaving = false;
       this.callbacks.onEnter();
-    }, 520);
+    }, 760);
   }
 
   private resizeCanvas(): void {

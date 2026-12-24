@@ -218,19 +218,39 @@ export function buildAppShellHtml(): string {
         </div>
       </aside>
 
-      <!-- Pantalla Principal (Remake: Catedral del Eclipse — Key Art + Brasas 2D en vivo) -->
+      <!-- Pantalla Principal (Remake: Catedral del Eclipse — Portones + Brasas 2D en vivo) -->
       <section id="screen-title" class="title-stage" role="dialog" aria-modal="true" aria-labelledby="title-main-heading">
         <div class="title-stage__media" aria-hidden="true">
-          <img
-            class="title-stage__art"
-            src="/art/title_cathedral_eclipse.webp"
-            alt=""
-            width="1344"
-            height="756"
-            fetchpriority="high"
-            decoding="async"
-          />
-          <div class="title-stage__veil"></div>
+          <div class="title-gate title-gate--left">
+            <img
+              class="title-stage__art"
+              src="/art/title_cathedral_eclipse.webp"
+              alt=""
+              width="1344"
+              height="756"
+              fetchpriority="high"
+              decoding="async"
+            />
+            <div class="title-stage__veil"></div>
+          </div>
+          <div class="title-gate title-gate--right">
+            <img
+              class="title-stage__art"
+              src="/art/title_cathedral_eclipse.webp"
+              alt=""
+              width="1344"
+              height="756"
+              decoding="async"
+            />
+            <div class="title-stage__veil"></div>
+          </div>
+          <div class="title-gate__seal">
+            <svg viewBox="0 0 220 220" fill="none">
+              <circle cx="110" cy="110" r="88" stroke="#f6d38b" stroke-width="1.6" stroke-dasharray="10 6" opacity="0.9"/>
+              <circle cx="110" cy="110" r="64" stroke="#e6dfd3" stroke-width="2.2" opacity="0.95"/>
+              <path d="M110 10v32M110 178v32M10 110h32M178 110h32" stroke="#f6d38b" stroke-width="1.6"/>
+            </svg>
+          </div>
           <canvas id="title-embers-canvas" class="title-stage__embers"></canvas>
         </div>
 
@@ -263,15 +283,16 @@ export function buildAppShellHtml(): string {
       </section>
 
       <!-- Pantalla de Inicio Full-Bleed (Estética Editorial Metaphor × DS3) -->
-      <div id="screen-start" class="start-stage" role="dialog" aria-modal="true" aria-labelledby="game-title" hidden>
+      <div id="screen-start" class="start-stage" data-char="none" role="dialog" aria-modal="true" aria-labelledby="game-title" hidden>
         <div class="start-backdrop" aria-hidden="true">
+          <div class="start-backdrop__slash"></div>
           <svg class="start-backdrop__svg" viewBox="0 0 1440 820" preserveAspectRatio="xMidYMid slice" fill="none">
-            <circle cx="720" cy="40" r="190" stroke="rgba(230,222,200,0.18)" stroke-width="1"/>
-            <circle cx="1180" cy="240" r="280" stroke="rgba(200,155,84,0.16)" stroke-width="1"/>
+            <circle cx="720" cy="40" r="190" stroke="rgba(230,222,200,0.16)" stroke-width="1"/>
+            <circle class="start-backdrop__orbit" cx="1180" cy="240" r="280" stroke-width="1.2"/>
             <circle cx="1180" cy="240" r="220" stroke="rgba(230,222,200,0.08)" stroke-width="1" stroke-dasharray="6 8"/>
             <path d="M0 820V510l26-72 26 72v-50l18-92 18 92v32l24-138 24 138v45l22-64 22 64v110l30-42 30 42v175H0Z" fill="#070709" opacity="0.88"/>
             <path d="M1440 820V540l-28-88-28 88v-36l-22-118-22 118v44l-26-74-26 74v102l-32-52-32 52v170h242Z" fill="#070709" opacity="0.82"/>
-            <path d="M0 640L190 820H90L0 730V640Z" fill="#8E1B20" opacity="0.58"/>
+            <path class="start-backdrop__wedge" d="M0 640L190 820H90L0 730V640Z"/>
           </svg>
         </div>
 
@@ -355,16 +376,21 @@ export function buildAppShellHtml(): string {
           </section>
 
           <footer class="start-footer choreo-cta">
-            <div class="cta-ribbon-row">
-              <span class="ribbon-rule" aria-hidden="true"></span>
-              <span class="ds-btn--parchment-wrap">
-                <button type="button" class="ds-btn--parchment" id="btn-play">✦ Iniciar Expedición ✦</button>
-              </span>
-              <span class="ribbon-rule ribbon-rule--right" aria-hidden="true"></span>
-            </div>
-            <div class="quiet-records tabular" id="start-records"></div>
-            <div class="controls-line">
-              Movimiento: WASD o Flechas · Esquive: Espacio · Ultimate: Q · Pausa: Esc · Elegir mejora: 1, 2 o 3
+            <div class="start-footer__grid">
+              <div class="quiet-records tabular" id="start-records" aria-label="Récords del Santuario"></div>
+
+              <div class="start-footer__cta">
+                <span class="ds-btn--parchment-wrap">
+                  <button type="button" class="ds-btn--parchment" id="btn-play">✦ Iniciar Expedición ✦</button>
+                </span>
+              </div>
+
+              <div class="controls-kbd" aria-label="Controles principales">
+                <span class="controls-kbd__item"><kbd>WASD</kbd><span>Mover</span></span>
+                <span class="controls-kbd__item"><kbd>ESPACIO</kbd><span>Esquive</span></span>
+                <span class="controls-kbd__item"><kbd>Q</kbd><span>Ultimate</span></span>
+                <span class="controls-kbd__item"><kbd>ESC</kbd><span>Pausa</span></span>
+              </div>
             </div>
           </footer>
         </div>

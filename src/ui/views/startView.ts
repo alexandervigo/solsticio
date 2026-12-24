@@ -4,7 +4,7 @@ import { formatTime, ROMAN } from '../format';
 import { renderIcon } from '../icons';
 
 export interface StartViewCallbacks {
-  getSelectedChar: () => CharacterId;
+  getSelectedChar: () => CharacterId | null;
   onSelectChar: (id: CharacterId) => void;
   onBuyMeta: (id: MetaUpgradeId, cost: number) => void;
   onPlay: () => void;
@@ -36,6 +36,7 @@ export class StartView {
   private readonly callbacks: StartViewCallbacks;
 
   private activeTab: 'expedition' | 'sanctuary' = 'expedition';
+  private readonly selectedArtCache = new Map<CharacterId, string | null>();
 
   constructor(root: HTMLElement, callbacks: StartViewCallbacks) {
     this.callbacks = callbacks;
@@ -61,7 +62,10 @@ export class StartView {
       this.callbacks.onTabClick();
       this.setTab('sanctuary', true);
     });
-    this.btnPlay.addEventListener('click', () => this.callbacks.onPlay());
+    this.btnPlay.addEventListener('click', () => {
+      if (!this.callbacks.getSelectedChar()) return;
+      this.callbacks.onPlay();
+    });
     root.querySelector('#btn-start-studio')!.addEventListener('click', () => this.callbacks.onStartStudio());
     this.btnMute.addEventListener('click', () => this.callbacks.onToggleMute());
   }
@@ -74,8 +78,16 @@ export class StartView {
         void this.screenEl.offsetWidth;
         this.screenEl.classList.add('start-stage--entering');
       }
-      this.btnPlay.focus({ preventScroll: true });
+      if (this.callbacks.getSelectedChar()) {
+        this.btnPlay.focus({ preventScroll: true });
+      }
     }
+  }
+
+  private syncPlayButton(selected: CharacterId | null): void {
+    const hasHero = selected !== null;
+    this.btnPlay.disabled = !hasHero;
+    this.btnPlay.textContent = hasHero ? '✦ Iniciar Expedición ✦' : '✦ Elige un Arquetipo ✦';
   }
 
   public syncMuteButton(muted: boolean): void {
@@ -99,19 +111,54 @@ export class StartView {
     }
   }
 
+  private async resolveSelectedPortrait(id: CharacterId): Promise<string | null> {
+    if (this.selectedArtCache.has(id)) {
+      return this.selectedArtCache.get(id) ?? null;
+    }
+    for (const ext of ['webp', 'png', 'jpg']) {
+      const url = `/portraits/${id}_selected.${ext}`;
+      try {
+        const res = await fetch(url, { method: 'HEAD' });
+        const ct = res.headers.get('content-type') ?? '';
+        if (res.ok && !ct.includes('text/html') && ct.startsWith('image/')) {
+          this.selectedArtCache.set(id, url);
+          return url;
+        }
+      } catch {
+        // ignore missing optional variant
+      }
+    }
+    this.selectedArtCache.set(id, null);
+    return null;
+  }
+
   public render(save: SaveData): void {
     this.syncMuteButton(save.muted);
     this.setTab(this.activeTab);
 
     this.recordsEl.innerHTML = `
-      <span>Mejor tiempo <strong>${formatTime(save.bestTime)}</strong></span>
-      <span>Bajas <strong>${save.bestKills}</strong></span>
-      <span>Victorias <strong>${save.victories}</strong></span>
-      <span>Oro <strong style="color:var(--color-accent-hover);">${save.gold}</strong></span>
+      <div class="record-kpi">
+        <span class="record-kpi__label">Mejor tiempo</span>
+        <strong class="record-kpi__value">${formatTime(save.bestTime)}</strong>
+      </div>
+      <div class="record-kpi">
+        <span class="record-kpi__label">Bajas</span>
+        <strong class="record-kpi__value">${save.bestKills}</strong>
+      </div>
+      <div class="record-kpi">
+        <span class="record-kpi__label">Victorias</span>
+        <strong class="record-kpi__value">${save.victories}</strong>
+      </div>
+      <div class="record-kpi">
+        <span class="record-kpi__label">Oro</span>
+        <strong class="record-kpi__value record-kpi__value--accent">${save.gold}</strong>
+      </div>
     `;
     this.goldPillEl.innerHTML = `${renderIcon('coin', 15)} <span>${save.gold} Oro</span>`;
 
     const selectedChar = this.callbacks.getSelectedChar();
+    this.screenEl.dataset.char = selectedChar ?? 'none';
+    this.syncPlayButton(selectedChar);
     this.charGridEl.innerHTML = '';
     CHARACTERS.forEach((c, idx) => {
       const startW = WEAPONS[c.startWeapon];
@@ -135,8 +182,25 @@ export class StartView {
           </span>
         </div>
       `;
+      // Si existe una variante "<heroe>_selected.(webp|png|jpg)", montarla para crossfade al seleccionar
+      void this.resolveSelectedPortrait(c.id).then((selectedUrl) => {
+        if (!selectedUrl || !btn.isConnected) return;
+        const baseImg = btn.querySelector('.archetype-col__art');
+        if (!baseImg || btn.querySelector('.archetype-col__art--selected')) return;
+        const selImg = document.createElement('img');
+        selImg.className = 'archetype-col__art archetype-col__art--selected';
+        selImg.src = selectedUrl;
+        selImg.alt = '';
+        selImg.setAttribute('aria-hidden', 'true');
+        selImg.width = 640;
+        selImg.height = 820;
+        selImg.decoding = 'async';
+        baseImg.after(selImg);
+      });
       btn.addEventListener('click', () => {
         this.callbacks.onSelectChar(c.id);
+        this.screenEl.dataset.char = c.id;
+        this.syncPlayButton(c.id);
         this.charGridEl.querySelectorAll<HTMLButtonElement>('.archetype-col').forEach((el, i) => {
           el.setAttribute('aria-pressed', String(CHARACTERS[i].id === c.id));
           el.classList.remove('archetype-col--pulse');
@@ -181,7 +245,12 @@ export class StartView {
   }
 
   public updateSanctuaryPreview(save: SaveData): void {
-    const c = CHARACTER_MAP[this.callbacks.getSelectedChar()];
+    const selected = this.callbacks.getSelectedChar();
+    if (!selected) {
+      this.previewEl.textContent = 'Seleccioná un arquetipo en Expedición para ver sus estadísticas con estas bendiciones.';
+      return;
+    }
+    const c = CHARACTER_MAP[selected];
     const hp = c.stats.maxHp + save.metaLevels.vitality * 15;
     const dmgPct = Math.round((c.stats.damageMult - 1 + save.metaLevels.might * 0.08) * 100);
     const spd = Math.round(c.stats.speed * (1 + save.metaLevels.swiftness * 0.06));

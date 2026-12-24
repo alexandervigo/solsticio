@@ -84,6 +84,7 @@ export class HudView {
   }
 
   public setCharacter(id: CharacterId): void {
+    this.hudEl.dataset.char = id;
     this.hudUltBtn.dataset.char = id;
   }
 

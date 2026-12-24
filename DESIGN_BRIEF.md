@@ -40,3 +40,14 @@ Para evitar iteraciones desordenadas, el desarrollo de **Solsticio** sigue el pi
 - **Jerarquía:** Encabezado editorial compacto en una franja superior (sin repetir el logo gigante ni el lore largo de la pantalla de título) para devolver ~180 px verticales a los 3 pilares (`clamp(460px, 64vh, 650px)` en escritorio).
 - **Contenido de cada pilar:** Numeral romano (`I`, `II`, `III`), retrato vertical dominante (`object-position: center 10%`), Nombre (`Cinzel`), Epíteto (`EB Garamond` itálica) y firma mínima del arma inicial. **Sin bloque de stats numéricas.**
 - **Foco y accesibilidad:** El pilar seleccionado se expande (`flex-grow: 1.45`), enciende doble marco pergamino + halo superior en su color de acento (`#C89B54` / `#5B9A8B` / `#8F2426`) y atenúa a los demás. En `prefers-reduced-motion: reduce`, cambio instantáneo sin zoom ni desplazamiento.
+
+## 6. Cromatismo Reactivo por Héroe, Zócalo de 3 Columnas y HUD Temático (Fase 1 Aprobada)
+- **Alternativa elegida:** **Alternativa A — "Zócalo Editorial de 3 Columnas"**.
+- **Fondo dinámico del selector (`#screen-start[data-char]`):** el brochazo diagonal izquierdo, la cuña geométrica inferior, el anillo orbital derecho y el marco del CTA transicionan suavemente (`450 ms`) a **Dorado** (`#C89B54` — Vaelen), **Verde Jade** (`#3DA388` — Lyra) o **Rojo Carmesí** (`#A61F26` — Kael).
+- **Redistribución del pie:** franja horizontal de 3 columnas (`1fr auto 1fr`) alineada al tríptico: Izquierda = 4 KPIs con jerarquía etiqueta/valor tabular (`Tiempo`, `Bajas`, `Victorias`, `Oro`); Centro = CTA `✦ Iniciar Expedición ✦` con aire lateral; Derecha = 4 cápsulas `kbd` escaneables (`WASD`, `ESPACIO`, `Q`, `ESC`).
+- **HUD in-game temático (`#hud[data-char]`):** barra de XP superior, barra de estamina, badge `NV`, línea del cronómetro, bordes de armas/reliquias y foco de controles adoptan el color del héroe activo (manteniendo la barra de HP en rojo vital legible).
+
+## 7. Transición Portada → Selector ("Portones del Eclipse") y Estado Sin Preselección (Fase 1 Aprobada)
+- **Alternativa elegida:** **Alternativa A — "Portones del Eclipse"**.
+- **Mecánica:** al pulsar cualquier tecla o clic en la portada, `#screen-start` se monta inmediatamente detrás mientras la portada se parte verticalmente en 2 hojas de catedral (`.title-gate--left` / `.title-gate--right`) con filo de luz pergamino y un anillo de Eclipse expansivo (`.title-gate__seal`) en el centro (`720 ms`), revelando los 3 pilares elevándose escalonados (`I` → `II` → `III`).
+- **Sin preselección:** al entrar al selector (`data-char="none"`), ninguno de los 3 héroes está seleccionado, el fondo arranca en ceniza neutra y el CTA muestra `✦ Elige un Arquetipo ✦` deshabilitado hasta el primer clic en un héroe. En `prefers-reduced-motion: reduce`, crossfade directo sin portones.

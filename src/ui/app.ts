@@ -28,7 +28,7 @@ export function mountApp(root: HTMLElement): () => void {
   sound.setSfxVolume(save.sfxVolume);
   sound.setMuted(save.muted);
 
-  let selectedChar: CharacterId = 'vaelen';
+  let selectedChar: CharacterId | null = null;
   let activeModal: ActiveModal = 'title';
   let lastHudSnap: HudSnapshot | null = null;
   let toastTimeout: number | null = null;
@@ -98,11 +98,14 @@ export function mountApp(root: HTMLElement): () => void {
       sound.startMenuMusic();
     },
     onToggleMute: () => toggleMute(),
-    onEnter: () => {
-      activeModal = 'start';
+    onBeginEnter: () => {
+      selectedChar = null;
       sound.playUiClick();
       startView.render(save);
       startView.setVisible(true, true);
+    },
+    onEnter: () => {
+      activeModal = 'start';
     },
   });
 
@@ -125,6 +128,7 @@ export function mountApp(root: HTMLElement): () => void {
     },
     onPlay: () => startRun(),
     onStartStudio: () => {
+      if (!selectedChar) selectedChar = 'vaelen';
       startRun();
       engine.setGodMode(true);
       studioView.syncGodButton(true);
@@ -178,7 +182,7 @@ export function mountApp(root: HTMLElement): () => void {
   });
 
   const studioView = new StudioDrawerView(root, {
-    getSelectedChar: () => selectedChar,
+    getSelectedChar: () => selectedChar ?? 'vaelen',
     getSelectedSkin: (id) => save.selectedSkins[id],
     onSwitchHero: (id) => {
       selectedChar = id;
@@ -187,7 +191,8 @@ export function mountApp(root: HTMLElement): () => void {
       studioView.renderWeapons(lastHudSnap);
     },
     onSelectSkin: (skinId) => {
-      save.selectedSkins[selectedChar] = skinId;
+      const activeHero = selectedChar ?? 'vaelen';
+      save.selectedSkins[activeHero] = skinId;
       persistSave(save);
       engine.debugSetSkin(skinId);
     },
@@ -348,6 +353,8 @@ export function mountApp(root: HTMLElement): () => void {
   }
 
   function startRun(): void {
+    const heroId: CharacterId = selectedChar ?? 'vaelen';
+    selectedChar = heroId;
     activeModal = 'none';
     startAudioPopover.hidden = true;
     btnStartAudio.setAttribute('aria-expanded', 'false');
@@ -355,10 +362,10 @@ export function mountApp(root: HTMLElement): () => void {
     gameOverView.close();
     pauseView.close();
     levelUpView.closeImmediate();
-    hudView.setCharacter(selectedChar);
+    hudView.setCharacter(heroId);
     hudView.setVisible(true);
     syncAllMuteButtons();
-    engine.startRun(selectedChar, save);
+    engine.startRun(heroId, save);
   }
 
   function handleHudUpdate(snap: HudSnapshot): void {
@@ -396,7 +403,7 @@ export function mountApp(root: HTMLElement): () => void {
       activeModal = 'pause';
       sound.playUiClick();
       syncAllMuteButtons();
-      pauseView.open(selectedChar, lastHudSnap);
+      pauseView.open(selectedChar ?? 'vaelen', lastHudSnap);
     }
   }
 
@@ -409,7 +416,7 @@ export function mountApp(root: HTMLElement): () => void {
     if (summary.victory) save.victories += 1;
     persistSave(save);
 
-    gameOverView.open(selectedChar, summary);
+    gameOverView.open(selectedChar ?? 'vaelen', summary);
   }
 
   function returnToMenu(): void {
