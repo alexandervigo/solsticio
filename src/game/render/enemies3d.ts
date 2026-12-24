@@ -14,15 +14,23 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
   if (kind === 'miniboss') {
     const rig = buildVaelenRig(m);
     rig.root.scale.setScalar(1.55);
-    const crown = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.036, 10, 18), m.goldGlow);
+    const crown = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.03, 10, 18), m.goldGlow);
     crown.rotation.x = Math.PI * 0.5;
-    crown.position.y = 1.9;
-    rig.body.add(crown);
+    crown.position.y = 0.18;
+    (rig.head ?? rig.body).add(crown);
     return finalizeRig(rig.root, rig.body, {
+      rollPivot: rig.rollPivot,
+      torso: rig.torso,
+      head: rig.head,
       leftLeg: rig.leftLeg,
       rightLeg: rig.rightLeg,
+      leftShin: rig.leftShin,
+      rightShin: rig.rightShin,
       leftArm: rig.leftArm,
       rightArm: rig.rightArm,
+      leftForearm: rig.leftForearm,
+      rightForearm: rig.rightForearm,
+      weaponPivot: rig.weaponPivot,
       cape: rig.cape,
     });
   }
@@ -30,14 +38,14 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
   if (kind === 'boss') {
     const base = buildVaelenRig(m);
     const halo = new THREE.Group();
-    halo.position.set(0, 2.02, -0.2);
+    halo.position.set(0, 1.18, -0.2);
     const eclipseCore = new THREE.Mesh(new THREE.CircleGeometry(0.36, 24), m.obsidian);
     const eclipseRing = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.05, 12, 28), m.goldGlow);
     halo.add(eclipseCore, eclipseRing);
-    base.body.add(halo);
+    (base.torso ?? base.body).add(halo);
 
     const makeWing = (side: number) => {
-      const wing = makePivot(side * 0.24, 1.48, -0.22);
+      const wing = makePivot(side * 0.24, 0.64, -0.22);
       for (let f = 0; f < 4; f++) {
         const feather = new THREE.Mesh(
           new THREE.CapsuleGeometry(0.08, 0.95 - f * 0.14, 6, 10),
@@ -51,14 +59,22 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
     };
     const leftWing = makeWing(-1);
     const rightWing = makeWing(1);
-    base.body.add(leftWing, rightWing);
+    (base.torso ?? base.body).add(leftWing, rightWing);
     base.root.scale.setScalar(2.15);
 
     return finalizeRig(base.root, base.body, {
+      rollPivot: base.rollPivot,
+      torso: base.torso,
+      head: base.head,
       leftLeg: base.leftLeg,
       rightLeg: base.rightLeg,
+      leftShin: base.leftShin,
+      rightShin: base.rightShin,
       leftArm: base.leftArm,
       rightArm: base.rightArm,
+      leftForearm: base.leftForearm,
+      rightForearm: base.rightForearm,
+      weaponPivot: base.weaponPivot,
       cape: base.cape,
       leftWing,
       rightWing,

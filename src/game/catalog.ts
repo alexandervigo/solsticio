@@ -4,6 +4,7 @@ import type {
   MetaUpgradeDef,
   PassiveDef,
   PassiveId,
+  SkinDef,
   WeaponDef,
   WeaponId,
 } from './types';
@@ -71,6 +72,178 @@ export const CHARACTERS: CharacterDef[] = [
 export const CHARACTER_MAP: Record<CharacterId, CharacterDef> = Object.fromEntries(
   CHARACTERS.map((c) => [c.id, c])
 ) as Record<CharacterId, CharacterDef>;
+
+export const HERO_SKINS: Record<CharacterId, SkinDef[]> = {
+  vaelen: [
+    {
+      id: 'vaelen_ember',
+      characterId: 'vaelen',
+      name: 'Inquisidor de Brasa',
+      subtitle: 'Acero forjado y manto ocre',
+      swatchColors: ['#9AA2B2', '#C89B54', '#B59142'],
+      accentColor: '#C89B54',
+      dodgeColor: '#F6D38B',
+      ornament: 'none',
+      materials: {},
+    },
+    {
+      id: 'vaelen_eclipse',
+      characterId: 'vaelen',
+      name: 'Caballero del Eclipse',
+      subtitle: 'Acero pavonado y filo solar',
+      swatchColors: ['#4E5668', '#F2B84B', '#1B1C24'],
+      accentColor: '#F2B84B',
+      dodgeColor: '#FFC45C',
+      slashOuterHex: 0xff9f2e,
+      slashInnerHex: 0xfff3c4,
+      ornament: 'eclipse_halo',
+      materials: {
+        primaryColor: 0x5d6578,
+        secondaryColor: 0xe6c78c,
+        trimColor: 0xe8b54f,
+        clothColor: 0x26232b,
+        glowColor: 0xffd26a,
+        glowEmissive: 0xe58a1c,
+        metalnessShift: 0.08,
+        roughnessShift: -0.06,
+      },
+    },
+    {
+      id: 'vaelen_ashen',
+      characterId: 'vaelen',
+      name: 'Penitente de Marfil',
+      subtitle: 'Plata cenicienta y capa carmesí',
+      swatchColors: ['#D5D9E2', '#8F2426', '#BFA174'],
+      accentColor: '#D85A4A',
+      dodgeColor: '#F28B7D',
+      slashOuterHex: 0xc93b3b,
+      slashInnerHex: 0xfff0ec,
+      ornament: 'reliquary_crest',
+      materials: {
+        primaryColor: 0xc2c8d4,
+        secondaryColor: 0xeef2f9,
+        trimColor: 0xb89660,
+        clothColor: 0x7d1c22,
+        glowColor: 0xff8a7a,
+        glowEmissive: 0xb82b2e,
+        roughnessShift: -0.05,
+      },
+    },
+  ],
+  lyra: [
+    {
+      id: 'lyra_jade',
+      characterId: 'lyra',
+      name: 'Tejedora Rúnica',
+      subtitle: 'Manto jade y astrolabio de bronce',
+      swatchColors: ['#1F524A', '#74DEC8', '#E6EBF5'],
+      accentColor: '#5B9A8B',
+      dodgeColor: '#56F0D2',
+      ornament: 'none',
+      materials: {},
+    },
+    {
+      id: 'lyra_astral',
+      characterId: 'lyra',
+      name: 'Oráculo del Solsticio',
+      subtitle: 'Manto añil nocturno y orbe solar',
+      swatchColors: ['#212B4F', '#F0C878', '#F2F5FF'],
+      accentColor: '#F0C878',
+      dodgeColor: '#FFE08A',
+      ornament: 'astral_crescent',
+      materials: {
+        primaryColor: 0x1a1f36,
+        clothColor: 0x223059,
+        trimColor: 0xe2b65e,
+        hairColor: 0xf4f7ff,
+        glowColor: 0xffe08a,
+        glowEmissive: 0xd9922b,
+      },
+    },
+    {
+      id: 'lyra_bloodmoon',
+      characterId: 'lyra',
+      name: 'Bruja de Luna Roja',
+      subtitle: 'Terciopelo burdeos y sigilo carmesí',
+      swatchColors: ['#541926', '#E04856', '#C9C4CF'],
+      accentColor: '#E04856',
+      dodgeColor: '#FF5E6C',
+      ornament: 'blood_ring',
+      materials: {
+        primaryColor: 0x1b161c,
+        clothColor: 0x5c1726,
+        trimColor: 0xa69ba6,
+        hairColor: 0xd4ced9,
+        glowColor: 0xff5a6a,
+        glowEmissive: 0xc91e32,
+      },
+    },
+  ],
+  kael: [
+    {
+      id: 'kael_crimson',
+      characterId: 'kael',
+      name: 'Alquimista Carmesí',
+      subtitle: 'Abrigo burdeos y frascos de sangre',
+      swatchColors: ['#571A2A', '#E63C3E', '#D4DCE8'],
+      accentColor: '#C43E3E',
+      dodgeColor: '#FF4C4C',
+      ornament: 'none',
+      materials: {},
+    },
+    {
+      id: 'kael_plague',
+      characterId: 'kael',
+      name: 'Médico de la Peste',
+      subtitle: 'Cuero sombrío y vitriolo esmeralda',
+      swatchColors: ['#273438', '#4CD4A8', '#B89458'],
+      accentColor: '#4CD4A8',
+      dodgeColor: '#5AF2C4',
+      ornament: 'plague_censer',
+      materials: {
+        primaryColor: 0x263338,
+        clothColor: 0x1d423a,
+        secondaryColor: 0xb8965c,
+        trimColor: 0x76e0bc,
+        glowColor: 0x54f0be,
+        glowEmissive: 0x1ea67a,
+      },
+    },
+    {
+      id: 'kael_gilded',
+      characterId: 'kael',
+      name: 'Inquisidor de Mercurio',
+      subtitle: 'Abrigo ceniza y máscara áurea',
+      swatchColors: ['#4A4644', '#F6C860', '#201F26'],
+      accentColor: '#F6C860',
+      dodgeColor: '#FFD670',
+      ornament: 'gilded_band',
+      materials: {
+        primaryColor: 0x4b4644,
+        clothColor: 0x24222b,
+        secondaryColor: 0xe6be68,
+        trimColor: 0xf5cf72,
+        glowColor: 0xffd268,
+        glowEmissive: 0xd9841e,
+      },
+    },
+  ],
+};
+
+export const DEFAULT_SKIN_IDS: Record<CharacterId, string> = {
+  vaelen: HERO_SKINS.vaelen[0].id,
+  lyra: HERO_SKINS.lyra[0].id,
+  kael: HERO_SKINS.kael[0].id,
+};
+
+export function getHeroSkins(id: CharacterId): SkinDef[] {
+  return HERO_SKINS[id];
+}
+
+export function getSkinDef(charId: CharacterId, skinId?: string): SkinDef {
+  const list = HERO_SKINS[charId];
+  return list.find((s) => s.id === skinId) ?? list[0];
+}
 
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
   // === VAELEN (5 exclusivas) ===

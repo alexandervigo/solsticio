@@ -249,6 +249,18 @@ export class GameEngine {
     this.debug.switchCharacter(id);
   }
 
+  public debugSetSkin(skinId: string): void {
+    this.debug.setSkin(skinId);
+  }
+
+  public debugTriggerRoll(): void {
+    this.debug.triggerTestRoll();
+  }
+
+  public debugTriggerAttack(): void {
+    this.debug.triggerTestAttack();
+  }
+
   public debugToggleWeapon(wId: WeaponId, evolve = false): boolean {
     return this.debug.toggleWeapon(wId, evolve);
   }

@@ -1,4 +1,4 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import type { CharacterId } from '../types';
 import type { Rig3D } from './materials3d';
 
@@ -14,6 +14,106 @@ export interface AnimateRigOptions {
   hitFlash: boolean;
   flashMat: THREE.Material;
   isFloating?: boolean;
+  dt?: number;
+  showWeaponVfx?: boolean;
+}
+
+function clamp01(v: number): number {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+function easeOutCubic(t: number): number {
+  const x = clamp01(t);
+  return 1 - (1 - x) * (1 - x) * (1 - x);
+}
+
+function easeInOutCubic(t: number): number {
+  const x = clamp01(t);
+  return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+}
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * clamp01(t);
+}
+
+function resetJoint(obj?: THREE.Object3D): void {
+  if (!obj) return;
+  obj.rotation.set(0, 0, 0);
+}
+
+// Scratch prealocados para IK analítica de 2 huesos (CERO GC por frame)
+const _ikDown = new THREE.Vector3(0, -1, 0);
+const _ikDiff = new THREE.Vector3();
+const _ikDir = new THREE.Vector3();
+const _ikBend = new THREE.Vector3();
+const _ikElbow = new THREE.Vector3();
+const _ikUpperDir = new THREE.Vector3();
+const _ikForeDir = new THREE.Vector3();
+const _ikInvUpper = new THREE.Quaternion();
+const _ikGripA = new THREE.Vector3();
+const _ikGripB = new THREE.Vector3();
+const _ikPoleL = new THREE.Vector3();
+const _ikPoleR = new THREE.Vector3();
+
+function solveArmIK(
+  arm: THREE.Object3D | undefined,
+  forearm: THREE.Object3D | undefined,
+  target: THREE.Vector3,
+  poleDir: THREE.Vector3,
+  L1 = 0.32,
+  L2 = 0.31
+): void {
+  if (!arm || !forearm) return;
+  _ikDiff.subVectors(target, arm.position);
+  let dist = _ikDiff.length();
+  const maxReach = L1 + L2 - 0.006;
+  const minReach = Math.abs(L1 - L2) + 0.04;
+  if (dist < 1e-4) {
+    _ikDir.set(0, -1, 0);
+    dist = minReach;
+  } else {
+    _ikDir.copy(_ikDiff).multiplyScalar(1 / dist);
+    if (dist > maxReach) dist = maxReach;
+    else if (dist < minReach) dist = minReach;
+  }
+
+  const cosA = THREE.MathUtils.clamp((L1 * L1 + dist * dist - L2 * L2) / (2 * L1 * dist), -1, 1);
+  const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+
+  const dot = poleDir.dot(_ikDir);
+  _ikBend.copy(poleDir).addScaledVector(_ikDir, -dot);
+  if (_ikBend.lengthSq() < 1e-5) {
+    _ikBend.set(0, 0, -1);
+  } else {
+    _ikBend.normalize();
+  }
+
+  _ikElbow
+    .copy(arm.position)
+    .addScaledVector(_ikDir, L1 * cosA)
+    .addScaledVector(_ikBend, L1 * sinA);
+
+  _ikUpperDir.subVectors(_ikElbow, arm.position).normalize();
+  arm.quaternion.setFromUnitVectors(_ikDown, _ikUpperDir);
+
+  _ikForeDir.subVectors(target, _ikElbow).normalize();
+  _ikInvUpper.copy(arm.quaternion).invert();
+  _ikForeDir.applyQuaternion(_ikInvUpper).normalize();
+  forearm.quaternion.setFromUnitVectors(_ikDown, _ikForeDir);
+}
+
+function lockVaelenHandsToScythe(rig: Rig3D, gripAX: number, gripBX: number | null): void {
+  if (!rig.weaponPivot) return;
+  rig.weaponPivot.updateMatrix();
+  _ikGripA.set(gripAX, 0, 0).applyMatrix4(rig.weaponPivot.matrix);
+  _ikPoleL.set(-0.72, -0.15, -0.68).normalize();
+  solveArmIK(rig.leftArm, rig.leftForearm, _ikGripA, _ikPoleL, 0.32, 0.31);
+
+  if (gripBX !== null) {
+    _ikGripB.set(gripBX, 0, 0).applyMatrix4(rig.weaponPivot.matrix);
+    _ikPoleR.set(0.72, -0.15, -0.68).normalize();
+    solveArmIK(rig.rightArm, rig.rightForearm, _ikGripB, _ikPoleR, 0.32, 0.31);
+  }
 }
 
 export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
@@ -29,6 +129,8 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
     hitFlash,
     flashMat,
     isFloating,
+    dt = 0.016,
+    showWeaponVfx = false,
   } = opts;
 
   for (let i = 0; i < rig.meshes.length; i++) {
@@ -38,249 +140,828 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
     }
   }
 
-  // Ocultar la hoz de mano de Vaelen mientras la Guadaña Sagrada toma protagonismo (reaparece suavemente al aterrizar)
-  if (rig.weapon) {
-    rig.weapon.visible = !(characterId === 'vaelen' && ultProgress > 0 && ultProgress < 0.9);
-  }
-
-  // Pose cinematográfica de Ultimate (Perihelio: carga + detonación + transición sutil a normalidad)
-  if (ultProgress > 0) {
-    const poseEnd = characterId === 'vaelen' ? 0.98 : characterId === 'lyra' ? 0.58 : 0.54;
-    if (ultProgress < poseEnd) {
-      rig.body.scale.set(1, 1, 1);
-
-      if (characterId === 'lyra') {
-        const chargePhase = Math.min(1, ultProgress / 0.42);
-        const smoothCharge = Math.sin(chargePhase * Math.PI * 0.5);
-        const descend = ultProgress > 0.47 ? Math.min(1, (ultProgress - 0.47) / 0.11) : 0;
-        const hold = 1 - descend * descend;
-        rig.body.position.y = (0.78 * smoothCharge + Math.sin(time * 7) * 0.05) * hold;
-        rig.body.rotation.x = -0.14 * smoothCharge * hold;
-        rig.body.rotation.y = (ultProgress > 0.42 ? 0.35 : 0) * hold;
-        rig.body.rotation.z = 0;
-        if (rig.leftArm) {
-          rig.leftArm.rotation.x = -0.58 * smoothCharge * hold;
-          rig.leftArm.rotation.z = 1.28 * smoothCharge * hold;
-        }
-        if (rig.rightArm) {
-          rig.rightArm.rotation.x = -0.58 * smoothCharge * hold;
-          rig.rightArm.rotation.z = -1.28 * smoothCharge * hold;
-        }
-        if (rig.leftLeg) rig.leftLeg.rotation.x = 0.22 * smoothCharge * hold;
-        if (rig.rightLeg) rig.rightLeg.rotation.x = -0.18 * smoothCharge * hold;
-        if (rig.cape) rig.cape.rotation.x = (0.85 * smoothCharge + Math.sin(time * 10) * 0.12) * hold;
-      } else if (characterId === 'kael') {
-        const chargePhase = Math.min(1, ultProgress / 0.36);
-        const rise = ultProgress > 0.42 ? Math.min(1, (ultProgress - 0.42) / 0.12) : 0;
-        const slam = Math.pow(chargePhase, 1.3) * (1 - rise * rise);
-        rig.body.position.y = -0.24 * slam;
-        rig.body.rotation.x = 0.46 * slam;
-        rig.body.rotation.y = 0;
-        rig.body.rotation.z = 0;
-        if (rig.leftArm) { rig.leftArm.rotation.x = -1.18 * slam; rig.leftArm.rotation.z = 0.28 * slam; }
-        if (rig.rightArm) { rig.rightArm.rotation.x = -1.18 * slam; rig.rightArm.rotation.z = -0.28 * slam; }
-        if (rig.leftLeg) rig.leftLeg.rotation.x = -0.46 * slam;
-        if (rig.rightLeg) rig.rightLeg.rotation.x = 0.46 * slam;
-        if (rig.cape) rig.cape.rotation.x = 1.05 * slam;
-      } else {
-        // Vaelen — Coreografía de 5 pasos:
-        // 1) Se eleva en el aire (0.00 -> 0.24)
-        // 2) Extiende su hoz hacia arriba mientras crece y se vuelve dorada milagrosa (0.04 -> 0.30)
-        // 3) Extiende su mano al cielo invocando la lluvia de guadañas (0.26 -> 0.42)
-        // 4) Comanda los swipes celestes flotando majestuosamente (0.42 -> 0.78)
-        // 5) Transición sutil y sedosa de regreso a la normalidad (0.78 -> 0.98)
-        const riseT = Math.min(1, ultProgress / 0.24);
-        const smoothRise = riseT * riseT * (3 - 2 * riseT);
-        const skyHandT = Math.max(0, Math.min(1, (ultProgress - 0.24) / 0.14));
-        const smoothSkyHand = skyHandT * skyHandT * (3 - 2 * skyHandT);
-        const settleT = ultProgress > 0.78 ? Math.min(1, (ultProgress - 0.78) / 0.2) : 0;
-        const smoothSettle = settleT * settleT * (3 - 2 * settleT);
-        const activeWeight = 1 - smoothSettle;
-
-        const hoverHeight = (1.58 * smoothRise + Math.sin(time * 5.2) * 0.055) * activeWeight;
-        rig.body.position.y = hoverHeight;
-        rig.body.rotation.x = (-0.14 * smoothRise + 0.06 * smoothSkyHand) * activeWeight;
-        rig.body.rotation.y = Math.sin(ultProgress * Math.PI * 1.4) * 0.18 * activeWeight;
-        rig.body.rotation.z = 0;
-
-        if (rig.leftLeg) rig.leftLeg.rotation.x = 0.24 * smoothRise * activeWeight;
-        if (rig.rightLeg) rig.rightLeg.rotation.x = -0.16 * smoothRise * activeWeight;
-
-        // Brazo derecho: extiende la hoz hacia el cielo y luego baja con solemnidad tras lanzarla
-        const rightLower = Math.max(0, Math.min(1, (ultProgress - 0.36) / 0.16));
-        if (rig.rightArm) {
-          const raiseX = -2.85 * smoothRise * (1 - rightLower * 0.65);
-          rig.rightArm.rotation.x = raiseX * activeWeight;
-          rig.rightArm.rotation.z = (-0.18 - rightLower * 0.42) * smoothRise * activeWeight;
-        }
-
-        // Brazo izquierdo: se extiende alto al cielo para convocar las guadañas doradas
-        if (rig.leftArm) {
-          const leftX = (-0.55 * smoothRise - 2.35 * smoothSkyHand) * activeWeight;
-          const leftZ = (0.45 * smoothRise - 0.22 * smoothSkyHand) * activeWeight;
-          rig.leftArm.rotation.x = leftX;
-          rig.leftArm.rotation.z = leftZ;
-        }
-
-        if (rig.cape) {
-          rig.cape.rotation.x = (0.14 + (0.76 * smoothRise + Math.sin(time * 8.5) * 0.1) * activeWeight);
-        }
+  // Delegación automática si el héroe usa un .glb externo con AnimationMixer
+  if (rig.mixer) {
+    const actions = rig.externalActions;
+    if (actions) {
+      const desired =
+        dodgeProgress > 0 && actions.roll
+          ? actions.roll
+          : (attackProgress > 0 || spinProgress > 0 || ultProgress > 0) && actions.attack
+            ? actions.attack
+            : isMoving && actions.run
+              ? actions.run
+              : actions.idle;
+      if (desired && !desired.isRunning()) {
+        Object.values(actions).forEach((a) => {
+          if (a && a !== desired && a.isRunning()) a.fadeOut(0.1);
+        });
+        desired.reset().fadeIn(0.08).play();
       }
-      return;
     }
-  }
-
-  if (dodgeProgress > 0) {
-    const t = 1 - dodgeProgress;
-    const snap = Math.sin(Math.min(1, t * 1.15) * Math.PI);
-    rig.body.scale.set(0.92, 0.94, 1.18);
-    if (characterId === 'lyra') {
-      rig.body.position.y = 0.24 * snap;
-      rig.body.rotation.x = 0.42 * snap;
-      rig.body.rotation.y = 0.18 * snap;
-      rig.body.rotation.z = 0;
-      if (rig.leftLeg) rig.leftLeg.rotation.x = 0.65 * snap;
-      if (rig.rightLeg) rig.rightLeg.rotation.x = 0.35 * snap;
-      if (rig.leftArm) {
-        rig.leftArm.rotation.x = 0.75 * snap;
-        rig.leftArm.rotation.z = 0.48 * snap;
-      }
-      if (rig.rightArm) {
-        rig.rightArm.rotation.x = 0.55 * snap;
-        rig.rightArm.rotation.z = -0.45 * snap;
-      }
-      if (rig.cape) rig.cape.rotation.x = 1.25 * snap;
-    } else if (characterId === 'kael') {
-      rig.body.position.y = -0.26 * snap;
-      rig.body.rotation.x = 0.78 * snap;
-      rig.body.rotation.z = -0.22 * snap;
-      rig.body.rotation.y = -0.25 * snap;
-      if (rig.leftLeg) rig.leftLeg.rotation.x = -0.78 * snap;
-      if (rig.rightLeg) rig.rightLeg.rotation.x = 0.85 * snap;
-      if (rig.leftArm) rig.leftArm.rotation.x = 0.95 * snap;
-      if (rig.rightArm) rig.rightArm.rotation.x = 0.82 * snap;
-      if (rig.cape) rig.cape.rotation.x = 1.3 * snap;
-    } else {
-      rig.body.position.y = -0.22 * snap;
-      rig.body.rotation.x = 0.82 * snap;
-      rig.body.rotation.y = 0.55 * snap;
-      rig.body.rotation.z = 0.14 * snap;
-      if (rig.leftLeg) rig.leftLeg.rotation.x = -0.82 * snap;
-      if (rig.rightLeg) rig.rightLeg.rotation.x = 0.88 * snap;
-      if (rig.leftArm) {
-        rig.leftArm.rotation.x = -0.95 * snap;
-        rig.leftArm.rotation.z = 0.25 * snap;
-      }
-      if (rig.rightArm) {
-        rig.rightArm.rotation.x = 0.78 * snap;
-        rig.rightArm.rotation.z = -0.3 * snap;
-      }
-      if (rig.cape) rig.cape.rotation.x = 1.35 * snap;
-    }
+    rig.mixer.update(dt);
     return;
   }
 
-  rig.body.scale.set(1, 1, 1);
-  rig.body.rotation.z *= 0.75;
-
-  if (isFloating) {
-    rig.body.position.y = 0.26 + Math.sin(time * 4.2 + walkPhase) * 0.15;
-    rig.body.rotation.x = 0.12 + Math.cos(time * 3.1 + walkPhase) * 0.05;
-    rig.body.rotation.z = Math.sin(time * 2.8 + walkPhase) * 0.08;
-  } else if (isMoving) {
-    const stride = Math.sin(walkPhase);
-    const bounce = Math.abs(stride);
-    rig.body.position.y = bounce * 0.125;
-    rig.body.rotation.x = 0.11 + bounce * 0.04;
-    rig.body.rotation.z = stride * 0.055;
-    if (rig.leftLeg) rig.leftLeg.rotation.x = stride * 0.74;
-    if (rig.rightLeg) rig.rightLeg.rotation.x = -stride * 0.74;
-    if (rig.leftArm) {
-      rig.leftArm.rotation.x = -stride * 0.52;
-      rig.leftArm.rotation.z = 0.1 + bounce * 0.06;
-    }
-    if (rig.rightArm && attackProgress <= 0 && spinProgress <= 0) {
-      rig.rightArm.rotation.x = stride * 0.42;
-      rig.rightArm.rotation.z = -0.08 - bounce * 0.05;
-    }
-    if (rig.cape) rig.cape.rotation.x = 0.28 + bounce * 0.24 + Math.sin(time * 9) * 0.04;
+  const comY = rig.rollPivot ? -rig.body.position.y : 0;
+  if (rig.rollPivot) {
+    rig.rollPivot.position.set(0, comY > 0.1 ? comY : 0.92, 0);
+    rig.rollPivot.rotation.set(0, 0, 0);
+    rig.rollPivot.scale.set(1, 1, 1);
   } else {
-    const breath = Math.sin(time * 2.6);
-    rig.body.position.y = breath * 0.032;
-    rig.body.rotation.x = breath * 0.018;
-    rig.body.rotation.z *= 0.82;
-    if (rig.leftLeg) rig.leftLeg.rotation.x *= 0.82;
-    if (rig.rightLeg) rig.rightLeg.rotation.x *= 0.82;
-    if (rig.leftArm) {
-      rig.leftArm.rotation.x *= 0.82;
-      rig.leftArm.rotation.z = 0.08 + breath * 0.03;
-    }
-    if (rig.rightArm && attackProgress <= 0 && spinProgress <= 0) {
-      rig.rightArm.rotation.x *= 0.82;
-      rig.rightArm.rotation.z = -0.08 - breath * 0.03;
-    }
-    if (rig.cape) rig.cape.rotation.x = 0.12 + Math.sin(time * 2.2) * 0.05;
+    rig.body.position.set(0, 0, 0);
+    rig.body.rotation.set(0, 0, 0);
+    rig.body.scale.set(1, 1, 1);
+  }
+  resetJoint(rig.torso);
+  resetJoint(rig.head);
+  resetJoint(rig.leftLeg);
+  resetJoint(rig.rightLeg);
+  resetJoint(rig.leftShin);
+  resetJoint(rig.rightShin);
+  resetJoint(rig.leftArm);
+  resetJoint(rig.rightArm);
+  resetJoint(rig.leftForearm);
+  resetJoint(rig.rightForearm);
+  resetJoint(rig.weaponPivot);
+  resetJoint(rig.offhandPivot);
+  resetJoint(rig.cape);
+  resetJoint(rig.hair);
+  if (rig.offhandPivot) rig.offhandPivot.visible = true;
+  if (rig.slashTrail) rig.slashTrail.visible = false;
+  if (rig.thrownBottle) rig.thrownBottle.visible = false;
+  if (rig.thrownSplash) rig.thrownSplash.visible = false;
+  if (rig.castPulse) rig.castPulse.visible = false;
+
+  const motionRoot = rig.rollPivot ?? rig.body;
+  const baseY = rig.rollPivot ? rig.rollPivot.position.y : 0;
+
+  // Ocultar la hoz normal de Vaelen mientras la Hoz Milagrosa Dorada toma protagonismo
+  if (rig.weaponPivot && characterId === 'vaelen') {
+    rig.weaponPivot.visible = !(ultProgress > 0 && ultProgress < 0.9);
   }
 
-  if (spinProgress > 0) {
-    const t = 1 - spinProgress;
-    rig.body.rotation.y = t * Math.PI * 2;
-    if (rig.rightArm) {
-      rig.rightArm.rotation.x = -1.15;
-      rig.rightArm.rotation.z = -1.25;
-    }
-    if (rig.leftArm) {
-      rig.leftArm.rotation.z = 0.7;
-    }
-    if (rig.cape) {
-      rig.cape.rotation.x = 0.58;
-    }
-  } else if (attackProgress > 0) {
-    const t = 1 - attackProgress;
-    const ease = 1 - Math.pow(1 - t, 3);
-    const arc = Math.sin(t * Math.PI);
+  // ==========================================================================
+  // 0. POSE CINEMATOGRÁFICA DE ULTIMATE (Perihelio: carga + detonación + aterrizaje suave)
+  // ==========================================================================
+  const ultPoseEnd = characterId === 'vaelen' ? 0.98 : characterId === 'lyra' ? 0.58 : 0.54;
+  if (ultProgress > 0 && ultProgress < ultPoseEnd && characterId) {
     if (characterId === 'lyra') {
-      // Lyra: proyección arcana elegante con ligera elevación
-      rig.body.position.y += arc * 0.14;
-      rig.body.rotation.y = -0.35 + ease * 0.85;
-      if (rig.rightArm) {
-        rig.rightArm.rotation.x = -1.35 * arc;
-        rig.rightArm.rotation.z = -0.25 * arc;
-      }
+      const chargePhase = Math.min(1, ultProgress / 0.42);
+      const smoothCharge = Math.sin(chargePhase * Math.PI * 0.5);
+      const descend = ultProgress > 0.47 ? Math.min(1, (ultProgress - 0.47) / 0.11) : 0;
+      const hold = 1 - descend * descend;
+      motionRoot.position.y = baseY + (0.72 * smoothCharge + Math.sin(time * 7) * 0.05) * hold;
+      motionRoot.rotation.x = -0.14 * smoothCharge * hold;
+      motionRoot.rotation.y = (ultProgress > 0.42 ? 0.35 : 0) * hold;
       if (rig.leftArm) {
-        rig.leftArm.rotation.x = -0.85 * arc;
-        rig.leftArm.rotation.z = 0.65 * arc;
+        rig.leftArm.rotation.x = -0.58 * smoothCharge * hold;
+        rig.leftArm.rotation.z = -1.25 * smoothCharge * hold;
       }
+      if (rig.rightArm) {
+        rig.rightArm.rotation.x = -0.58 * smoothCharge * hold;
+        rig.rightArm.rotation.z = 1.25 * smoothCharge * hold;
+      }
+      if (rig.leftLeg) rig.leftLeg.rotation.x = 0.22 * smoothCharge * hold;
+      if (rig.rightLeg) rig.rightLeg.rotation.x = -0.18 * smoothCharge * hold;
+      if (rig.cape) rig.cape.rotation.x = (0.85 * smoothCharge + Math.sin(time * 10) * 0.12) * hold;
     } else if (characterId === 'kael') {
-      // Kael: lanzamiento ágil con giro rápido de torso
-      rig.body.rotation.y = -0.55 + ease * 1.3;
+      const chargePhase = Math.min(1, ultProgress / 0.36);
+      const rise = ultProgress > 0.42 ? Math.min(1, (ultProgress - 0.42) / 0.12) : 0;
+      const slam = Math.pow(chargePhase, 1.3) * (1 - rise * rise);
+      motionRoot.position.y = baseY - 0.22 * slam;
+      motionRoot.rotation.x = 0.44 * slam;
+      if (rig.leftArm) {
+        rig.leftArm.rotation.x = -1.15 * slam;
+        rig.leftArm.rotation.z = -0.25 * slam;
+      }
       if (rig.rightArm) {
-        rig.rightArm.rotation.x = -1.55 * arc;
-        rig.rightArm.rotation.z = -0.45 * arc;
+        rig.rightArm.rotation.x = -1.15 * slam;
+        rig.rightArm.rotation.z = 0.25 * slam;
+      }
+      if (rig.leftLeg) rig.leftLeg.rotation.x = -0.45 * slam;
+      if (rig.rightLeg) rig.rightLeg.rotation.x = 0.45 * slam;
+      if (rig.cape) rig.cape.rotation.x = 1.05 * slam;
+    } else {
+      // Vaelen — Coreografía de 5 pasos: ascensión -> hoz milagrosa arriba -> mano al cielo -> lluvia de guadañas -> aterrizaje sutil
+      const riseT = Math.min(1, ultProgress / 0.24);
+      const smoothRise = riseT * riseT * (3 - 2 * riseT);
+      const skyHandT = Math.max(0, Math.min(1, (ultProgress - 0.24) / 0.14));
+      const smoothSkyHand = skyHandT * skyHandT * (3 - 2 * skyHandT);
+      const settleT = ultProgress > 0.78 ? Math.min(1, (ultProgress - 0.78) / 0.2) : 0;
+      const smoothSettle = settleT * settleT * (3 - 2 * settleT);
+      const activeWeight = 1 - smoothSettle;
+
+      motionRoot.position.y = baseY + (1.58 * smoothRise + Math.sin(time * 5.2) * 0.055) * activeWeight;
+      motionRoot.rotation.x = (-0.14 * smoothRise + 0.06 * smoothSkyHand) * activeWeight;
+      motionRoot.rotation.y = Math.sin(ultProgress * Math.PI * 1.4) * 0.18 * activeWeight;
+      motionRoot.rotation.z = 0;
+
+      if (rig.leftLeg) rig.leftLeg.rotation.x = 0.24 * smoothRise * activeWeight;
+      if (rig.rightLeg) rig.rightLeg.rotation.x = -0.16 * smoothRise * activeWeight;
+
+      const rightLower = Math.max(0, Math.min(1, (ultProgress - 0.36) / 0.16));
+      if (rig.rightArm) {
+        rig.rightArm.rotation.x = -2.85 * smoothRise * (1 - rightLower * 0.65) * activeWeight;
+        rig.rightArm.rotation.z = (0.18 + rightLower * 0.42) * smoothRise * activeWeight;
       }
       if (rig.leftArm) {
-        rig.leftArm.rotation.x = 0.45 * arc;
+        rig.leftArm.rotation.x = (-0.55 * smoothRise - 2.35 * smoothSkyHand) * activeWeight;
+        rig.leftArm.rotation.z = (-0.45 * smoothRise + 0.22 * smoothSkyHand) * activeWeight;
+      }
+      if (rig.cape) {
+        rig.cape.rotation.x = 0.14 + (0.76 * smoothRise + Math.sin(time * 8.5) * 0.1) * activeWeight;
+      }
+    }
+    if (rig.spinner) rig.spinner.rotation.y = time * 14;
+    if (rig.halo) rig.halo.rotation.z = time * 3.5;
+    return;
+  }
+
+  // ==========================================================================
+  // 1. ESQUIVE / ROLL BIOMECÁNICO ALREDEDOR DEL CENTRO DE MASA
+  // ==========================================================================
+  if (dodgeProgress > 0 && characterId) {
+    const t = clamp01(1 - dodgeProgress);
+
+    if (characterId === 'vaelen') {
+      let rollX = 0;
+      let tuck = 0;
+      let dropY = 0;
+      if (t < 0.16) {
+        const p = easeOutCubic(t / 0.16);
+        tuck = p * 0.75;
+        dropY = -0.24 * p;
+        rollX = 0.25 * p;
+      } else if (t < 0.78) {
+        const p = (t - 0.16) / 0.62;
+        const spin = easeInOutCubic(p);
+        rollX = 0.25 + spin * (Math.PI * 2 - 0.25);
+        tuck = 0.75 + Math.sin(p * Math.PI) * 0.25;
+        dropY = -0.26 + Math.sin(p * Math.PI) * 0.18;
+      } else {
+        const p = easeOutCubic((t - 0.78) / 0.22);
+        rollX = Math.PI * 2;
+        tuck = 0.75 * (1 - p);
+        dropY = -0.22 * (1 - p);
+      }
+
+      motionRoot.position.y = baseY + dropY;
+      motionRoot.rotation.x = rollX;
+      motionRoot.rotation.z = 0.26 * tuck;
+      if (rig.torso) {
+        rig.torso.rotation.x = 0.52 * tuck;
+        rig.torso.rotation.y = 0.32 * tuck;
+      }
+      if (rig.head) rig.head.rotation.x = 0.42 * tuck;
+      if (rig.leftLeg) rig.leftLeg.rotation.x = -1.18 * tuck;
+      if (rig.rightLeg) rig.rightLeg.rotation.x = -0.92 * tuck;
+      if (rig.leftShin) rig.leftShin.rotation.x = 1.65 * tuck;
+      if (rig.rightShin) rig.rightShin.rotation.x = 1.48 * tuck;
+      if (rig.weaponPivot) {
+        rig.weaponPivot.position.set(lerp(-0.04, -0.34, tuck), lerp(0.18, 0.14, tuck), lerp(0.32, 0.18, tuck));
+        rig.weaponPivot.rotation.set(lerp(0.06, 0.25, tuck), lerp(0.06, -1.25, tuck), lerp(0.32, 0.2, tuck));
+        lockVaelenHandsToScythe(rig, -0.22, 0.24);
+      }
+      if (rig.cape) rig.cape.rotation.x = 1.35 * Math.sin(t * Math.PI);
+    } else if (characterId === 'lyra') {
+      const arc = Math.sin(t * Math.PI);
+      const spin = easeInOutCubic(t);
+      motionRoot.position.y = baseY + 0.12 + 0.26 * arc;
+      motionRoot.rotation.y = spin * Math.PI * 2;
+      motionRoot.rotation.x = 0.42 * arc;
+      motionRoot.rotation.z = -0.18 * arc;
+      if (rig.torso) rig.torso.rotation.x = 0.14 * arc;
+      if (rig.head) rig.head.rotation.x = -0.22 * arc;
+      if (rig.leftLeg) rig.leftLeg.rotation.x = 0.55 * arc;
+      if (rig.rightLeg) rig.rightLeg.rotation.x = 0.25 * arc;
+      if (rig.leftShin) rig.leftShin.rotation.x = 0.65 * arc;
+      if (rig.rightShin) rig.rightShin.rotation.x = 0.38 * arc;
+      if (rig.leftArm) {
+        rig.leftArm.rotation.x = -0.25 * arc;
+        rig.leftArm.rotation.z = -0.78 * arc;
+      }
+      if (rig.leftForearm) rig.leftForearm.rotation.x = -0.45 * arc;
+      if (rig.rightArm) {
+        rig.rightArm.rotation.x = 0.35 * arc;
+        rig.rightArm.rotation.z = 0.68 * arc;
+      }
+      if (rig.rightForearm) rig.rightForearm.rotation.x = -0.55 * arc;
+      if (rig.weaponPivot) rig.weaponPivot.rotation.x = 0.95 * arc;
+      if (rig.cape) rig.cape.rotation.x = 1.35 * arc;
+      if (rig.hair) rig.hair.rotation.x = 0.92 * arc;
+    } else {
+      const peak = Math.sin(t * Math.PI);
+      const twist = easeInOutCubic(t);
+      motionRoot.position.y = baseY - 0.32 * peak;
+      motionRoot.rotation.x = 0.58 * peak;
+      motionRoot.rotation.z = -0.34 * peak;
+      motionRoot.rotation.y = -0.65 * peak + Math.sin(twist * Math.PI * 2) * 0.25;
+      if (rig.torso) {
+        rig.torso.rotation.x = 0.42 * peak;
+        rig.torso.rotation.y = 0.55 * peak;
+      }
+      if (rig.head) {
+        rig.head.rotation.x = -0.55 * peak;
+        rig.head.rotation.y = -0.3 * peak;
+      }
+      if (rig.leftLeg) rig.leftLeg.rotation.x = -1.1 * peak;
+      if (rig.leftShin) rig.leftShin.rotation.x = 1.35 * peak;
+      if (rig.rightLeg) rig.rightLeg.rotation.x = 0.95 * peak;
+      if (rig.rightShin) rig.rightShin.rotation.x = 0.55 * peak;
+      if (rig.leftArm) {
+        rig.leftArm.rotation.x = -0.85 * peak;
+        rig.leftArm.rotation.z = -0.35 * peak;
+      }
+      if (rig.leftForearm) rig.leftForearm.rotation.x = -0.95 * peak;
+      if (rig.rightArm) {
+        rig.rightArm.rotation.x = 0.95 * peak;
+        rig.rightArm.rotation.z = 0.48 * peak;
+      }
+      if (rig.rightForearm) rig.rightForearm.rotation.x = -0.35 * peak;
+      if (rig.weaponPivot) rig.weaponPivot.rotation.x = 0.55 * peak;
+      if (rig.cape) rig.cape.rotation.x = 1.55 * peak;
+    }
+
+    if (rig.spinner) {
+      rig.spinner.rotation.y = time * 13;
+      rig.spinner.rotation.x = Math.sin(time * 9) * 0.5;
+    }
+    if (rig.halo) rig.halo.rotation.z = time * 3.0;
+    return;
+  }
+
+  // ==========================================================================
+  // 2. IDLE REALISTA Y LOCOMOCIÓN DIFERENCIADA POR HÉROE
+  // ==========================================================================
+  if (characterId === 'vaelen') {
+    if (isMoving) {
+      const s = Math.sin(walkPhase);
+      const c = Math.cos(walkPhase);
+      const bounce = Math.abs(s);
+      motionRoot.position.y = baseY - 0.05 + bounce * 0.085;
+      motionRoot.position.x = -s * 0.04;
+      motionRoot.rotation.z = -s * 0.045;
+      if (rig.torso) {
+        rig.torso.rotation.x = 0.28 + bounce * 0.04;
+        rig.torso.rotation.y = -0.14 - s * 0.18;
+        rig.torso.rotation.z = s * 0.04;
+      }
+      if (rig.head) {
+        rig.head.rotation.x = -0.24;
+        rig.head.rotation.y = 0.14 + s * 0.12;
+      }
+      if (rig.leftLeg) rig.leftLeg.rotation.x = s * 0.8 - 0.12;
+      if (rig.rightLeg) rig.rightLeg.rotation.x = -s * 0.8 - 0.12;
+      if (rig.leftShin) rig.leftShin.rotation.x = 0.14 + Math.max(0, -c) * 1.04;
+      if (rig.rightShin) rig.rightShin.rotation.x = 0.14 + Math.max(0, c) * 1.04;
+
+      if (rig.weaponPivot) {
+        rig.weaponPivot.position.set(-0.44, 0.1 + bounce * 0.03, 0.04 + s * 0.06);
+        rig.weaponPivot.rotation.set(0.18, -1.48 + s * 0.06, 0.22);
+        lockVaelenHandsToScythe(rig, 0.06, null);
+      }
+      if (rig.rightArm) {
+        rig.rightArm.rotation.x = s * 0.68 - 0.16;
+        rig.rightArm.rotation.z = 0.18;
+      }
+      if (rig.rightForearm) rig.rightForearm.rotation.x = -0.78 - Math.max(0, s) * 0.28;
+      if (rig.cape) {
+        rig.cape.rotation.x = 0.58 + bounce * 0.24;
+        rig.cape.rotation.z = s * 0.1;
       }
     } else {
-      // Vaelen: tajo pesado con inercia de hombros y capa
-      rig.body.rotation.y = -0.88 + ease * 1.85;
-      rig.body.rotation.x += arc * 0.14;
+      const b1 = Math.sin(time * 1.9);
+      const b2 = Math.sin(time * 1.9 - 0.55);
+      motionRoot.position.y = baseY - 0.04 + b1 * 0.018;
+      motionRoot.rotation.y = -0.06;
+
+      if (rig.torso) {
+        rig.torso.rotation.x = 0.07 + b1 * 0.022;
+        rig.torso.rotation.y = -0.06 + b1 * 0.015;
+        rig.torso.rotation.z = -0.02;
+      }
+      if (rig.head) {
+        rig.head.rotation.y = 0.12 + Math.sin(time * 0.85) * 0.05;
+        rig.head.rotation.x = -0.04 - b1 * 0.015;
+      }
+      if (rig.leftLeg) {
+        rig.leftLeg.rotation.x = -0.14;
+        rig.leftLeg.rotation.z = -0.11;
+      }
+      if (rig.leftShin) rig.leftShin.rotation.x = 0.18;
+      if (rig.rightLeg) {
+        rig.rightLeg.rotation.x = 0.14;
+        rig.rightLeg.rotation.z = 0.11;
+      }
+      if (rig.rightShin) rig.rightShin.rotation.x = 0.14;
+
+      if (rig.weaponPivot) {
+        rig.weaponPivot.position.set(-0.04, 0.17 + b2 * 0.016, 0.32);
+        rig.weaponPivot.rotation.set(0.06, 0.06, 0.32 + b2 * 0.018);
+        lockVaelenHandsToScythe(rig, -0.22, 0.24);
+      }
+      if (rig.cape) {
+        rig.cape.rotation.x = 0.18 + Math.sin(time * 1.7) * 0.05;
+        rig.cape.rotation.z = Math.sin(time * 1.1) * 0.03;
+      }
+    }
+  } else if (characterId === 'lyra') {
+    if (isMoving) {
+      const g = Math.sin(walkPhase * 0.72);
+      const sw = Math.cos(walkPhase * 0.72);
+      motionRoot.position.y = baseY + 0.16 + g * 0.065;
+      motionRoot.position.x = sw * 0.035;
+      motionRoot.rotation.x = 0.2;
+      motionRoot.rotation.z = -sw * 0.05;
+      if (rig.torso) {
+        rig.torso.rotation.x = 0.06;
+        rig.torso.rotation.y = 0.12 + sw * 0.1;
+      }
+      if (rig.head) {
+        rig.head.rotation.x = -0.22;
+        rig.head.rotation.y = -0.1 - sw * 0.06;
+      }
+      if (rig.leftLeg) rig.leftLeg.rotation.x = 0.24 + g * 0.22;
+      if (rig.rightLeg) rig.rightLeg.rotation.x = 0.36 - g * 0.22;
+      if (rig.leftShin) rig.leftShin.rotation.x = 0.3 + Math.max(0, -g) * 0.25;
+      if (rig.rightShin) rig.rightShin.rotation.x = 0.36 + Math.max(0, g) * 0.25;
+      if (rig.leftArm) {
+        rig.leftArm.rotation.x = -0.32 + g * 0.14;
+        rig.leftArm.rotation.z = -0.38;
+      }
+      if (rig.leftForearm) rig.leftForearm.rotation.x = -0.45;
       if (rig.rightArm) {
-        rig.rightArm.rotation.x = -1.38 * arc;
-        rig.rightArm.rotation.z = -0.35 - arc * 0.95;
+        rig.rightArm.rotation.x = 0.24 - g * 0.1;
+        rig.rightArm.rotation.z = 0.26;
+      }
+      if (rig.rightForearm) rig.rightForearm.rotation.x = -0.58;
+      if (rig.weaponPivot) {
+        rig.weaponPivot.rotation.x = 0.65;
+        rig.weaponPivot.rotation.z = -0.18;
+      }
+      if (rig.cape) {
+        rig.cape.rotation.x = 0.62 + g * 0.12;
+        rig.cape.rotation.z = -sw * 0.08;
+      }
+      if (rig.hair) rig.hair.rotation.x = 0.42 + g * 0.1;
+    } else {
+      const hv = Math.sin(time * 2.1);
+      const sw = Math.sin(time * 1.15);
+      motionRoot.position.y = baseY + 0.08 + hv * 0.042;
+      motionRoot.rotation.y = 0.16;
+      if (rig.torso) {
+        rig.torso.rotation.z = sw * 0.04;
+        rig.torso.rotation.y = -0.08;
+      }
+      if (rig.head) {
+        rig.head.rotation.y = -0.08 + Math.sin(time * 0.9) * 0.06;
+        rig.head.rotation.z = -sw * 0.035;
+      }
+      if (rig.leftLeg) {
+        rig.leftLeg.rotation.x = -0.14;
+        rig.leftLeg.rotation.z = -0.06;
+      }
+      if (rig.leftShin) rig.leftShin.rotation.x = 0.18;
+      if (rig.rightLeg) {
+        rig.rightLeg.rotation.x = 0.08;
+        rig.rightLeg.rotation.z = 0.05;
       }
       if (rig.leftArm) {
-        rig.leftArm.rotation.x = -0.55 * arc;
+        rig.leftArm.rotation.x = 0.06;
+        rig.leftArm.rotation.z = -0.22 - hv * 0.03;
       }
-      if (rig.cape) rig.cape.rotation.x += arc * 0.35;
+      if (rig.leftForearm) rig.leftForearm.rotation.x = -0.36;
+      if (rig.rightArm) {
+        rig.rightArm.rotation.x = -0.16 + hv * 0.03;
+        rig.rightArm.rotation.z = 0.34;
+      }
+      if (rig.rightForearm) {
+        rig.rightForearm.rotation.x = -0.95;
+        rig.rightForearm.rotation.z = -0.12;
+      }
+      if (rig.weaponPivot) {
+        rig.weaponPivot.rotation.x = 1.02 + hv * 0.025;
+        rig.weaponPivot.rotation.z = -0.22;
+      }
+      if (rig.cape) rig.cape.rotation.x = 0.2 + Math.sin(time * 2.0) * 0.06;
+      if (rig.hair) rig.hair.rotation.x = 0.14 + Math.sin(time * 2.3 + 0.5) * 0.05;
+    }
+  } else if (characterId === 'kael') {
+    if (isMoving) {
+      const s = Math.sin(walkPhase * 1.12);
+      const c = Math.cos(walkPhase * 1.12);
+      const bounce = Math.abs(s);
+      motionRoot.position.y = baseY - 0.1 + bounce * 0.085;
+      motionRoot.position.x = -s * 0.045;
+      motionRoot.rotation.z = -s * 0.05;
+      if (rig.torso) {
+        rig.torso.rotation.x = 0.34 + bounce * 0.05;
+        rig.torso.rotation.y = -s * 0.24;
+      }
+      if (rig.head) {
+        rig.head.rotation.x = -0.3;
+        rig.head.rotation.y = s * 0.16;
+      }
+      if (rig.leftLeg) rig.leftLeg.rotation.x = s * 0.88 - 0.14;
+      if (rig.rightLeg) rig.rightLeg.rotation.x = -s * 0.88 - 0.14;
+      if (rig.leftShin) rig.leftShin.rotation.x = 0.22 + Math.max(0, -c) * 1.1;
+      if (rig.rightShin) rig.rightShin.rotation.x = 0.22 + Math.max(0, c) * 1.1;
+      if (rig.leftArm) {
+        rig.leftArm.rotation.x = -0.58 - s * 0.38;
+        rig.leftArm.rotation.z = -0.18;
+      }
+      if (rig.leftForearm) rig.leftForearm.rotation.x = -1.05;
+      if (rig.rightArm) {
+        rig.rightArm.rotation.x = 0.55 + s * 0.32;
+        rig.rightArm.rotation.z = 0.24;
+      }
+      if (rig.rightForearm) rig.rightForearm.rotation.x = -0.45;
+      if (rig.weaponPivot) rig.weaponPivot.rotation.x = 0.35;
+      if (rig.cape) {
+        rig.cape.rotation.x = 0.68 + bounce * 0.26;
+        rig.cape.rotation.z = -s * 0.12;
+      }
+    } else {
+      const p = Math.sin(time * 2.5);
+      const p2 = Math.sin(time * 2.5 - 0.7);
+      motionRoot.position.y = baseY - 0.07 + p * 0.016;
+      motionRoot.rotation.y = 0.24;
+      if (rig.torso) {
+        rig.torso.rotation.x = 0.14 + p * 0.025;
+        rig.torso.rotation.y = 0.16;
+      }
+      if (rig.head) {
+        rig.head.rotation.x = -0.1;
+        rig.head.rotation.y = -0.34 + Math.sin(time * 1.4) * 0.09;
+      }
+      if (rig.leftLeg) {
+        rig.leftLeg.rotation.x = -0.24;
+        rig.leftLeg.rotation.z = -0.07;
+      }
+      if (rig.leftShin) rig.leftShin.rotation.x = 0.32;
+      if (rig.rightLeg) {
+        rig.rightLeg.rotation.x = 0.18;
+        rig.rightLeg.rotation.z = 0.07;
+      }
+      if (rig.rightShin) rig.rightShin.rotation.x = 0.18;
+
+      if (rig.leftArm) {
+        rig.leftArm.rotation.x = -0.58 + p * 0.035;
+        rig.leftArm.rotation.z = -0.22;
+      }
+      if (rig.leftForearm) {
+        rig.leftForearm.rotation.x = -1.22 + p2 * 0.04;
+        rig.leftForearm.rotation.z = 0.18;
+      }
+      if (rig.offhandPivot) {
+        rig.offhandPivot.rotation.x = 1.65 + Math.sin(time * 1.8) * 0.08;
+      }
+      if (rig.rightArm) {
+        rig.rightArm.rotation.x = 0.16 - p * 0.025;
+        rig.rightArm.rotation.z = 0.2;
+      }
+      if (rig.rightForearm) rig.rightForearm.rotation.x = -0.45;
+      if (rig.weaponPivot) {
+        rig.weaponPivot.rotation.x = 0.28;
+        rig.weaponPivot.rotation.z = -0.15;
+      }
+      if (rig.cape) rig.cape.rotation.x = 0.22 + Math.sin(time * 2.1) * 0.05;
     }
   } else {
-    const runTwist = isMoving ? Math.sin(walkPhase) * 0.14 : 0;
-    rig.body.rotation.y = rig.body.rotation.y * 0.78 + runTwist * 0.22;
+    if (isFloating) {
+      motionRoot.position.y = baseY + 0.24 + Math.sin(time * 4.5 + walkPhase) * 0.14;
+      motionRoot.rotation.x = 0.1;
+    } else if (isMoving) {
+      const stride = Math.sin(walkPhase);
+      motionRoot.position.y = baseY + Math.abs(stride) * 0.11;
+      motionRoot.rotation.x = 0.08;
+      if (rig.leftLeg) rig.leftLeg.rotation.x = stride * 0.68;
+      if (rig.rightLeg) rig.rightLeg.rotation.x = -stride * 0.68;
+      if (rig.leftArm) rig.leftArm.rotation.x = -stride * 0.45;
+      if (rig.rightArm) rig.rightArm.rotation.x = stride * 0.35;
+      if (rig.cape) rig.cape.rotation.x = 0.26 + Math.abs(stride) * 0.2;
+    } else {
+      motionRoot.position.y = baseY + Math.sin(time * 2.5) * 0.025;
+      if (rig.cape) rig.cape.rotation.x = 0.1 + Math.sin(time * 2.1) * 0.04;
+    }
+    if (rig.weaponPivot && rig.torso) {
+      rig.weaponPivot.position.set(-0.42, 0.14, 0.1);
+      rig.weaponPivot.rotation.set(0.12, -1.35, 0.24);
+      lockVaelenHandsToScythe(rig, 0.05, null);
+    }
+  }
+
+  // ==========================================================================
+  // 3. TORBELLINO 360° Y ATAQUES REALISTAS CON ARMA EN MANO
+  // ==========================================================================
+  if (spinProgress > 0) {
+    const t = clamp01(1 - spinProgress);
+    const spinEase = easeInOutCubic(t);
+    motionRoot.position.y = baseY - 0.08;
+    motionRoot.rotation.y = spinEase * Math.PI * 2;
+    if (rig.torso) {
+      rig.torso.rotation.x = 0.22;
+      rig.torso.rotation.y = 0.25;
+    }
+    if (characterId === 'vaelen' && rig.weaponPivot) {
+      rig.weaponPivot.position.set(-0.18, 0.22, 0.36);
+      rig.weaponPivot.rotation.set(-1.45, 0.35, 0.0);
+      lockVaelenHandsToScythe(rig, -0.2, 0.28);
+    } else {
+      if (rig.rightArm) {
+        rig.rightArm.rotation.x = -1.25;
+        rig.rightArm.rotation.z = 0.95;
+      }
+      if (rig.rightForearm) rig.rightForearm.rotation.x = -0.22;
+      if (rig.leftArm) {
+        rig.leftArm.rotation.x = -0.4;
+        rig.leftArm.rotation.z = -0.78;
+      }
+    }
+    if (rig.cape) rig.cape.rotation.x = 0.92;
+  } else if (attackProgress > 0) {
+    const t = clamp01(1 - attackProgress);
+
+    if (characterId === 'vaelen') {
+      let torsoY = -0.06;
+      let torsoX = 0.07;
+      let wx = -0.04;
+      let wy = 0.17;
+      let wz = 0.32;
+      let rx = 0.06;
+      let ry = 0.06;
+      let rz = 0.32;
+      let lunge = 0;
+
+      if (t < 0.3) {
+        const p = easeOutCubic(t / 0.3);
+        torsoY = lerp(-0.06, -0.98, p);
+        torsoX = lerp(0.07, -0.04, p);
+        wx = lerp(-0.04, -0.2, p);
+        wy = lerp(0.17, 0.25, p);
+        wz = lerp(0.32, 0.2, p);
+        rx = lerp(0.06, -1.45, p);
+        ry = lerp(0.06, -0.95, p);
+        rz = lerp(0.32, 0.04, p);
+        lunge = -0.06 * p;
+      } else if (t < 0.62) {
+        const p = easeInOutCubic((t - 0.3) / 0.32);
+        const whip = easeInOutCubic(clamp01((p - 0.08) / 0.92));
+        torsoY = lerp(-0.98, 1.08, p);
+        torsoX = lerp(-0.04, 0.25, p);
+        wx = lerp(-0.2, 0.14, p);
+        wy = lerp(0.25, 0.22, p);
+        wz = 0.24 + Math.sin(p * Math.PI) * 0.16;
+        rx = -1.48;
+        ry = lerp(-0.95, 1.22, whip);
+        rz = lerp(0.04, -0.1, p);
+        lunge = 0.11 * Math.sin(p * Math.PI);
+      } else {
+        const p = easeOutCubic((t - 0.62) / 0.38);
+        torsoY = lerp(1.08, -0.06, p);
+        torsoX = lerp(0.25, 0.07, p);
+        wx = lerp(0.14, -0.04, p);
+        wy = lerp(0.22, 0.17, p);
+        wz = lerp(0.24, 0.32, p);
+        rx = lerp(-1.48, 0.06, p);
+        ry = lerp(1.22, 0.06, p);
+        rz = lerp(-0.1, 0.32, p);
+        lunge = 0.03 * (1 - p);
+      }
+
+      motionRoot.position.y = baseY - 0.07 - Math.max(0, lunge) * 0.55;
+      motionRoot.position.z = lunge;
+      motionRoot.rotation.y = -0.06;
+      if (rig.torso) {
+        rig.torso.rotation.y = torsoY;
+        rig.torso.rotation.x = torsoX;
+      }
+      if (rig.head) {
+        rig.head.rotation.y = -torsoY * 0.72;
+        rig.head.rotation.x = -torsoX * 0.45;
+      }
+      if (rig.leftLeg) {
+        rig.leftLeg.rotation.x = -0.34 - lunge * 1.8;
+        rig.leftLeg.rotation.z = -0.1;
+      }
+      if (rig.leftShin) rig.leftShin.rotation.x = 0.38 + Math.max(0, lunge) * 1.5;
+      if (rig.rightLeg) {
+        rig.rightLeg.rotation.x = 0.32;
+        rig.rightLeg.rotation.z = 0.1;
+      }
+      if (rig.weaponPivot) {
+        rig.weaponPivot.position.set(wx, wy, wz);
+        rig.weaponPivot.rotation.set(rx, ry, rz);
+        lockVaelenHandsToScythe(rig, -0.21, 0.22);
+      }
+      if (rig.cape) {
+        rig.cape.rotation.x = 0.34 + Math.sin(t * Math.PI) * 0.62;
+        rig.cape.rotation.z = -torsoY * 0.26;
+      }
+
+      if (showWeaponVfx && rig.slashTrail && t >= 0.32 && t <= 0.72) {
+        const sp = (t - 0.32) / 0.4;
+        rig.slashTrail.visible = true;
+        rig.slashTrail.rotation.z = lerp(-1.1, 1.35, easeOutCubic(sp));
+        const sc = 0.86 + 0.3 * Math.sin(sp * Math.PI);
+        rig.slashTrail.scale.set(sc, sc, 1);
+        (rig.slashTrail.material as THREE.MeshBasicMaterial).opacity = Math.sin(sp * Math.PI) * 0.75;
+      }
+    } else if (characterId === 'lyra') {
+      let lift = 0;
+      let torsoY = -0.08;
+      let torsoX = 0;
+      let rArmX = -0.16;
+      let rArmZ = 0.34;
+      let rForeX = -0.95;
+      let lArmX = 0.06;
+      let lArmZ = -0.22;
+      let weapX = 1.02;
+
+      if (t < 0.28) {
+        const p = easeOutCubic(t / 0.28);
+        lift = 0.14 * p;
+        torsoY = lerp(-0.08, -0.58, p);
+        torsoX = lerp(0, -0.14, p);
+        rArmX = lerp(-0.16, -0.82, p);
+        rArmZ = lerp(0.34, 0.78, p);
+        rForeX = lerp(-0.95, -1.18, p);
+        lArmX = lerp(0.06, -0.95, p);
+        lArmZ = lerp(-0.22, 0.32, p);
+        weapX = lerp(1.02, 0.58, p);
+      } else if (t < 0.58) {
+        const p = easeInOutCubic((t - 0.28) / 0.3);
+        lift = 0.14 + 0.06 * Math.sin(p * Math.PI);
+        torsoY = lerp(-0.58, 0.48, p);
+        torsoX = lerp(-0.14, 0.24, p);
+        rArmX = lerp(-0.82, -1.62, p);
+        rArmZ = lerp(0.78, 0.08, p);
+        rForeX = lerp(-1.18, -0.18, p);
+        lArmX = lerp(-0.95, -0.3, p);
+        lArmZ = lerp(0.32, -0.95, p);
+        weapX = lerp(0.58, 1.65, p);
+      } else {
+        const p = easeOutCubic((t - 0.58) / 0.42);
+        lift = 0.14 * (1 - p);
+        torsoY = lerp(0.48, -0.08, p);
+        torsoX = lerp(0.24, 0, p);
+        rArmX = lerp(-1.62, -0.16, p);
+        rArmZ = lerp(0.08, 0.34, p);
+        rForeX = lerp(-0.18, -0.95, p);
+        lArmX = lerp(-0.3, 0.06, p);
+        lArmZ = lerp(-0.95, -0.22, p);
+        weapX = lerp(1.65, 1.02, p);
+      }
+
+      motionRoot.position.y = baseY + 0.08 + lift;
+      if (rig.torso) {
+        rig.torso.rotation.y = torsoY;
+        rig.torso.rotation.x = torsoX;
+      }
+      if (rig.head) rig.head.rotation.y = -torsoY * 0.65;
+      if (rig.rightArm) {
+        rig.rightArm.rotation.x = rArmX;
+        rig.rightArm.rotation.z = rArmZ;
+      }
+      if (rig.rightForearm) rig.rightForearm.rotation.x = rForeX;
+      if (rig.leftArm) {
+        rig.leftArm.rotation.x = lArmX;
+        rig.leftArm.rotation.z = lArmZ;
+      }
+      if (rig.leftForearm) rig.leftForearm.rotation.x = -0.35;
+      if (rig.weaponPivot) {
+        rig.weaponPivot.rotation.x = weapX;
+        rig.weaponPivot.rotation.z = -0.15;
+      }
+      if (rig.cape) rig.cape.rotation.x = 0.26 + Math.sin(t * Math.PI) * 0.55;
+      if (rig.hair) rig.hair.rotation.x = 0.18 + Math.sin(t * Math.PI) * 0.42;
+
+      if (showWeaponVfx && rig.castPulse && t >= 0.42 && t <= 0.82) {
+        const cp = (t - 0.42) / 0.4;
+        rig.castPulse.visible = true;
+        rig.castPulse.position.set(0.18, 1.32, 0.95 + cp * 0.85);
+        const sc = 0.65 + cp * 1.9;
+        rig.castPulse.scale.set(sc, sc, 1);
+        (rig.castPulse.material as THREE.MeshBasicMaterial).opacity = (1 - cp) * 0.85;
+      }
+    } else if (characterId === 'kael') {
+      let torsoY = 0.16;
+      let torsoX = 0.14;
+      let lArmX = -0.58;
+      let lArmZ = -0.22;
+      let lForeX = -1.22;
+      let rArmX = 0.16;
+      let rArmZ = 0.2;
+      let rForeX = -0.45;
+      let stepZ = 0;
+
+      if (t < 0.28) {
+        const p = easeOutCubic(t / 0.28);
+        torsoY = lerp(0.16, 0.92, p);
+        torsoX = lerp(0.14, -0.06, p);
+        lArmX = lerp(-0.58, -2.65, p);
+        lArmZ = lerp(-0.22, -0.42, p);
+        lForeX = lerp(-1.22, -1.05, p);
+        rArmX = lerp(0.16, -0.82, p);
+        rArmZ = lerp(0.2, 0.32, p);
+        rForeX = lerp(-0.45, -0.45, p);
+        stepZ = -0.04 * p;
+      } else if (t < 0.54) {
+        const p = easeInOutCubic((t - 0.28) / 0.26);
+        torsoY = lerp(0.92, -0.78, p);
+        torsoX = lerp(-0.06, 0.34, p);
+        lArmX = lerp(-2.65, -0.42, p);
+        lArmZ = lerp(-0.42, 0.12, p);
+        lForeX = lerp(-1.05, -0.1, p);
+        rArmX = lerp(-0.82, 0.52, p);
+        rArmZ = lerp(0.32, 0.42, p);
+        rForeX = lerp(-0.45, -0.62, p);
+        stepZ = 0.1 * Math.sin(p * Math.PI);
+      } else if (t < 0.78) {
+        const p = easeInOutCubic((t - 0.54) / 0.24);
+        torsoY = lerp(-0.78, 0.08, p);
+        torsoX = lerp(0.34, 0.22, p);
+        lArmX = lerp(-0.42, -0.15, p);
+        lArmZ = lerp(0.12, 0.34, p);
+        lForeX = lerp(-0.1, -0.92, p);
+        rArmX = lerp(0.52, 0.24, p);
+        rArmZ = lerp(0.42, 0.24, p);
+        rForeX = lerp(-0.62, -0.5, p);
+      } else {
+        const p = easeOutCubic((t - 0.78) / 0.22);
+        torsoY = lerp(0.08, 0.16, p);
+        torsoX = lerp(0.22, 0.14, p);
+        lArmX = lerp(-0.15, -0.58, p);
+        lArmZ = lerp(0.34, -0.22, p);
+        lForeX = lerp(-0.92, -1.22, p);
+        rArmX = lerp(0.24, 0.16, p);
+        rArmZ = lerp(0.24, 0.2, p);
+        rForeX = lerp(-0.5, -0.45, p);
+      }
+
+      if (rig.offhandPivot) {
+        rig.offhandPivot.visible = t < 0.4 || t >= 0.76;
+        rig.offhandPivot.rotation.x = 1.45;
+      }
+
+      motionRoot.position.y = baseY - 0.09 - Math.max(0, stepZ) * 0.45;
+      motionRoot.position.z = stepZ;
+      motionRoot.rotation.y = 0.18;
+      if (rig.torso) {
+        rig.torso.rotation.y = torsoY;
+        rig.torso.rotation.x = torsoX;
+      }
+      if (rig.head) rig.head.rotation.y = -torsoY * 0.65 - 0.18;
+      if (rig.leftLeg) rig.leftLeg.rotation.x = -0.32 - stepZ * 1.6;
+      if (rig.leftShin) rig.leftShin.rotation.x = 0.4 + Math.max(0, stepZ) * 1.4;
+      if (rig.rightLeg) rig.rightLeg.rotation.x = 0.28;
+      if (rig.leftArm) {
+        rig.leftArm.rotation.x = lArmX;
+        rig.leftArm.rotation.z = lArmZ;
+      }
+      if (rig.leftForearm) rig.leftForearm.rotation.x = lForeX;
+      if (rig.rightArm) {
+        rig.rightArm.rotation.x = rArmX;
+        rig.rightArm.rotation.z = rArmZ;
+      }
+      if (rig.rightForearm) rig.rightForearm.rotation.x = rForeX;
+      if (rig.weaponPivot) {
+        rig.weaponPivot.rotation.x = 0.28;
+        rig.weaponPivot.rotation.z = -0.15;
+      }
+      if (rig.cape) rig.cape.rotation.x = 0.35 + Math.sin(t * Math.PI) * 0.65;
+
+      if (showWeaponVfx && rig.thrownBottle && t >= 0.4 && t <= 0.88) {
+        const bp = (t - 0.4) / 0.48;
+        rig.thrownBottle.visible = true;
+        const bx = -0.26 + bp * 0.32;
+        const by = 1.45 + Math.sin(bp * Math.PI) * 0.55 - bp * bp * 1.25;
+        const bz = 0.35 + bp * 1.75;
+        rig.thrownBottle.position.set(bx, Math.max(0.12, by), bz);
+        rig.thrownBottle.rotation.set(bp * Math.PI * 4.5, bp * 2.2, bp * 3.1);
+      }
+      if (showWeaponVfx && rig.thrownSplash && t >= 0.84) {
+        const sp = clamp01((t - 0.84) / 0.16);
+        rig.thrownSplash.visible = true;
+        rig.thrownSplash.position.set(0.06, 0.12, 2.05);
+        const sc = 0.6 + sp * 2.1;
+        rig.thrownSplash.scale.set(sc, sc, 1);
+        (rig.thrownSplash.material as THREE.MeshBasicMaterial).opacity = (1 - sp) * 0.9;
+      }
+    } else {
+      const ease = easeOutCubic(t);
+      motionRoot.rotation.y = -0.75 + ease * 1.65;
+      if (rig.rightArm) {
+        rig.rightArm.rotation.x = -1.25 * Math.sin(t * Math.PI);
+        rig.rightArm.rotation.z = 0.35 + Math.sin(t * Math.PI) * 0.85;
+      }
+    }
   }
 
   if (rig.spinner) {
-    rig.spinner.rotation.y = time * 2.6;
+    const speedBoost = attackProgress > 0 ? 8.5 : 2.8;
+    rig.spinner.rotation.y = time * speedBoost;
     rig.spinner.rotation.x = Math.sin(time * 1.8) * 0.35;
   }
   if (rig.leftWing && rig.rightWing) {

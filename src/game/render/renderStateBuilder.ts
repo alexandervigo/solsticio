@@ -1,4 +1,4 @@
-import { CHARACTER_MAP } from '../catalog';
+import { DEFAULT_SKIN_IDS, getSkinDef } from '../catalog';
 import { getUltimateTimings, PLAYER_TIMINGS, type WorldState } from '../core/worldState';
 import { getAreaMult } from '../systems/stats';
 import type { RenderState3D } from './types';
@@ -15,6 +15,7 @@ export class RenderStateBuilder {
     shakeY: 0,
     player: {
       characterId: 'vaelen',
+      skinId: DEFAULT_SKIN_IDS.vaelen,
       x: 0,
       y: 0,
       facingX: 1,
@@ -53,7 +54,7 @@ export class RenderStateBuilder {
   public build(world: WorldState, shakeX: number, shakeY: number): RenderState3D {
     const s = this.state;
     const p = world.player;
-    const char = CHARACTER_MAP[p.characterId];
+    const activeSkin = getSkinDef(p.characterId, p.skinId);
 
     s.elapsed = world.elapsed;
     s.tier = world.tier;
@@ -61,6 +62,7 @@ export class RenderStateBuilder {
     s.shakeY = shakeY;
 
     s.player.characterId = p.characterId;
+    s.player.skinId = activeSkin.id;
     s.player.x = p.x;
     s.player.y = p.y;
     s.player.facingX = p.facingX;
@@ -78,7 +80,7 @@ export class RenderStateBuilder {
       p.ultTimer > 0 ? 1 - p.ultTimer / ultDuration : 0;
     s.player.hurtFlash =
       p.hurtFlashTimer > 0 && Math.floor(p.hurtFlashTimer * 18) % 2 === 0;
-    s.player.accentColor = char.accentColor;
+    s.player.accentColor = activeSkin.accentColor;
 
     s.ultimate =
       p.ultTimer > 0

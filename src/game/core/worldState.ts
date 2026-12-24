@@ -1,4 +1,4 @@
-import { CHARACTER_MAP } from '../catalog';
+import { CHARACTER_MAP, DEFAULT_SKIN_IDS, getSkinDef } from '../catalog';
 import type { CharacterId, PassiveId, PerformanceTier, SaveData, WeaponId } from '../types';
 import type {
   AlchemySeal,
@@ -22,9 +22,9 @@ import type {
 } from './entities';
 
 export const PLAYER_TIMINGS = {
-  attackAnimDuration: 0.28,
-  spinAnimDuration: 0.52,
-  dodgeDuration: 0.16,
+  attackAnimDuration: 0.5,
+  spinAnimDuration: 0.56,
+  dodgeDuration: 0.3,
   dodgeCooldownMax: 0.95,
   ultDuration: 4.8,
 } as const;
@@ -52,6 +52,7 @@ export interface HeavenlyScytheStrike {
 
 export interface PlayerState {
   characterId: CharacterId;
+  skinId: string;
   x: number;
   y: number;
   vx: number;
@@ -143,6 +144,7 @@ const EMPTY_SAVE: SaveData = {
   bestKills: 0,
   victories: 0,
   metaLevels: { vitality: 0, might: 0, swiftness: 0, greed: 0 },
+  selectedSkins: { ...DEFAULT_SKIN_IDS },
   muted: false,
   lightMode: false,
   musicVolume: 0.45,
@@ -169,6 +171,7 @@ export function createWorldState(reducedMotion = false): WorldState {
     saveSnapshot: structuredClone(EMPTY_SAVE),
     player: {
       characterId: 'vaelen',
+      skinId: DEFAULT_SKIN_IDS.vaelen,
       x: 0,
       y: 0,
       vx: 0,
@@ -251,6 +254,7 @@ export function resetWorldForRun(
 
   world.player = {
     characterId,
+    skinId: getSkinDef(characterId, save.selectedSkins?.[characterId]).id,
     x: 0,
     y: 0,
     vx: 0,

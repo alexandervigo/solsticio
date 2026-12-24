@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { getSkinDef } from '../catalog';
 import type { EnemyKind } from '../core/entities';
+import { tryLoadExternalHeroRig } from '../glbLoader';
 import type { CharacterId } from '../types';
 import { animateRig } from './animator3d';
 import { buildEnemyRig } from './enemies3d';
@@ -22,6 +24,8 @@ export class EntitySync3D {
 
   private heroRig: Rig3D | null = null;
   private heroCharId: CharacterId | null = null;
+  private heroSkinId: string | null = null;
+  private heroLoadSeq = 0;
   private heroAngle = 0;
 
   private readonly activeEnemies = new Map<number, { rig: Rig3D; kind: EnemyKind }>();
@@ -91,14 +95,35 @@ export class EntitySync3D {
   }
 
   private syncHero(state: RenderState3D, px: number, pz: number, dt: number): void {
-    if (this.heroCharId !== state.player.characterId || !this.heroRig) {
+    const activeSkin = getSkinDef(state.player.characterId, state.player.skinId);
+    if (
+      this.heroCharId !== state.player.characterId ||
+      this.heroSkinId !== activeSkin.id ||
+      !this.heroRig
+    ) {
       if (this.heroRig) {
         this.scene.remove(this.heroRig.root);
         disposeRigGeometries(this.heroRig);
       }
-      this.heroRig = buildHeroRig(state.player.characterId, this.materials);
+      this.heroRig = buildHeroRig(state.player.characterId, this.materials, activeSkin);
       this.heroCharId = state.player.characterId;
+      this.heroSkinId = activeSkin.id;
       this.scene.add(this.heroRig.root);
+
+      // Hook opcional: si hay un .glb registrado en public/models/manifest.json, cargarlo sin bloquear
+      const seq = ++this.heroLoadSeq;
+      void tryLoadExternalHeroRig(state.player.characterId, activeSkin.id).then((extRig) => {
+        if (!extRig || seq !== this.heroLoadSeq) {
+          extRig?.dispose?.();
+          return;
+        }
+        if (this.heroRig) {
+          this.scene.remove(this.heroRig.root);
+          disposeRigGeometries(this.heroRig);
+        }
+        this.heroRig = extRig;
+        this.scene.add(extRig.root);
+      });
     }
 
     const targetAngle = Math.atan2(state.player.facingX, state.player.facingY);
@@ -120,10 +145,11 @@ export class EntitySync3D {
       characterId: state.player.characterId,
       hitFlash: state.player.hurtFlash,
       flashMat: this.materials.hitFlash,
+      dt,
     });
 
     this.heroRing.position.set(px, 0.04, pz);
-    (this.heroRing.material as THREE.MeshBasicMaterial).color.set(state.player.accentColor);
+    (this.heroRing.material as THREE.MeshBasicMaterial).color.set(activeSkin.accentColor);
   }
 
   private syncEnemies(state: RenderState3D, px: number, pz: number): void {

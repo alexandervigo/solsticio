@@ -7,19 +7,38 @@ import {
 
 export interface Rig3D {
   root: THREE.Group;
+  /** Centro de masa para rolls y volteretas realistas sin hundirse en el suelo */
+  rollPivot?: THREE.Group;
   body: THREE.Group;
+  torso?: THREE.Object3D;
+  head?: THREE.Object3D;
   leftLeg?: THREE.Object3D;
   rightLeg?: THREE.Object3D;
+  leftShin?: THREE.Object3D;
+  rightShin?: THREE.Object3D;
   leftArm?: THREE.Object3D;
   rightArm?: THREE.Object3D;
-  weapon?: THREE.Object3D;
+  leftForearm?: THREE.Object3D;
+  rightForearm?: THREE.Object3D;
+  weaponPivot?: THREE.Object3D;
+  offhandPivot?: THREE.Object3D;
   cape?: THREE.Object3D;
+  hair?: THREE.Object3D;
   leftWing?: THREE.Object3D;
   rightWing?: THREE.Object3D;
   halo?: THREE.Object3D;
   spinner?: THREE.Object3D;
+  /** Efectos ligeros prealocados para ataques en vista previa (0 GC) */
+  slashTrail?: THREE.Mesh;
+  thrownBottle?: THREE.Group;
+  thrownSplash?: THREE.Mesh;
+  castPulse?: THREE.Mesh;
   meshes: THREE.Mesh[];
   origMaterials: THREE.Material[];
+  /** Hook opcional para rigs externos (.glb) con AnimationMixer */
+  mixer?: THREE.AnimationMixer;
+  externalActions?: Partial<Record<'idle' | 'run' | 'roll' | 'attack', THREE.AnimationAction>>;
+  dispose?: () => void;
 }
 
 export interface SharedMaterials {
@@ -189,7 +208,8 @@ export function createSharedMaterials(): SharedMaterials {
 export function finalizeRig(
   root: THREE.Group,
   body: THREE.Group,
-  parts: Partial<Omit<Rig3D, 'root' | 'body' | 'meshes' | 'origMaterials'>>
+  parts: Partial<Omit<Rig3D, 'root' | 'body' | 'meshes' | 'origMaterials'>>,
+  ownedMaterials?: THREE.Material[]
 ): Rig3D {
   const meshes: THREE.Mesh[] = [];
   const origMaterials: THREE.Material[] = [];
@@ -201,7 +221,12 @@ export function finalizeRig(
       origMaterials.push(obj.material as THREE.Material);
     }
   });
-  return { root, body, ...parts, meshes, origMaterials };
+  const dispose = () => {
+    if (ownedMaterials) {
+      for (const mat of ownedMaterials) mat.dispose();
+    }
+  };
+  return { root, body, ...parts, meshes, origMaterials, dispose };
 }
 
 export function makePivot(x: number, y: number, z: number): THREE.Group {
@@ -295,8 +320,9 @@ export function createCathedralEnvironment(renderer: THREE.WebGLRenderer): THREE
   return rt.texture;
 }
 
-/** Libera todas las geometrías únicas pertenecientes a un Rig3D */
+/** Libera todas las geometrías únicas y materiales propios (skins/glb) de un Rig3D */
 export function disposeRigGeometries(rig: Rig3D): void {
+  rig.dispose?.();
   const disposed = new Set<THREE.BufferGeometry>();
   for (const mesh of rig.meshes) {
     if (!disposed.has(mesh.geometry)) {

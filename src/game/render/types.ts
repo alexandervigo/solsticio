@@ -10,6 +10,7 @@ export interface RenderState3D {
   shakeY: number;
   player: {
     characterId: CharacterId;
+    skinId: string;
     x: number;
     y: number;
     facingX: number;
