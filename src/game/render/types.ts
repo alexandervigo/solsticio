@@ -1,0 +1,108 @@
+import type { EnemyKind } from '../core/entities';
+import type { CharacterId, PerformanceTier } from '../types';
+
+export const WORLD_SCALE = 0.025; // 40px = 1 unidad 3D
+
+export interface RenderState3D {
+  elapsed: number;
+  tier: PerformanceTier;
+  shakeX: number;
+  shakeY: number;
+  player: {
+    characterId: CharacterId;
+    x: number;
+    y: number;
+    facingX: number;
+    facingY: number;
+    walkPhase: number;
+    isMoving: boolean;
+    attackProgress: number;
+    spinProgress: number;
+    dodgeProgress: number;
+    hurtFlash: boolean;
+    accentColor: string;
+  };
+  orbs: Array<{ x: number; y: number; evolved: boolean }>;
+  thrownFlasks: Array<{ x: number; y: number; height: number; progress: number }>;
+  beams: Array<{
+    x: number;
+    y: number;
+    angle: number;
+    length: number;
+    width: number;
+    alpha: number;
+    evolved: boolean;
+  }>;
+  vortices: Array<{
+    x: number;
+    y: number;
+    radius: number;
+    alpha: number;
+    evolved: boolean;
+  }>;
+  alchemySeals: Array<{
+    x: number;
+    y: number;
+    radius: number;
+    alpha: number;
+    evolved: boolean;
+  }>;
+  dashStreaks: Array<{
+    x: number;
+    y: number;
+    angle: number;
+    length: number;
+    color: string;
+    alpha: number;
+  }>;
+  particles: Array<{
+    x: number;
+    y: number;
+    color: string;
+    size: number;
+    alpha: number;
+  }>;
+  enemies: Array<{
+    id: number;
+    kind: EnemyKind;
+    x: number;
+    y: number;
+    hitFlash: boolean;
+  }>;
+  projectiles: Array<{
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    radius: number;
+    color: string;
+    fromEnemy: boolean;
+    isWave?: boolean;
+  }>;
+  slashes: Array<{
+    x: number;
+    y: number;
+    angle: number;
+    radius: number;
+    arc: number;
+    alpha: number;
+    evolved: boolean;
+  }>;
+  fireZones: Array<{ x: number; y: number; radius: number; alpha: number }>;
+  shockwaves: Array<{
+    x: number;
+    y: number;
+    radius: number;
+    alpha: number;
+    color: string;
+  }>;
+  bolts: Array<{ x: number; y: number; alpha: number }>;
+  gems: Array<{ x: number; y: number; tier: 'small' | 'med' | 'large' }>;
+  pickups: Array<{
+    x: number;
+    y: number;
+    kind: 'heal' | 'magnet' | 'gold' | 'chest';
+    bob: number;
+  }>;
+  braziers: Array<{ x: number; y: number; hitFlash: boolean }>;
+}

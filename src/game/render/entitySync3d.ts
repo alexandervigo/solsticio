@@ -1,0 +1,171 @@
+import * as THREE from 'three';
+import type { EnemyKind } from '../core/entities';
+import type { CharacterId } from '../types';
+import { animateRig } from './animator3d';
+import { buildEnemyRig } from './enemies3d';
+import { buildHeroRig } from './heroes3d';
+import { disposeRigGeometries, type Rig3D, type SharedMaterials } from './materials3d';
+import { WORLD_SCALE, type RenderState3D } from './types';
+
+/**
+ * Sincroniza el rig del héroe y un pool reutilizable de rigs de enemigos por tipo (`EnemyKind`),
+ * eliminando fugas de BufferGeometry y evitando picos de GC al aparecer/morir oleadas.
+ */
+export class EntitySync3D {
+  private readonly scene: THREE.Scene;
+  private readonly materials: SharedMaterials;
+  private readonly heroRing: THREE.Mesh;
+
+  private heroRig: Rig3D | null = null;
+  private heroCharId: CharacterId | null = null;
+  private heroAngle = 0;
+
+  private readonly activeEnemies = new Map<number, { rig: Rig3D; kind: EnemyKind }>();
+  private readonly freeEnemyPools = new Map<EnemyKind, Rig3D[]>();
+  private readonly aliveIds = new Set<number>();
+
+  constructor(scene: THREE.Scene, materials: SharedMaterials) {
+    this.scene = scene;
+    this.materials = materials;
+
+    const ringGeo = new THREE.RingGeometry(0.62, 0.72, 24);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xc89b54,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.55,
+    });
+    this.heroRing = new THREE.Mesh(ringGeo, ringMat);
+    this.heroRing.rotation.x = -Math.PI * 0.5;
+    this.heroRing.position.y = 0.03;
+    this.scene.add(this.heroRing);
+  }
+
+  public sync(state: RenderState3D, dt: number): void {
+    const px = state.player.x * WORLD_SCALE;
+    const pz = state.player.y * WORLD_SCALE;
+
+    this.syncHero(state, px, pz, dt);
+    this.syncEnemies(state, px, pz);
+  }
+
+  private syncHero(state: RenderState3D, px: number, pz: number, dt: number): void {
+    if (this.heroCharId !== state.player.characterId || !this.heroRig) {
+      if (this.heroRig) {
+        this.scene.remove(this.heroRig.root);
+        disposeRigGeometries(this.heroRig);
+      }
+      this.heroRig = buildHeroRig(state.player.characterId, this.materials);
+      this.heroCharId = state.player.characterId;
+      this.scene.add(this.heroRig.root);
+    }
+
+    const targetAngle = Math.atan2(state.player.facingX, state.player.facingY);
+    let diff = targetAngle - this.heroAngle;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    this.heroAngle += diff * (1 - Math.exp(-15 * dt));
+
+    this.heroRig.root.position.set(px, 0, pz);
+    this.heroRig.root.rotation.y = this.heroAngle;
+    animateRig(this.heroRig, {
+      time: state.elapsed,
+      walkPhase: state.player.walkPhase,
+      isMoving: state.player.isMoving,
+      attackProgress: state.player.attackProgress,
+      spinProgress: state.player.spinProgress,
+      dodgeProgress: state.player.dodgeProgress,
+      characterId: state.player.characterId,
+      hitFlash: state.player.hurtFlash,
+      flashMat: this.materials.hitFlash,
+    });
+
+    this.heroRing.position.set(px, 0.04, pz);
+    (this.heroRing.material as THREE.MeshBasicMaterial).color.set(state.player.accentColor);
+  }
+
+  private syncEnemies(state: RenderState3D, px: number, pz: number): void {
+    this.aliveIds.clear();
+
+    for (const e of state.enemies) {
+      this.aliveIds.add(e.id);
+      let entry = this.activeEnemies.get(e.id);
+      if (!entry) {
+        const rig = this.acquireEnemyRig(e.kind);
+        entry = { rig, kind: e.kind };
+        this.activeEnemies.set(e.id, entry);
+      }
+      const ex = e.x * WORLD_SCALE;
+      const ez = e.y * WORLD_SCALE;
+      entry.rig.root.position.set(ex, 0, ez);
+      entry.rig.root.rotation.y = Math.atan2(px - ex, pz - ez);
+      animateRig(entry.rig, {
+        time: state.elapsed,
+        walkPhase: state.elapsed * 7.5 + e.id * 1.7,
+        isMoving: true,
+        attackProgress: 0,
+        hitFlash: e.hitFlash,
+        flashMat: this.materials.hitFlash,
+        isFloating: e.kind === 'wisp' || e.kind === 'wraith',
+      });
+    }
+
+    for (const [id, entry] of this.activeEnemies.entries()) {
+      if (!this.aliveIds.has(id)) {
+        this.releaseEnemyRig(entry.kind, entry.rig);
+        this.activeEnemies.delete(id);
+      }
+    }
+  }
+
+  private acquireEnemyRig(kind: EnemyKind): Rig3D {
+    const pool = this.freeEnemyPools.get(kind);
+    if (pool && pool.length > 0) {
+      const rig = pool.pop()!;
+      rig.root.visible = true;
+      return rig;
+    }
+    const rig = buildEnemyRig(kind, this.materials);
+    this.scene.add(rig.root);
+    return rig;
+  }
+
+  private releaseEnemyRig(kind: EnemyKind, rig: Rig3D): void {
+    rig.root.visible = false;
+    // Restaurar materiales originales si estaba en hitFlash
+    for (let i = 0; i < rig.meshes.length; i++) {
+      rig.meshes[i].material = rig.origMaterials[i];
+    }
+    let pool = this.freeEnemyPools.get(kind);
+    if (!pool) {
+      pool = [];
+      this.freeEnemyPools.set(kind, pool);
+    }
+    pool.push(rig);
+  }
+
+  public dispose(): void {
+    if (this.heroRig) {
+      this.scene.remove(this.heroRig.root);
+      disposeRigGeometries(this.heroRig);
+      this.heroRig = null;
+    }
+    for (const entry of this.activeEnemies.values()) {
+      this.scene.remove(entry.rig.root);
+      disposeRigGeometries(entry.rig);
+    }
+    this.activeEnemies.clear();
+
+    for (const pool of this.freeEnemyPools.values()) {
+      for (const rig of pool) {
+        this.scene.remove(rig.root);
+        disposeRigGeometries(rig);
+      }
+    }
+    this.freeEnemyPools.clear();
+
+    this.scene.remove(this.heroRing);
+    this.heroRing.geometry.dispose();
+    (this.heroRing.material as THREE.Material).dispose();
+  }
+}

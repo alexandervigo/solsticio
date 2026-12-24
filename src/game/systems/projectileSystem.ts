@@ -1,0 +1,193 @@
+import type { WorldState } from '../core/worldState';
+import {
+  damageArea,
+  damageEnemy,
+  damagePlayer,
+  hitBraziersInRadius,
+  spawnParticles,
+  type CombatContext,
+} from './combatSystem';
+
+export function updateProjectiles(world: WorldState, dt: number, combat: CombatContext): void {
+  const p = world.player;
+  for (let i = world.projectiles.length - 1; i >= 0; i--) {
+    const proj = world.projectiles[i];
+    proj.x += proj.vx * dt;
+    proj.y += proj.vy * dt;
+    proj.life -= dt;
+
+    if (proj.life <= 0) {
+      world.projectiles.splice(i, 1);
+      continue;
+    }
+
+    if (proj.fromEnemy) {
+      if (Math.hypot(proj.x - p.x, proj.y - p.y) < proj.radius + 13) {
+        damagePlayer(world, combat, proj.damage);
+        world.projectiles.splice(i, 1);
+        if (world.paused) return;
+      }
+      continue;
+    }
+
+    let removed = false;
+    for (const e of world.enemies) {
+      if (proj.hitIds.has(e.id)) continue;
+      if (Math.hypot(proj.x - e.x, proj.y - e.y) <= proj.radius + e.radius) {
+        proj.hitIds.add(e.id);
+        damageEnemy(world, combat, e, proj.damage, proj.vx, proj.vy, 90);
+        proj.pierce -= 1;
+        if (proj.pierce <= 0) {
+          world.projectiles.splice(i, 1);
+          removed = true;
+          break;
+        }
+      }
+    }
+    if (!removed) {
+      hitBraziersInRadius(world, proj.x, proj.y, proj.radius);
+    }
+  }
+}
+
+export function updateThrownFlasks(world: WorldState, dt: number, combat: CombatContext): void {
+  for (let i = world.thrownFlasks.length - 1; i >= 0; i--) {
+    const fl = world.thrownFlasks[i];
+    fl.progress += dt / fl.duration;
+    const t = Math.min(1, fl.progress);
+    fl.x = fl.startX + (fl.targetX - fl.startX) * t;
+    fl.y = fl.startY + (fl.targetY - fl.startY) * t;
+    fl.height = 0.8 * (1 - t) + 4 * t * (1 - t) * 2.6;
+
+    if (fl.progress >= 1) {
+      combat.sound.playFlask();
+      damageArea(world, combat, fl.targetX, fl.targetY, fl.radius * 0.85, fl.damage * 1.4, 70);
+      world.shockwaves.push({
+        x: fl.targetX,
+        y: fl.targetY,
+        radius: 10,
+        maxRadius: fl.radius,
+        life: 0.28,
+        maxLife: 0.28,
+        color: '#E63C3E',
+      });
+      world.fireZones.push({
+        x: fl.targetX,
+        y: fl.targetY,
+        radius: fl.radius,
+        damagePerTick: fl.damage,
+        life: fl.zoneLife,
+        maxLife: fl.zoneLife,
+        tickTimer: 0.15,
+      });
+      spawnParticles(world, fl.targetX, fl.targetY, '#E63C3E', 8);
+      world.thrownFlasks.splice(i, 1);
+    }
+  }
+}
+
+export function updateVortices(world: WorldState, dt: number, combat: CombatContext): void {
+  for (let i = world.vortices.length - 1; i >= 0; i--) {
+    const v = world.vortices[i];
+    v.life -= dt;
+    v.tickTimer -= dt;
+
+    for (const e of world.enemies) {
+      const dx = v.x - e.x;
+      const dy = v.y - e.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 10 && dist <= v.radius + e.radius) {
+        const resist = e.kind === 'boss' ? 0.12 : e.kind === 'miniboss' ? 0.35 : 1;
+        const pull = v.pullStrength * resist * dt;
+        e.x += (dx / dist) * pull;
+        e.y += (dy / dist) * pull;
+      }
+    }
+
+    if (v.tickTimer <= 0) {
+      v.tickTimer = 0.32;
+      damageArea(world, combat, v.x, v.y, v.radius * 0.72, v.damagePerTick, 0);
+    }
+
+    if (v.life <= 0) {
+      world.shockwaves.push({
+        x: v.x,
+        y: v.y,
+        radius: 12,
+        maxRadius: v.radius * 0.85,
+        life: 0.28,
+        maxLife: 0.28,
+        color: v.evolved ? '#F6D38B' : '#56F0D2',
+      });
+      damageArea(world, combat, v.x, v.y, v.radius * 0.85, v.damagePerTick * 2.2, 60);
+      spawnParticles(world, v.x, v.y, '#56F0D2', 12);
+      world.vortices.splice(i, 1);
+    }
+  }
+}
+
+export function updateFireZones(world: WorldState, dt: number, combat: CombatContext): void {
+  for (let i = world.fireZones.length - 1; i >= 0; i--) {
+    const f = world.fireZones[i];
+    f.life -= dt;
+    f.tickTimer -= dt;
+    if (f.tickTimer <= 0) {
+      f.tickTimer = 0.35;
+      damageArea(world, combat, f.x, f.y, f.radius, f.damagePerTick, 20);
+    }
+    if (f.life <= 0) {
+      world.fireZones.splice(i, 1);
+    }
+  }
+}
+
+export function updateEffects(world: WorldState, dt: number): void {
+  const px = world.player.x;
+  const py = world.player.y;
+
+  for (let i = world.slashes.length - 1; i >= 0; i--) {
+    world.slashes[i].life -= dt;
+    world.slashes[i].x = px;
+    world.slashes[i].y = py;
+    if (world.slashes[i].life <= 0) world.slashes.splice(i, 1);
+  }
+  for (let i = world.shockwaves.length - 1; i >= 0; i--) {
+    const s = world.shockwaves[i];
+    s.life -= dt;
+    const p = 1 - s.life / s.maxLife;
+    s.radius = s.maxRadius * p;
+    if (s.life <= 0) world.shockwaves.splice(i, 1);
+  }
+  for (let i = world.bolts.length - 1; i >= 0; i--) {
+    world.bolts[i].life -= dt;
+    if (world.bolts[i].life <= 0) world.bolts.splice(i, 1);
+  }
+  for (let i = world.beams.length - 1; i >= 0; i--) {
+    world.beams[i].life -= dt;
+    if (world.beams[i].life <= 0) world.beams.splice(i, 1);
+  }
+  for (let i = world.alchemySeals.length - 1; i >= 0; i--) {
+    world.alchemySeals[i].life -= dt;
+    if (world.alchemySeals[i].life <= 0) world.alchemySeals.splice(i, 1);
+  }
+  for (let i = world.dashStreaks.length - 1; i >= 0; i--) {
+    world.dashStreaks[i].life -= dt;
+    if (world.dashStreaks[i].life <= 0) world.dashStreaks.splice(i, 1);
+  }
+  for (let i = world.particles.length - 1; i >= 0; i--) {
+    const pt = world.particles[i];
+    pt.x += pt.vx * dt;
+    pt.y += pt.vy * dt;
+    pt.life -= dt;
+    if (pt.life <= 0) world.particles.splice(i, 1);
+  }
+  for (let i = world.floatingTexts.length - 1; i >= 0; i--) {
+    const ft = world.floatingTexts[i];
+    ft.y -= 34 * dt;
+    ft.life -= dt;
+    if (ft.life <= 0) world.floatingTexts.splice(i, 1);
+  }
+  for (const b of world.braziers) {
+    if (b.hitFlash > 0) b.hitFlash -= dt;
+  }
+}

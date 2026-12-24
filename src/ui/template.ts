@@ -1,0 +1,253 @@
+import { renderIcon } from './icons';
+
+export function buildAppShellHtml(): string {
+  return `
+    <main id="main-stage" class="app-shell" aria-label="Arena de Solsticio de Ceniza">
+      <canvas id="game-canvas" class="game-canvas" aria-label="Lienzo interactivo del videojuego"></canvas>
+
+      <!-- HUD minimalista estilo Dark Souls III -->
+      <section id="hud" class="hud" hidden aria-label="Indicadores de partida">
+        <div>
+          <div class="xp-track" role="progressbar" aria-label="Experiencia" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="xp-bar-role">
+            <div class="xp-fill" id="xp-fill"></div>
+          </div>
+          <div class="hud-top">
+            <div class="ds-vitality">
+              <div class="ds-hp-frame">
+                <div class="ds-hp-fill" id="hud-hp-fill"></div>
+              </div>
+              <div class="ds-stamina-frame" title="Esquive [Espacio]">
+                <div class="ds-stamina-fill" id="hud-dodge-fill"></div>
+              </div>
+              <div class="ds-vitality-meta tabular">
+                <strong id="hud-lvl">NV 1</strong>
+                <span id="hud-hp-text">100 / 100</span>
+              </div>
+            </div>
+
+            <div class="hud-timer tabular" id="hud-timer" aria-live="off">00:00</div>
+
+            <div class="hud-right">
+              <span class="hud-stat tabular" title="Enemigos abatidos">
+                ${renderIcon('skull', 15)}
+                <span id="hud-kills">0</span>
+              </span>
+              <span class="hud-stat hud-stat--gold tabular" title="Oro recolectado">
+                ${renderIcon('coin', 15)}
+                <span id="hud-gold">0</span>
+              </span>
+              <span class="hud-fps tabular" id="hud-fps">60 FPS</span>
+              <button type="button" class="ds-btn ds-btn--quiet" id="btn-hud-studio" title="Abrir Campo de Pruebas en vivo">Pruebas</button>
+              <button type="button" class="ds-btn ds-btn--icon" id="btn-hud-mute" aria-label="Silenciar o activar sonido"></button>
+              <button type="button" class="ds-btn ds-btn--icon" id="btn-hud-pause" aria-label="Pausar partida">
+                ${renderIcon('pause', 16)}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-bottom">
+          <div class="boss-bar" id="boss-bar" hidden>
+            <div class="boss-bar__label">
+              <span id="boss-name">ARCONTE DEL SOLSTICIO</span>
+              <span class="tabular" id="boss-hp-text">100%</span>
+            </div>
+            <div class="boss-bar__track">
+              <div class="boss-bar__fill" id="boss-hp-fill"></div>
+            </div>
+          </div>
+          <div class="slot-dock" id="hud-slots" aria-label="Armas y reliquias equipadas"></div>
+        </div>
+
+        <!-- Indicador direccional de Jefe fuera de pantalla -->
+        <div id="boss-indicator" class="boss-indicator" hidden aria-hidden="true">
+          <div class="boss-indicator__arrow" id="boss-indicator-arrow"></div>
+          <div class="boss-indicator__badge">
+            ${renderIcon('skull', 15)}
+            <span class="boss-indicator__dist tabular" id="boss-indicator-dist">0m</span>
+          </div>
+        </div>
+      </section>
+
+      <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+      <!-- Panel Flotante: Campo de Pruebas (Studio Sandbox en vivo) -->
+      <aside id="studio-drawer" class="studio-drawer" data-open="false" aria-label="Campo de Pruebas">
+        <div class="studio-drawer__head">
+          <span class="studio-drawer__title">✦ Campo de Pruebas</span>
+          <button type="button" class="studio-chip" id="btn-studio-close" aria-label="Cerrar Campo de Pruebas">✕</button>
+        </div>
+
+        <div class="studio-group">
+          <span class="studio-group__label">Cambiar Héroe en vivo</span>
+          <div class="studio-grid studio-grid--3">
+            <button type="button" class="studio-chip" data-dbg-hero="vaelen">Vaelen</button>
+            <button type="button" class="studio-chip" data-dbg-hero="lyra">Lyra</button>
+            <button type="button" class="studio-chip" data-dbg-hero="kael">Kael</button>
+          </div>
+        </div>
+
+        <div class="studio-group">
+          <span class="studio-group__label" id="studio-weapons-label">Habilidades de Vaelen</span>
+          <div class="studio-grid" id="studio-weapons-grid"></div>
+        </div>
+
+        <div class="studio-group">
+          <span class="studio-group__label">Invocar Enemigos y Jefes</span>
+          <div class="studio-grid">
+            <button type="button" class="studio-chip" data-dbg-enemy="wisp">Sombra</button>
+            <button type="button" class="studio-chip" data-dbg-enemy="acolyte">Acólito</button>
+            <button type="button" class="studio-chip" data-dbg-enemy="golem">Gólem</button>
+            <button type="button" class="studio-chip" data-dbg-enemy="cultist">Cultista</button>
+            <button type="button" class="studio-chip" data-dbg-enemy="miniboss">Campeón</button>
+            <button type="button" class="studio-chip" data-dbg-enemy="boss">Arconte Jefe</button>
+          </div>
+        </div>
+
+        <div class="studio-group" style="margin-bottom:0;">
+          <span class="studio-group__label">Herramientas</span>
+          <div class="studio-grid">
+            <button type="button" class="studio-chip" id="btn-dbg-god">Invencible: OFF</button>
+            <button type="button" class="studio-chip" id="btn-dbg-lvl">Subir Nivel</button>
+            <button type="button" class="studio-chip" id="btn-dbg-clear">Limpiar Arena</button>
+            <button type="button" class="studio-chip" id="btn-dbg-death">Ver Muerte</button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Pantalla de Inicio Full-Bleed (Estética Editorial Metaphor × DS3) -->
+      <div id="screen-start" class="start-stage" role="dialog" aria-modal="true" aria-labelledby="game-title">
+        <div class="start-backdrop" aria-hidden="true">
+          <svg class="start-backdrop__svg" viewBox="0 0 1440 820" preserveAspectRatio="xMidYMid slice" fill="none">
+            <circle cx="720" cy="40" r="190" stroke="rgba(230,222,200,0.18)" stroke-width="1"/>
+            <circle cx="1180" cy="240" r="280" stroke="rgba(200,155,84,0.16)" stroke-width="1"/>
+            <circle cx="1180" cy="240" r="220" stroke="rgba(230,222,200,0.08)" stroke-width="1" stroke-dasharray="6 8"/>
+            <path d="M0 820V510l26-72 26 72v-50l18-92 18 92v32l24-138 24 138v45l22-64 22 64v110l30-42 30 42v175H0Z" fill="#070709" opacity="0.88"/>
+            <path d="M1440 820V540l-28-88-28 88v-36l-22-118-22 118v44l-26-74-26 74v102l-32-52-32 52v170h242Z" fill="#070709" opacity="0.82"/>
+            <path d="M0 640L190 820H90L0 730V640Z" fill="#8E1B20" opacity="0.58"/>
+          </svg>
+        </div>
+
+        <div class="start-inner">
+          <div class="title-topbar">
+            <div style="display:flex;gap:8px;align-items:center;">
+              <button type="button" class="ds-btn ds-btn--quiet" id="btn-start-studio">✦ Campo de Pruebas</button>
+            </div>
+            <button type="button" class="ds-btn ds-btn--quiet" id="btn-start-mute"></button>
+          </div>
+
+          <header class="title-hero">
+            <div class="choreo-lead">
+              <div class="title-sun-crest" aria-hidden="true">
+                <svg width="140" height="58" viewBox="0 0 140 58" fill="none">
+                  <path d="M36 56a34 34 0 0 1 68 0" fill="#e6dec8" fill-opacity="0.88"/>
+                  <path d="M70 6v48M46 38h48M54 22l32 32M86 22L54 54" stroke="#0b0b0e" stroke-width="1.6"/>
+                  <path d="M70 20l4.5 13.5L88 38l-13.5 4.5L70 56l-4.5-13.5L52 38l13.5-4.5L70 20Z" fill="#0b0b0e"/>
+                </svg>
+              </div>
+              <h1 id="game-title" class="title-display">Solsticio</h1>
+              <div class="studio-byline">✦ by inception estudio ✦</div>
+            </div>
+            <div class="choreo-support">
+              <p class="lore-subtitle">
+                Sobrevive al eclipse en la catedral en ruinas. Forja reliquias, evoluciona tus armas y enfrenta al Arconte al quinto minuto.
+              </p>
+              <div class="ribbon-tabs-wrap">
+                <span class="ribbon-rule" aria-hidden="true"></span>
+                <div class="ribbon-tabs" id="ribbon-tabs" data-active="expedition" role="tablist" aria-label="Secciones del santuario">
+                  <span class="ribbon-tabs__slider" aria-hidden="true"></span>
+                  <button type="button" class="ribbon-tab" role="tab" id="tab-expedition" aria-selected="true" aria-controls="panel-expedition">
+                    Expedición
+                  </button>
+                  <button type="button" class="ribbon-tab" role="tab" id="tab-sanctuary" aria-selected="false" aria-controls="panel-sanctuary">
+                    Santuario
+                  </button>
+                </div>
+                <span class="ribbon-rule ribbon-rule--right" aria-hidden="true"></span>
+              </div>
+            </div>
+          </header>
+
+          <!-- Pestaña 1: Selección de Arquetipo (Tríptico estilo Metaphor) -->
+          <section id="panel-expedition" role="tabpanel" aria-labelledby="tab-expedition">
+            <div class="metaphor-triptych" id="char-grid"></div>
+          </section>
+
+          <!-- Pestaña 2: Santuario de Mejoras Permanentes -->
+          <section id="panel-sanctuary" role="tabpanel" aria-labelledby="tab-sanctuary" hidden>
+            <div class="sanctuary-scope">
+              <div>
+                <div class="sanctuary-scope__title">Bendiciones Globales · Se aplican a todos los arquetipos (Vaelen · Lyra · Kael)</div>
+                <div class="sanctuary-scope__preview" id="sanctuary-active-preview"></div>
+              </div>
+              <span class="hud-stat hud-stat--gold tabular" id="start-gold-pill"></span>
+            </div>
+            <div class="card-grid card-grid--two" id="meta-grid"></div>
+          </section>
+
+          <footer class="start-footer choreo-cta">
+            <div class="cta-ribbon-row">
+              <span class="ribbon-rule" aria-hidden="true"></span>
+              <span class="ds-btn--parchment-wrap">
+                <button type="button" class="ds-btn--parchment" id="btn-play">✦ Iniciar Expedición ✦</button>
+              </span>
+              <span class="ribbon-rule ribbon-rule--right" aria-hidden="true"></span>
+            </div>
+            <div class="quiet-records tabular" id="start-records"></div>
+            <div class="controls-line">
+              Movimiento: WASD o Flechas · Esquive: Espacio · Pausa: Esc · Elegir mejora: 1, 2 o 3
+            </div>
+          </footer>
+        </div>
+      </div>
+
+      <!-- Pantalla Full-Bleed de Subida de Nivel -->
+      <div id="screen-levelup" class="levelup-stage" data-open="false" role="dialog" aria-modal="true" aria-labelledby="levelup-title">
+        <div class="levelup-inner">
+          <header class="levelup-header">
+            <h2 id="levelup-title" class="levelup-title">Subida de Nivel</h2>
+            <div class="levelup-sub" id="levelup-badge">✦ Elige una mejora ✦</div>
+          </header>
+          <div class="levelup-grid" id="upgrade-grid"></div>
+          <div class="levelup-hints">Clic o teclas [1] [2] [3] para confirmar</div>
+        </div>
+      </div>
+
+      <!-- Pantalla de Pausa Editorial Full-Bleed -->
+      <div id="screen-pause" class="pause-stage" data-open="false" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+        <div class="pause-panel">
+          <div class="title-crest">${renderIcon('eclipse', 30)}</div>
+          <div class="eyebrow" style="margin-top:4px;">✦ Vigilia Detenida ✦</div>
+          <h2 id="pause-title" class="title-display" style="font-size:2.1rem;margin-top:4px;">Pausa</h2>
+          <div class="pause-summary tabular" id="pause-summary"></div>
+          <div class="pause-actions">
+            <span class="ds-btn--parchment-wrap">
+              <button type="button" class="ds-btn--parchment" id="btn-pause-resume">✦ Continuar ✦</button>
+            </span>
+            <button type="button" class="ds-btn" style="width:100%;" id="btn-pause-studio">✦ Abrir Campo de Pruebas</button>
+            <button type="button" class="ds-btn" style="width:100%;" id="btn-pause-mute"></button>
+            <button type="button" class="ds-btn ds-btn--quiet" id="btn-pause-quit">Volver al Santuario</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pantalla Editorial de Derrota / Victoria -->
+      <div id="screen-gameover" class="ceremony-stage" data-open="false" data-outcome="defeat" role="dialog" aria-modal="true" aria-labelledby="gameover-title">
+        <div class="ceremony-card">
+          <img id="gameover-portrait" class="ceremony-portrait" src="/portraits/vaelen.webp" alt="" aria-hidden="true" />
+          <div class="ceremony-eyebrow" id="gameover-eyebrow">✦ Vigilia Extinta ✦</div>
+          <h2 id="gameover-title" class="ceremony-title ceremony-title--defeat">Ceniza Dispersa</h2>
+          <p class="ceremony-subtitle" id="gameover-subtitle"></p>
+          <div class="ceremony-stats tabular" id="gameover-kpis"></div>
+          <div class="ceremony-actions">
+            <button type="button" class="ds-btn" id="btn-over-menu">Volver al Santuario</button>
+            <button type="button" class="ds-btn" id="btn-over-endless" hidden>Seguir en Modo Infinito</button>
+            <span class="ds-btn--parchment-wrap">
+              <button type="button" class="ds-btn--parchment" id="btn-over-retry">✦ Intentar de Nuevo ✦</button>
+            </span>
+          </div>
+        </div>
+      </div>
+    </main>
+  `;
+}
