@@ -98,7 +98,24 @@ export function updateWaveDirector(
     d.bossSpawned = true;
     spawnEnemy(world, 'boss', minutes);
     hooks.sound.playBossHorn();
+    hooks.sound.setBossMusic(true);
     hooks.onToast('JEFE FINAL: ARCONTE DEL SOLSTICIO');
+  }
+
+  // Altares interactivos en el mapa (riesgo / recompensa) cada ~75s
+  d.altarSpawnTimer -= dt;
+  if (d.altarSpawnTimer <= 0 && world.altars.length < 1) {
+    d.altarSpawnTimer = 75;
+    const ang = Math.random() * Math.PI * 2;
+    const dist = 360 + Math.random() * 180;
+    world.altars.push({
+      x: world.player.x + Math.cos(ang) * dist,
+      y: world.player.y + Math.sin(ang) * dist,
+      radius: 86,
+      progress: 0,
+      duration: 4.0,
+    });
+    hooks.onToast('✦ UN ALTAR DE CENIZA HA DESPERTADO ✦');
   }
 
   // Oleada regular

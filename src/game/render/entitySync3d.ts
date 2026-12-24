@@ -75,6 +75,7 @@ export class EntitySync3D {
       attackProgress: state.player.attackProgress,
       spinProgress: state.player.spinProgress,
       dodgeProgress: state.player.dodgeProgress,
+      ultProgress: state.player.ultProgress,
       characterId: state.player.characterId,
       hitFlash: state.player.hurtFlash,
       flashMat: this.materials.hitFlash,

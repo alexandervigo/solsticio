@@ -62,37 +62,65 @@ export const fireAlchemicalBlast: WeaponStrategy = ({ world, combat, level, evol
     maxLife: 2.8,
     evolved,
   });
-  damageArea(world, combat, p.x, p.y, radius, dmg, evolved ? 620 : 480);
+  damageArea(world, combat, p.x, p.y, radius, dmg, evolved ? 620 : 480, 'alchemical_blast');
   spawnParticles(world, p.x, p.y, '#FF5A36', 14);
   return timer;
 };
 
-export const fireLightning: WeaponStrategy = ({ world, combat, level, cdMult, dmgMult, areaMult }) => {
+export const fireLightning: WeaponStrategy = ({ world, combat, level, evolved, cdMult, dmgMult, areaMult }) => {
   const p = world.player;
-  const candidates = world.enemies.filter((e) => Math.hypot(e.x - p.x, e.y - p.y) < 420);
+  const candidates = world.enemies.filter((e) => Math.hypot(e.x - p.x, e.y - p.y) < 460);
   if (candidates.length === 0) return 0.35;
 
-  const timer = Math.max(0.75, 1.9 - level * 0.18) * cdMult;
-  const count = 1 + level;
+  const timer = (evolved ? 0.55 : Math.max(0.75, 1.9 - level * 0.18)) * cdMult;
+  const count = evolved ? 8 : 1 + level;
   p.attackAnimTimer = PLAYER_TIMINGS.attackAnimDuration;
   combat.sound.playLightning();
-  const dmg = (28 + level * 10) * dmgMult;
-  const splash = 62 * areaMult;
+  triggerShake(world, 0.11, evolved ? 4.5 : 3.2);
+  const dmg = (evolved ? 72 : 28 + level * 10) * dmgMult;
+  const splash = (evolved ? 84 : 62) * areaMult;
 
   for (let i = 0; i < count; i++) {
     const target = candidates[Math.floor(Math.random() * candidates.length)];
-    world.bolts.push({ x: target.x, y: target.y, life: 0.22, maxLife: 0.22 });
+    world.bolts.push({
+      x: target.x,
+      y: target.y,
+      life: 0.34,
+      maxLife: 0.34,
+      seed: Math.random() * 1000,
+    });
     world.shockwaves.push({
       x: target.x,
       y: target.y,
       radius: 8,
       maxRadius: splash,
-      life: 0.24,
-      maxLife: 0.24,
-      color: '#FDE68A',
+      life: 0.28,
+      maxLife: 0.28,
+      color: evolved ? '#C084FC' : '#93C5FD',
     });
-    damageArea(world, combat, target.x, target.y, splash, dmg, 90);
+    spawnParticles(world, target.x, target.y, '#DBEAFE', 10);
+    damageArea(world, combat, target.x, target.y, splash, dmg, 90, 'lightning');
   }
+  return timer;
+};
+
+export const fireMiasma: WeaponStrategy = ({ world, level, evolved, cdMult, dmgMult, areaMult }) => {
+  const p = world.player;
+  const timer = (evolved ? 0.85 : Math.max(1.2, 2.0 - level * 0.15)) * cdMult;
+  const radius = (evolved ? 112 : 66 + level * 9) * areaMult;
+  const dmg = (evolved ? 26 : 12 + level * 4.5) * dmgMult;
+  world.fireZones.push({
+    x: p.x + (Math.random() - 0.5) * 28,
+    y: p.y + (Math.random() - 0.5) * 28,
+    radius,
+    damagePerTick: dmg,
+    life: evolved ? 4.8 : 3.6 + level * 0.3,
+    maxLife: evolved ? 4.8 : 3.6 + level * 0.3,
+    tickTimer: 0.12,
+    color: '#34D399',
+    sourceId: 'miasma',
+  });
+  spawnParticles(world, p.x, p.y, '#34D399', 8);
   return timer;
 };
 
@@ -129,11 +157,11 @@ export const fireFlask: WeaponStrategy = ({ world, level, evolved, cdMult, dmgMu
   return timer;
 };
 
-export const fireNova: WeaponStrategy = ({ world, combat, level, cdMult, dmgMult, areaMult }) => {
+export const fireNova: WeaponStrategy = ({ world, combat, level, evolved, cdMult, dmgMult, areaMult }) => {
   const p = world.player;
-  const timer = Math.max(1.4, 3.0 - level * 0.25) * cdMult;
-  const maxR = (135 + level * 22) * areaMult;
-  const dmg = (22 + level * 9) * dmgMult;
+  const timer = (evolved ? 1.15 : Math.max(1.4, 3.0 - level * 0.25)) * cdMult;
+  const maxR = (evolved ? 235 : 135 + level * 22) * areaMult;
+  const dmg = (evolved ? 64 : 22 + level * 9) * dmgMult;
 
   world.shockwaves.push({
     x: p.x,
@@ -142,10 +170,22 @@ export const fireNova: WeaponStrategy = ({ world, combat, level, cdMult, dmgMult
     maxRadius: maxR,
     life: 0.35,
     maxLife: 0.35,
-    color: '#FB7185',
+    color: evolved ? '#F6D38B' : '#FB7185',
   });
+  if (evolved) {
+    world.shockwaves.push({
+      x: p.x,
+      y: p.y,
+      radius: 6,
+      maxRadius: maxR * 0.72,
+      life: 0.44,
+      maxLife: 0.44,
+      color: '#E11D48',
+    });
+    p.hp = Math.min(p.maxHp, p.hp + 4);
+  }
   p.attackAnimTimer = PLAYER_TIMINGS.attackAnimDuration;
   combat.sound.playNova();
-  damageArea(world, combat, p.x, p.y, maxR, dmg, 260);
+  damageArea(world, combat, p.x, p.y, maxR, dmg, evolved ? 340 : 260, 'nova');
   return timer;
 };

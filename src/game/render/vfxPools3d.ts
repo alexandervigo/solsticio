@@ -22,6 +22,8 @@ export class VfxPools3D {
   private readonly dashStreakGeo = new THREE.PlaneGeometry(1, 0.24);
   private readonly alchemySealGeo = new THREE.PlaneGeometry(2.1, 2.1);
   private readonly projGeo = new THREE.ConeGeometry(0.14, 0.55, 5);
+  private readonly spearGeo = new THREE.ConeGeometry(0.11, 0.95, 5);
+  private readonly energyOrbGeo = new THREE.SphereGeometry(0.18, 12, 12);
   private readonly enemyProjGeo = new THREE.OctahedronGeometry(0.22, 0);
   private readonly brazierBaseGeo = new THREE.CylinderGeometry(0.32, 0.24, 0.72, 6);
   private readonly brazierFlameGeo = new THREE.ConeGeometry(0.24, 0.52, 5);
@@ -33,7 +35,12 @@ export class VfxPools3D {
   private readonly fireRingGeo = new THREE.PlaneGeometry(2.2, 2.2);
   private readonly flameTongueGeo = new THREE.ConeGeometry(0.16, 0.65, 5);
   private readonly waveGeo = new THREE.RingGeometry(0.86, 1.0, 24);
-  private readonly boltGeo = new THREE.CylinderGeometry(0.08, 0.14, 11, 5);
+  private readonly telegraphBorderGeo = new THREE.RingGeometry(0.92, 1.0, 32);
+  private readonly telegraphFillGeo = new THREE.CircleGeometry(1.0, 32);
+  private readonly altarBaseGeo = new THREE.CylinderGeometry(0.55, 0.72, 0.9, 6);
+  private readonly altarCrystalGeo = new THREE.OctahedronGeometry(0.32, 0);
+  private readonly altarRingGeo = new THREE.RingGeometry(0.95, 1.0, 32);
+  private readonly altarDiscGeo = new THREE.CircleGeometry(0.95, 32);
   private readonly slashFullGeo = new THREE.RingGeometry(0.76, 1.0, 28);
   private readonly slashInnerGeo = new THREE.RingGeometry(0.84, 1.0, 24, 1, -Math.PI * 0.44, Math.PI * 0.88);
   private readonly slashOuterGeo = new THREE.RingGeometry(0.56, 0.96, 24, 1, -Math.PI * 0.48, Math.PI * 0.96);
@@ -57,7 +64,10 @@ export class VfxPools3D {
   // Pools reutilizables
   private readonly gemPool: THREE.Group[] = [];
   private readonly projPool: THREE.Mesh[] = [];
+  private readonly energyOrbPool: THREE.Group[] = [];
   private readonly waveProjPool: THREE.Group[] = [];
+  private readonly telegraphPool: THREE.Group[] = [];
+  private readonly altarPool: THREE.Group[] = [];
   private readonly beamPool: THREE.Group[] = [];
   private readonly vortexPool: THREE.Group[] = [];
   private readonly alchemySealPool: THREE.Mesh[] = [];
@@ -72,11 +82,19 @@ export class VfxPools3D {
   private readonly boltPool: THREE.Group[] = [];
   private readonly slashPool: THREE.Group[] = [];
 
-  // Materiales propios instanciados dentro de pools para liberarlos al hacer dispose
+  // VFX Cinematográficos de Ultimates
+  private readonly ultAuraGroup: THREE.Group;
+  private readonly ultScytheGroup: THREE.Group;
+  private readonly ultAtomicGroup: THREE.Group;
+  private readonly ultAlchemyMesh: THREE.Mesh;
+
+  // Materiales y geometrías dinámicas propias para liberarlos en dispose
   private readonly ownedMaterials: THREE.Material[] = [];
+  private readonly ownedGeometries: THREE.BufferGeometry[] = [];
 
   // Buffers reutilizables para separar proyectiles sin asignar arrays por frame
   private readonly normalProjs: RenderState3D['projectiles'] = [];
+  private readonly energyProjs: RenderState3D['projectiles'] = [];
   private readonly waveProjs: RenderState3D['projectiles'] = [];
 
   constructor(
@@ -99,9 +117,42 @@ export class VfxPools3D {
       this.scene.add(ol);
       this.orbLights.push(ol);
     }
+
+    this.ultAuraGroup = this.createUltAuraGroup();
+    this.ultAuraGroup.visible = false;
+    this.scene.add(this.ultAuraGroup);
+
+    this.ultScytheGroup = this.createGiantScytheGroup();
+    this.ultScytheGroup.visible = false;
+    this.scene.add(this.ultScytheGroup);
+
+    this.ultAtomicGroup = this.createAtomicDomeGroup();
+    this.ultAtomicGroup.visible = false;
+    this.scene.add(this.ultAtomicGroup);
+
+    const ultAlchemyGeo = this.trackGeo(new THREE.PlaneGeometry(2.2, 2.2));
+    this.ultAlchemyMesh = new THREE.Mesh(
+      ultAlchemyGeo,
+      this.trackMat(
+        new THREE.MeshBasicMaterial({
+          map: this.alchemySealTex,
+          color: 0xff6b3d,
+          transparent: true,
+          opacity: 0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        })
+      )
+    );
+    this.ultAlchemyMesh.rotation.x = -Math.PI * 0.5;
+    this.ultAlchemyMesh.position.y = 0.08;
+    this.ultAlchemyMesh.visible = false;
+    this.scene.add(this.ultAlchemyMesh);
   }
 
   public sync(state: RenderState3D, px: number, pz: number): void {
+    this.syncUltimates(state, px, pz);
     this.syncOrbs(state, px, pz);
     this.syncSlashes(state);
     this.syncFxLight(state);
@@ -112,6 +163,8 @@ export class VfxPools3D {
     this.syncBraziers(state);
     this.syncPickups(state);
     this.syncFireZones(state);
+    this.syncTelegraphs(state);
+    this.syncAltars(state);
     this.syncShockwaves(state);
     this.syncBolts(state);
     this.syncVortices(state);
@@ -123,6 +176,11 @@ export class VfxPools3D {
   private trackMat<T extends THREE.Material>(mat: T): T {
     this.ownedMaterials.push(mat);
     return mat;
+  }
+
+  private trackGeo<T extends THREE.BufferGeometry>(geo: T): T {
+    this.ownedGeometries.push(geo);
+    return geo;
   }
 
   private syncPool<T extends THREE.Object3D>(pool: T[], needed: number, factory: () => T): void {
@@ -271,9 +329,9 @@ export class VfxPools3D {
   private syncFxLight(state: RenderState3D): void {
     if (state.bolts.length > 0) {
       const b = state.bolts[0];
-      this.fxLight.position.set(b.x * WORLD_SCALE, 2.5, b.y * WORLD_SCALE);
-      this.fxLight.color.setHex(0xfff0c2);
-      this.fxLight.intensity = b.alpha * 8;
+      this.fxLight.position.set(b.x * WORLD_SCALE, 3.2, b.y * WORLD_SCALE);
+      this.fxLight.color.setHex(0xcbe6ff);
+      this.fxLight.intensity = b.alpha * 14;
     } else if (state.slashes.length > 0) {
       const s = state.slashes[0];
       this.fxLight.position.set(s.x * WORLD_SCALE, 1.8, s.y * WORLD_SCALE);
@@ -291,27 +349,81 @@ export class VfxPools3D {
 
   private syncProjectiles(state: RenderState3D): void {
     this.normalProjs.length = 0;
+    this.energyProjs.length = 0;
     this.waveProjs.length = 0;
     for (const p of state.projectiles) {
       if (p.isWave) this.waveProjs.push(p);
+      else if (!p.fromEnemy && (p.visual === 'energy_orb' || p.visual === 'acid')) this.energyProjs.push(p);
       else this.normalProjs.push(p);
     }
 
     this.syncPool(this.projPool, this.normalProjs.length, () => {
-      const m = new THREE.Mesh(this.projGeo, this.materials.goldGlow);
+      const m = new THREE.Mesh(this.projGeo, this.materials.steelBright);
       this.scene.add(m);
       return m;
     });
     this.normalProjs.forEach((p, i) => {
       const m = this.projPool[i];
-      m.geometry = p.fromEnemy ? this.enemyProjGeo : this.projGeo;
-      m.material = p.fromEnemy ? this.materials.crimsonGlow : this.materials.goldGlow;
+      if (p.fromEnemy) {
+        m.geometry = this.enemyProjGeo;
+        m.material = this.materials.crimsonGlow;
+      } else if (p.visual === 'spear') {
+        m.geometry = this.spearGeo;
+        m.material = this.materials.goldGlow;
+      } else {
+        m.geometry = this.projGeo;
+        m.material = this.materials.steelBright;
+      }
       m.position.set(p.x * WORLD_SCALE, 1.0, p.y * WORLD_SCALE);
       if (!p.fromEnemy) {
         m.rotation.set(Math.PI * 0.5, 0, -Math.atan2(p.vy, p.vx) - Math.PI * 0.5);
       } else {
         m.rotation.set(state.elapsed * 5, state.elapsed * 4, 0);
       }
+    });
+
+    this.syncPool(this.energyOrbPool, this.energyProjs.length, () => {
+      const grp = new THREE.Group();
+      const core = new THREE.Mesh(this.energyOrbGeo, this.trackMat(new THREE.MeshBasicMaterial({ color: 0xf4ffff })));
+      core.scale.setScalar(0.62);
+      const shell = new THREE.Mesh(
+        this.energyOrbGeo,
+        this.trackMat(
+          new THREE.MeshBasicMaterial({
+            color: 0x56f0d2,
+            transparent: true,
+            opacity: 0.72,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
+        )
+      );
+      const halo = new THREE.Sprite(
+        this.trackMat(
+          new THREE.SpriteMaterial({
+            map: this.glowTex,
+            color: 0x56f0d2,
+            transparent: true,
+            opacity: 0.92,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
+        )
+      );
+      halo.scale.set(1.15, 1.15, 1);
+      grp.add(core, shell, halo);
+      this.scene.add(grp);
+      return grp;
+    });
+    this.energyProjs.forEach((p, i) => {
+      const grp = this.energyOrbPool[i];
+      grp.position.set(p.x * WORLD_SCALE, 1.08, p.y * WORLD_SCALE);
+      const pulse = 0.92 + Math.sin(state.elapsed * 18 + i * 1.7) * 0.14;
+      grp.scale.setScalar((p.radius / 7.5) * pulse);
+      const shell = grp.children[1] as THREE.Mesh;
+      const halo = grp.children[2] as THREE.Sprite;
+      (shell.material as THREE.MeshBasicMaterial).color.set(p.color);
+      (halo.material as THREE.SpriteMaterial).color.set(p.color);
     });
 
     this.syncPool(this.waveProjPool, this.waveProjs.length, () => {
@@ -632,16 +744,183 @@ export class VfxPools3D {
       grp.position.set(f.x * WORLD_SCALE, 0.04, f.y * WORLD_SCALE);
       const r = f.radius * WORLD_SCALE;
       grp.scale.set(r, 1, r);
+      const isAcid = f.color === '#34D399';
       const emberPool = grp.children[0] as THREE.Mesh;
-      (emberPool.material as THREE.MeshBasicMaterial).opacity = Math.min(0.75, f.alpha * 0.85);
+      const poolMat = emberPool.material as THREE.MeshBasicMaterial;
+      poolMat.color.setHex(isAcid ? 0x22c55e : 0xff4518);
+      poolMat.opacity = Math.min(0.75, f.alpha * 0.85);
       for (let k = 1; k < grp.children.length; k++) {
         const fl = grp.children[k] as THREE.Mesh;
         const flicker = 0.65 + Math.sin(state.elapsed * 16 + i * 3 + k * 2) * 0.4;
         fl.scale.set(1 / Math.max(0.6, r), flicker * Math.min(1, f.alpha * 1.4), 1 / Math.max(0.6, r));
         fl.position.y = 0.22 * flicker;
-        (fl.material as THREE.MeshBasicMaterial).opacity = Math.min(0.85, f.alpha * 0.9);
+        const fMat = fl.material as THREE.MeshBasicMaterial;
+        fMat.color.setHex(isAcid ? (k % 2 === 0 ? 0x34d399 : 0x86efac) : (k % 2 === 0 ? 0xff7b24 : 0xffd066));
+        fMat.opacity = Math.min(0.85, f.alpha * 0.9);
       }
     });
+  }
+
+  private syncTelegraphs(state: RenderState3D): void {
+    this.syncPool(this.telegraphPool, state.telegraphs.length, () => {
+      const grp = new THREE.Group();
+      const border = new THREE.Mesh(
+        this.telegraphBorderGeo,
+        this.trackMat(
+          new THREE.MeshBasicMaterial({
+            color: 0xff2b4a,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.95,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
+        )
+      );
+      border.rotation.x = -Math.PI * 0.5;
+      const fill = new THREE.Mesh(
+        this.telegraphFillGeo,
+        this.trackMat(
+          new THREE.MeshBasicMaterial({
+            color: 0xe11d48,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.36,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
+        )
+      );
+      fill.rotation.x = -Math.PI * 0.5;
+      grp.add(border, fill);
+      this.scene.add(grp);
+      return grp;
+    });
+    state.telegraphs.forEach((tg, i) => {
+      const grp = this.telegraphPool[i];
+      grp.position.set(tg.x * WORLD_SCALE, 0.06, tg.y * WORLD_SCALE);
+      const r = tg.radius * WORLD_SCALE;
+      grp.scale.set(r, 1, r);
+      const fill = grp.children[1] as THREE.Mesh;
+      const p = Math.max(0.05, Math.min(1, tg.progress));
+      fill.scale.set(p, p, 1);
+      (fill.material as THREE.MeshBasicMaterial).opacity = 0.22 + p * 0.42;
+    });
+  }
+
+  private syncAltars(state: RenderState3D): void {
+    this.syncPool(this.altarPool, state.altars.length, () => {
+      const grp = new THREE.Group();
+      const base = new THREE.Mesh(this.altarBaseGeo, this.materials.slateStone);
+      base.position.y = 0.45;
+      const crystal = new THREE.Mesh(this.altarCrystalGeo, this.materials.goldGlow);
+      crystal.position.y = 1.45;
+      const outerRing = new THREE.Mesh(
+        this.altarRingGeo,
+        this.trackMat(
+          new THREE.MeshBasicMaterial({
+            color: 0xf6d38b,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.78,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
+        )
+      );
+      outerRing.rotation.x = -Math.PI * 0.5;
+      outerRing.position.y = 0.05;
+      const progDisc = new THREE.Mesh(
+        this.altarDiscGeo,
+        this.trackMat(
+          new THREE.MeshBasicMaterial({
+            color: 0xf6d38b,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.25,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
+        )
+      );
+      progDisc.rotation.x = -Math.PI * 0.5;
+      progDisc.position.y = 0.04;
+      grp.add(base, crystal, outerRing, progDisc);
+      this.scene.add(grp);
+      return grp;
+    });
+    state.altars.forEach((a, i) => {
+      const grp = this.altarPool[i];
+      grp.position.set(a.x * WORLD_SCALE, 0, a.y * WORLD_SCALE);
+      const r = a.radius * WORLD_SCALE;
+      const crystal = grp.children[1] as THREE.Mesh;
+      const outerRing = grp.children[2] as THREE.Mesh;
+      const progDisc = grp.children[3] as THREE.Mesh;
+      crystal.rotation.y = state.elapsed * 2.5;
+      crystal.position.y = 1.45 + Math.sin(state.elapsed * 4) * 0.14;
+      outerRing.scale.set(r, r, 1);
+      const p = Math.max(0.08, a.progress);
+      progDisc.scale.set(r * p, r * p, 1);
+      (progDisc.material as THREE.MeshBasicMaterial).opacity = 0.14 + a.progress * 0.42;
+    });
+  }
+
+  private syncUltimates(state: RenderState3D, px: number, pz: number): void {
+    const ult = state.ultimate;
+    if (!ult) {
+      this.ultAuraGroup.visible = false;
+      this.ultScytheGroup.visible = false;
+      this.ultAtomicGroup.visible = false;
+      this.ultAlchemyMesh.visible = false;
+      return;
+    }
+    const uColor = ult.characterId === 'lyra' ? 0xa855f7 : ult.characterId === 'kael' ? 0xff5a36 : 0xf6d38b;
+    const auraAlpha = ult.progress < 0.48 ? Math.sin((ult.progress / 0.48) * Math.PI) : 0;
+    this.ultAuraGroup.visible = auraAlpha > 0.02;
+    if (this.ultAuraGroup.visible) {
+      this.ultAuraGroup.position.set(px, 0.05, pz);
+      this.ultAuraGroup.rotation.y = state.elapsed * 6.5;
+      const beamMat = this.ultAuraGroup.userData.beamMat as THREE.MeshBasicMaterial;
+      const ringMat = this.ultAuraGroup.userData.ringMat as THREE.MeshBasicMaterial;
+      beamMat.color.setHex(uColor);
+      beamMat.opacity = auraAlpha * 0.52;
+      ringMat.color.setHex(uColor);
+      ringMat.opacity = auraAlpha * 0.85;
+      const s = Math.max(0.55, 1.6 - ult.progress * 1.4);
+      this.ultAuraGroup.scale.set(s, 1, s);
+    }
+
+    const rel = Math.max(0, (ult.progress - 0.48) / 0.52);
+    this.ultScytheGroup.visible = ult.characterId === 'vaelen' && rel > 0;
+    if (this.ultScytheGroup.visible) {
+      this.ultScytheGroup.position.set(px, 1.0, pz);
+      const grow = Math.min(1, rel * 3.8);
+      const fade = rel > 0.72 ? Math.max(0, 1 - (rel - 0.72) / 0.28) : 1;
+      this.ultScytheGroup.scale.setScalar(1.0 + grow * 2.15);
+      this.ultScytheGroup.rotation.y = rel * Math.PI * 3.2;
+      (this.ultScytheGroup.userData.bladeMat as THREE.MeshBasicMaterial).opacity = fade * 0.96;
+    }
+
+    this.ultAtomicGroup.visible = ult.characterId === 'lyra' && rel > 0;
+    if (this.ultAtomicGroup.visible) {
+      this.ultAtomicGroup.position.set(px, 0.4, pz);
+      const ease = 1 - Math.pow(1 - rel, 2.2);
+      this.ultAtomicGroup.scale.setScalar(0.6 + ease * 20.5);
+      const fade = rel > 0.55 ? Math.max(0, 1 - (rel - 0.55) / 0.45) : 1;
+      (this.ultAtomicGroup.userData.domeMat as THREE.MeshBasicMaterial).opacity = fade * 0.62;
+      (this.ultAtomicGroup.userData.coreMat as THREE.MeshBasicMaterial).opacity = fade * 0.92;
+    }
+
+    this.ultAlchemyMesh.visible = ult.characterId === 'kael' && ult.progress > 0.15;
+    if (this.ultAlchemyMesh.visible) {
+      this.ultAlchemyMesh.position.set(px, 0.08, pz);
+      const expand = ult.detonated ? 1 + rel * 1.4 : 0.25 + (ult.progress / 0.48) * 0.75;
+      const r = 10.5 * expand;
+      this.ultAlchemyMesh.scale.set(r, r, 1);
+      this.ultAlchemyMesh.rotation.z = state.elapsed * 0.9;
+      const fade = rel > 0.6 ? Math.max(0, 1 - (rel - 0.6) / 0.4) : 1;
+      (this.ultAlchemyMesh.material as THREE.MeshBasicMaterial).opacity = fade * 0.92;
+    }
   }
 
   private syncShockwaves(state: RenderState3D): void {
@@ -676,24 +955,237 @@ export class VfxPools3D {
 
   private syncBolts(state: RenderState3D): void {
     this.syncPool(this.boltPool, state.bolts.length, () => {
-      const grp = new THREE.Group();
-      const seg1 = new THREE.Mesh(this.boltGeo, this.materials.goldGlow);
-      seg1.position.set(0.2, 5.5, 0);
-      seg1.rotation.z = 0.08;
-      const seg2 = new THREE.Mesh(this.boltGeo, this.materials.hitFlash);
-      seg2.scale.set(0.55, 1, 0.55);
-      seg2.position.set(-0.12, 5.5, 0.08);
-      seg2.rotation.z = -0.07;
-      grp.add(seg1, seg2);
+      const grp = this.createThunderboltGroup();
       this.scene.add(grp);
       return grp;
     });
     state.bolts.forEach((b, i) => {
       const grp = this.boltPool[i];
       grp.position.set(b.x * WORLD_SCALE, 0, b.y * WORLD_SCALE);
-      grp.scale.set(b.alpha, 1, b.alpha);
-      grp.rotation.y = i * 1.4;
+      const a = b.alpha;
+      const flicker = a > 0.74 ? 1.0 : a > 0.58 ? 0.35 : a > 0.42 ? 0.96 : a * 2.2;
+      const intensity = Math.max(0, Math.min(1, flicker));
+      const widthScale = 0.65 + intensity * 0.55;
+      grp.scale.set(widthScale, 1, widthScale);
+      grp.rotation.y = (b.seed % 6.283) + Math.floor(a * 12) * 0.08;
+
+      const coreMat = grp.userData.coreMat as THREE.MeshBasicMaterial;
+      const glowMat = grp.userData.glowMat as THREE.MeshBasicMaterial;
+      const flashMat = grp.userData.flashMat as THREE.SpriteMaterial;
+      const flashSprite = grp.userData.flashSprite as THREE.Sprite;
+      coreMat.opacity = intensity;
+      glowMat.opacity = intensity * 0.58;
+      flashMat.opacity = intensity * 0.95;
+      const fs = 2.6 + (1 - a) * 2.2;
+      flashSprite.scale.set(fs, fs, 1);
     });
+  }
+
+  private createThunderboltGroup(): THREE.Group {
+    const grp = new THREE.Group();
+    const coreMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xf4fbff,
+        transparent: true,
+        opacity: 1,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    const glowMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x60a5fa,
+        transparent: true,
+        opacity: 0.6,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+
+    const addSegment = (a: THREE.Vector3, b: THREE.Vector3, rCore: number, rGlow: number) => {
+      const dir = new THREE.Vector3().subVectors(b, a);
+      const len = dir.length();
+      if (len < 0.001) return;
+      const mid = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
+      const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+      const core = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(rCore * 0.8, rCore, len, 5)), coreMat);
+      core.position.copy(mid);
+      core.quaternion.copy(quat);
+      const glow = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(rGlow * 0.85, rGlow, len * 1.02, 6)), glowMat);
+      glow.position.copy(mid);
+      glow.quaternion.copy(quat);
+      grp.add(glow, core);
+    };
+
+    const offsets: Array<[number, number, number]> = [
+      [0.55, 14.5, -0.3],
+      [-0.38, 12.6, 0.28],
+      [0.46, 10.7, -0.22],
+      [-0.52, 8.8, 0.34],
+      [0.34, 6.9, -0.26],
+      [-0.42, 5.1, 0.2],
+      [0.28, 3.3, -0.15],
+      [-0.18, 1.6, 0.12],
+      [0.0, 0.05, 0.0],
+    ];
+    const pts = offsets.map(([x, y, z]) => new THREE.Vector3(x, y, z));
+    for (let i = 0; i < pts.length - 1; i++) {
+      const t = i / (pts.length - 1);
+      addSegment(pts[i], pts[i + 1], 0.095 - t * 0.025, 0.28 - t * 0.05);
+    }
+    const branches: Array<[number, THREE.Vector3, THREE.Vector3]> = [
+      [2, new THREE.Vector3(1.35, 8.7, 0.65), new THREE.Vector3(2.05, 6.9, 1.05)],
+      [4, new THREE.Vector3(-1.25, 5.1, -0.75), new THREE.Vector3(-1.85, 3.4, -1.1)],
+      [5, new THREE.Vector3(0.95, 3.4, -0.65), new THREE.Vector3(1.45, 2.0, -0.95)],
+    ];
+    for (const [idx, p1, p2] of branches) {
+      addSegment(pts[idx], p1, 0.045, 0.13);
+      addSegment(p1, p2, 0.025, 0.08);
+    }
+
+    const flashMat = this.trackMat(
+      new THREE.SpriteMaterial({
+        map: this.glowTex,
+        color: 0xbfe4ff,
+        transparent: true,
+        opacity: 0.95,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    const flashSprite = new THREE.Sprite(flashMat);
+    flashSprite.position.set(0, 0.45, 0);
+    flashSprite.scale.set(2.8, 2.8, 1);
+    grp.add(flashSprite);
+    grp.userData = { coreMat, glowMat, flashMat, flashSprite };
+    return grp;
+  }
+
+  private createUltAuraGroup(): THREE.Group {
+    const grp = new THREE.Group();
+    const beamMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xf6d38b,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.5,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    const beam = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(1.15, 0.72, 12, 16, 1, true)), beamMat);
+    beam.position.y = 6;
+    const ringMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xf6d38b,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.85,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    const ring = new THREE.Mesh(this.trackGeo(new THREE.RingGeometry(1.2, 1.55, 32)), ringMat);
+    ring.rotation.x = -Math.PI * 0.5;
+    ring.position.y = 0.08;
+    const flare = new THREE.Sprite(
+      this.trackMat(
+        new THREE.SpriteMaterial({
+          map: this.glowTex,
+          color: 0xffffff,
+          transparent: true,
+          opacity: 0.8,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      )
+    );
+    flare.position.y = 1.4;
+    flare.scale.set(3.2, 3.2, 1);
+    grp.add(beam, ring, flare);
+    grp.userData = { beamMat, ringMat };
+    return grp;
+  }
+
+  private createGiantScytheGroup(): THREE.Group {
+    const grp = new THREE.Group();
+    const shaft = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.09, 0.09, 6.2, 8)), this.materials.obsidian);
+    shaft.rotation.z = Math.PI * 0.5;
+    shaft.position.set(3.1, 0, 0);
+    const bladeMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xf6d38b,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.96,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    const blade = new THREE.Mesh(
+      this.trackGeo(new THREE.RingGeometry(4.2, 5.8, 28, 1, -Math.PI * 0.36, Math.PI * 0.72)),
+      bladeMat
+    );
+    blade.rotation.x = -Math.PI * 0.5;
+    const trail = new THREE.Sprite(
+      this.trackMat(
+        new THREE.SpriteMaterial({
+          map: this.glowTex,
+          color: 0xff5a36,
+          transparent: true,
+          opacity: 0.8,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      )
+    );
+    trail.position.set(5.4, 0.2, 0);
+    trail.scale.set(4.5, 4.5, 1);
+    grp.add(shaft, blade, trail);
+    grp.userData = { bladeMat };
+    return grp;
+  }
+
+  private createAtomicDomeGroup(): THREE.Group {
+    const grp = new THREE.Group();
+    const domeMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x9333ea,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.62,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    const dome = new THREE.Mesh(this.trackGeo(new THREE.SphereGeometry(1, 24, 18)), domeMat);
+    const coreMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x56f0d2,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.9,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    const core = new THREE.Mesh(this.trackGeo(new THREE.SphereGeometry(0.68, 20, 14)), coreMat);
+    const flash = new THREE.Sprite(
+      this.trackMat(
+        new THREE.SpriteMaterial({
+          map: this.glowTex,
+          color: 0xe9d5ff,
+          transparent: true,
+          opacity: 0.85,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      )
+    );
+    flash.scale.set(2.4, 2.4, 1);
+    grp.add(dome, core, flash);
+    grp.userData = { domeMat, coreMat };
+    return grp;
   }
 
   private syncVortices(state: RenderState3D): void {
@@ -844,6 +1336,8 @@ export class VfxPools3D {
       this.dashStreakGeo,
       this.alchemySealGeo,
       this.projGeo,
+      this.spearGeo,
+      this.energyOrbGeo,
       this.enemyProjGeo,
       this.brazierBaseGeo,
       this.brazierFlameGeo,
@@ -855,7 +1349,12 @@ export class VfxPools3D {
       this.fireRingGeo,
       this.flameTongueGeo,
       this.waveGeo,
-      this.boltGeo,
+      this.telegraphBorderGeo,
+      this.telegraphFillGeo,
+      this.altarBaseGeo,
+      this.altarCrystalGeo,
+      this.altarRingGeo,
+      this.altarDiscGeo,
       this.slashFullGeo,
       this.slashInnerGeo,
       this.slashOuterGeo,
@@ -868,6 +1367,8 @@ export class VfxPools3D {
       this.goldenWaveGeo,
     ];
     for (const g of geometries) g.dispose();
+    for (const g of this.ownedGeometries) g.dispose();
+    this.ownedGeometries.length = 0;
 
     this.crystalHeartMat.dispose();
     for (const m of this.ownedMaterials) m.dispose();

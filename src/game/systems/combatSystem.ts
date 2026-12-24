@@ -6,6 +6,7 @@ import { getCritStats } from './stats';
 export interface CombatContext {
   sound: SoundEngine;
   onRunEnd: (victory: boolean) => void;
+  onToast?: (message: string) => void;
 }
 
 export function spawnParticles(
@@ -57,13 +58,18 @@ export function damageEnemy(
   baseDamage: number,
   dx: number,
   dy: number,
-  knockback: number
+  knockback: number,
+  sourceId?: string
 ): void {
   const crit = getCritStats(world);
   const isCrit = Math.random() < crit.chance;
   const finalDmg = Math.max(1, Math.round(baseDamage * (isCrit ? crit.mult : 1)));
   e.hp -= finalDmg;
   e.hitFlash = 0.1;
+
+  if (sourceId) {
+    world.weaponDamage.set(sourceId, (world.weaponDamage.get(sourceId) ?? 0) + finalDmg);
+  }
 
   const kbResist =
     e.kind === 'boss' ? 0.05 : e.kind === 'miniboss' ? 0.2 : e.kind === 'golem' ? 0.35 : 1;
@@ -123,13 +129,14 @@ export function damageArea(
   y: number,
   radius: number,
   damage: number,
-  knockback: number
+  knockback: number,
+  sourceId?: string
 ): void {
   for (const e of world.enemies) {
     const dx = e.x - x;
     const dy = e.y - y;
     if (Math.hypot(dx, dy) <= radius + e.radius) {
-      damageEnemy(world, ctx, e, damage, dx, dy, knockback);
+      damageEnemy(world, ctx, e, damage, dx, dy, knockback, sourceId);
     }
   }
   hitBraziersInRadius(world, x, y, radius);

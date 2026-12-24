@@ -2,6 +2,7 @@ import { CHARACTER_MAP } from '../catalog';
 import type { CharacterId, PassiveId, PerformanceTier, SaveData, WeaponId } from '../types';
 import type {
   AlchemySeal,
+  Altar,
   ArcaneBeam,
   Brazier,
   DashStreak,
@@ -16,6 +17,7 @@ import type {
   Projectile,
   Shockwave,
   SlashEffect,
+  TelegraphZone,
   ThrownFlask,
 } from './entities';
 
@@ -24,6 +26,7 @@ export const PLAYER_TIMINGS = {
   spinAnimDuration: 0.52,
   dodgeDuration: 0.16,
   dodgeCooldownMax: 0.95,
+  ultDuration: 2.4,
 } as const;
 
 export interface PlayerState {
@@ -50,11 +53,15 @@ export interface PlayerState {
   dodgeDirX: number;
   dodgeDirY: number;
   dodgeTrailTick: number;
+  ultCharge: number;
+  ultTimer: number;
+  ultDetonated: boolean;
 }
 
 export interface DirectorState {
   spawnTimer: number;
   brazierTimer: number;
+  altarSpawnTimer: number;
   nextMiniBossTime: number;
   bossSpawned: boolean;
   waveAnnounced: number;
@@ -84,12 +91,15 @@ export interface WorldState {
   evolvedWeapons: Set<WeaponId>;
   weaponTimers: Map<WeaponId, number>;
   passiveLevels: Map<PassiveId, number>;
+  weaponDamage: Map<string, number>;
 
   nextEnemyId: number;
   enemies: Enemy[];
   projectiles: Projectile[];
   slashes: SlashEffect[];
   fireZones: FireZone[];
+  telegraphs: TelegraphZone[];
+  altars: Altar[];
   thrownFlasks: ThrownFlask[];
   shockwaves: Shockwave[];
   bolts: LightningBolt[];
@@ -155,10 +165,14 @@ export function createWorldState(reducedMotion = false): WorldState {
       dodgeDirX: 1,
       dodgeDirY: 0,
       dodgeTrailTick: 0,
+      ultCharge: 0,
+      ultTimer: 0,
+      ultDetonated: false,
     },
     director: {
       spawnTimer: 0.2,
       brazierTimer: 3,
+      altarSpawnTimer: 55,
       nextMiniBossTime: 110,
       bossSpawned: false,
       waveAnnounced: 0,
@@ -167,11 +181,14 @@ export function createWorldState(reducedMotion = false): WorldState {
     evolvedWeapons: new Set(),
     weaponTimers: new Map(),
     passiveLevels: new Map(),
+    weaponDamage: new Map(),
     nextEnemyId: 1,
     enemies: [],
     projectiles: [],
     slashes: [],
     fireZones: [],
+    telegraphs: [],
+    altars: [],
     thrownFlasks: [],
     shockwaves: [],
     bolts: [],
@@ -228,12 +245,16 @@ export function resetWorldForRun(
     dodgeDirX: 1,
     dodgeDirY: 0,
     dodgeTrailTick: 0,
+    ultCharge: 0,
+    ultTimer: 0,
+    ultDetonated: false,
   };
 
   world.weaponLevels.clear();
   world.evolvedWeapons.clear();
   world.weaponTimers.clear();
   world.passiveLevels.clear();
+  world.weaponDamage.clear();
 
   world.weaponLevels.set(char.startWeapon, 1);
   world.weaponTimers.set(char.startWeapon, 0.15);
@@ -242,6 +263,8 @@ export function resetWorldForRun(
   world.projectiles.length = 0;
   world.slashes.length = 0;
   world.fireZones.length = 0;
+  world.telegraphs.length = 0;
+  world.altars.length = 0;
   world.thrownFlasks.length = 0;
   world.shockwaves.length = 0;
   world.bolts.length = 0;
@@ -258,6 +281,7 @@ export function resetWorldForRun(
   world.director = {
     spawnTimer: 0.2,
     brazierTimer: 3,
+    altarSpawnTimer: 55,
     nextMiniBossTime: 110,
     bossSpawned: false,
     waveAnnounced: 0,

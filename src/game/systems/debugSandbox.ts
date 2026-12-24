@@ -11,7 +11,9 @@ export interface DebugSandboxHooks {
   emitHud: () => void;
   onToast: (message: string) => void;
   onOpenLevelUp: () => void;
+  onOpenChest: () => void;
   onTriggerDeath: () => void;
+  onTriggerVictory: () => void;
 }
 
 /**
@@ -101,7 +103,37 @@ export class DebugSandbox {
     this.hooks.onOpenLevelUp();
   }
 
+  public openChest(): void {
+    this.hooks.onOpenChest();
+  }
+
   public triggerDeath(): void {
     this.hooks.onTriggerDeath();
+  }
+
+  public triggerVictory(): void {
+    this.hooks.onTriggerVictory();
+  }
+
+  public chargeUltimate(): void {
+    this.world.player.ultCharge = 100;
+    this.hooks.emitHud();
+    this.hooks.onToast('✦ ULTIMATE LISTA — PULSÁ [Q] ✦');
+  }
+
+  public spawnAltarInFront(): void {
+    const p = this.world.player;
+    const ang = Math.atan2(p.facingY, p.facingX);
+    this.world.altars = [
+      {
+        x: p.x + Math.cos(ang) * 190,
+        y: p.y + Math.sin(ang) * 190,
+        radius: 86,
+        progress: 0,
+        duration: 4.0,
+      },
+    ];
+    this.hooks.emitHud();
+    this.hooks.onToast('✦ ALTAR DE CENIZA DESPERTADO ✦');
   }
 }

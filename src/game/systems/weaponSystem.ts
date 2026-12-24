@@ -7,6 +7,7 @@ import {
   fireFlask,
   fireGravityWell,
   fireLightning,
+  fireMiasma,
   fireNova,
 } from './weapons/areaWeapons';
 import {
@@ -15,24 +16,36 @@ import {
   fireWhirlwind,
   type WeaponStrategy,
 } from './weapons/meleeWeapons';
-import { fireArcaneBeam, fireKnives, fireNeedles } from './weapons/rangedWeapons';
+import {
+  fireAcidVials,
+  fireArcaneBeam,
+  fireArcaneOrbs,
+  fireEmberSpears,
+  fireKnives,
+} from './weapons/rangedWeapons';
 
 /**
  * Registro abierto/cerrado (OCP) de estrategias de armas con enfriamiento.
- * Agregar un arma nueva solo requiere registrar su handler aquí.
+ * 15 armas 100% exclusivas (5 por arquetipo), todas con evolución.
  */
 const COOLDOWN_WEAPONS: Partial<Record<WeaponId, WeaponStrategy>> = {
+  // Vaelen
   scythe: fireScythe,
   golden_wave: fireGoldenWave,
   whirlwind: fireWhirlwind,
-  knives: fireKnives,
-  needles: fireNeedles,
+  nova: fireNova,
+  ember_spears: fireEmberSpears,
+  // Lyra (orbs es continua arriba)
   arcane_beam: fireArcaneBeam,
   gravity_well: fireGravityWell,
-  alchemical_blast: fireAlchemicalBlast,
   lightning: fireLightning,
+  arcane_orbs: fireArcaneOrbs,
+  // Kael
   flask: fireFlask,
-  nova: fireNova,
+  alchemical_blast: fireAlchemicalBlast,
+  knives: fireKnives,
+  miasma: fireMiasma,
+  acid_vials: fireAcidVials,
 };
 
 export function updateWeapons(world: WorldState, dt: number, combat: CombatContext): void {
@@ -58,7 +71,7 @@ export function updateWeapons(world: WorldState, dt: number, combat: CombatConte
         const a = world.player.orbAngle + (Math.PI * 2 * i) / count;
         const ox = world.player.x + Math.cos(a) * orbitR;
         const oy = world.player.y + Math.sin(a) * orbitR;
-        damageArea(world, combat, ox, oy, orbHitR + 14, dmg, 130);
+        damageArea(world, combat, ox, oy, orbHitR + 14, dmg, 130, 'orbs');
       }
     } else {
       world.weaponTimers.set('orbs', t);

@@ -57,12 +57,37 @@ export class LevelUpView {
         '<span class="stat-hl">$1</span>'
       );
 
+      const isHittingMax =
+        choice.kind === 'evolution' ||
+        (choice.nextLevel !== undefined && choice.maxLevel !== undefined && choice.nextLevel >= choice.maxLevel);
+
+      let levelPillText = choice.badge;
+      if (choice.kind === 'evolution') {
+        levelPillText = '★ EVOLUCIÓN · NIVEL MÁXIMO ★';
+      } else if (choice.kind === 'weapon' || choice.kind === 'passive') {
+        const cur = choice.currentLevel ?? 0;
+        const next = choice.nextLevel ?? 1;
+        const max = choice.maxLevel ?? 5;
+        if (cur === 0) {
+          levelPillText = `NUEVA · SUBE A NV 1/${max}`;
+        } else if (next >= max) {
+          levelPillText = `NV ${cur} → NV ${next}/${max} · MÁXIMO ★`;
+        } else {
+          levelPillText = `NV ${cur} → SUBE A NV ${next}/${max}`;
+        }
+      }
+
+      const synergyHtml = choice.synergyText
+        ? `<div class="skew-card__synergy ${choice.synergyActive ? 'skew-card__synergy--active' : ''}">${choice.synergyActive ? '✓ ' : '◇ '}${choice.synergyText}</div>`
+        : '';
+
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `skew-card ${kindClass}`;
       btn.innerHTML = `
         <span class="skew-card__star" aria-hidden="true">✦</span>
         <div class="skew-card__art-box">
+          <span class="skew-card__level-badge ${isHittingMax ? 'skew-card__level-badge--max' : ''}">${levelPillText}</span>
           <span class="skew-card__sigil-wrap">${renderIcon(choice.icon, 44)}</span>
         </div>
         <div class="skew-card__ribbon">
@@ -70,7 +95,8 @@ export class LevelUpView {
         </div>
         <div class="skew-card__body">
           <p class="skew-card__desc">${highlightedDesc}</p>
-          <span class="skew-card__footer">❖ ${footerLabel} · [${idx + 1}]</span>
+          ${synergyHtml}
+          <span class="skew-card__footer">❖ ${footerLabel} · Tecla [${idx + 1}]</span>
         </div>
       `;
       btn.addEventListener('click', () => this.pick(idx, btn));

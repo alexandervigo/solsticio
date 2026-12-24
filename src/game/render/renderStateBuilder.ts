@@ -24,9 +24,13 @@ export class RenderStateBuilder {
       attackProgress: 0,
       spinProgress: 0,
       dodgeProgress: 0,
+      ultProgress: 0,
       hurtFlash: false,
       accentColor: '#C89B54',
     },
+    ultimate: null,
+    telegraphs: [],
+    altars: [],
     orbs: [],
     thrownFlasks: [],
     beams: [],
@@ -68,9 +72,40 @@ export class RenderStateBuilder {
       p.spinAnimTimer > 0 ? p.spinAnimTimer / PLAYER_TIMINGS.spinAnimDuration : 0;
     s.player.dodgeProgress =
       p.dodgeTimer > 0 ? p.dodgeTimer / PLAYER_TIMINGS.dodgeDuration : 0;
+    s.player.ultProgress =
+      p.ultTimer > 0 ? 1 - p.ultTimer / PLAYER_TIMINGS.ultDuration : 0;
     s.player.hurtFlash =
       p.invulnTimer > 0 && p.dodgeTimer <= 0 && Math.floor(p.invulnTimer * 18) % 2 === 0;
     s.player.accentColor = char.accentColor;
+
+    s.ultimate =
+      p.ultTimer > 0
+        ? {
+            characterId: p.characterId,
+            progress: 1 - p.ultTimer / PLAYER_TIMINGS.ultDuration,
+            detonated: p.ultDetonated,
+          }
+        : null;
+
+    s.telegraphs.length = 0;
+    for (const tg of world.telegraphs) {
+      s.telegraphs.push({
+        x: tg.x,
+        y: tg.y,
+        radius: tg.radius,
+        progress: 1 - tg.timer / tg.maxTimer,
+      });
+    }
+
+    s.altars.length = 0;
+    for (const a of world.altars) {
+      s.altars.push({
+        x: a.x,
+        y: a.y,
+        radius: a.radius,
+        progress: a.progress,
+      });
+    }
 
     // Orbs
     s.orbs.length = 0;
@@ -170,6 +205,7 @@ export class RenderStateBuilder {
         color: pr.color,
         fromEnemy: pr.fromEnemy,
         isWave: Boolean(pr.isWave),
+        visual: pr.visual,
       });
     }
 
@@ -193,6 +229,7 @@ export class RenderStateBuilder {
         y: f.y,
         radius: f.radius,
         alpha: f.life / f.maxLife,
+        color: f.color ?? '#FF4518',
       });
     }
 
@@ -209,7 +246,7 @@ export class RenderStateBuilder {
 
     s.bolts.length = 0;
     for (const b of world.bolts) {
-      s.bolts.push({ x: b.x, y: b.y, alpha: b.life / b.maxLife });
+      s.bolts.push({ x: b.x, y: b.y, alpha: b.life / b.maxLife, seed: b.seed });
     }
 
     s.gems.length = 0;

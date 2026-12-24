@@ -17,7 +17,7 @@ export const CHARACTERS: CharacterDef[] = [
     accentColor: '#C89B54',
     cloakColor: '#6B2A1E',
     startWeapon: 'scythe',
-    allowedWeapons: ['scythe', 'golden_wave', 'whirlwind', 'knives', 'nova'],
+    allowedWeapons: ['scythe', 'golden_wave', 'whirlwind', 'nova', 'ember_spears'],
     bonusText: '+20 Vitalidad · +15% Fuerza de ataque',
     stats: {
       maxHp: 120,
@@ -36,7 +36,7 @@ export const CHARACTERS: CharacterDef[] = [
     accentColor: '#5B9A8B',
     cloakColor: '#1E4A43',
     startWeapon: 'orbs',
-    allowedWeapons: ['orbs', 'arcane_beam', 'gravity_well', 'lightning', 'needles'],
+    allowedWeapons: ['orbs', 'arcane_beam', 'gravity_well', 'lightning', 'arcane_orbs'],
     bonusText: '+15% Celeridad · +25% Atracción de almas',
     stats: {
       maxHp: 100,
@@ -55,7 +55,7 @@ export const CHARACTERS: CharacterDef[] = [
     accentColor: '#C43E3E',
     cloakColor: '#5E1B24',
     startWeapon: 'flask',
-    allowedWeapons: ['flask', 'alchemical_blast', 'knives', 'needles', 'lightning'],
+    allowedWeapons: ['flask', 'alchemical_blast', 'knives', 'miasma', 'acid_vials'],
     bonusText: '−12% Recarga · +10% Golpe crítico',
     stats: {
       maxHp: 95,
@@ -73,6 +73,7 @@ export const CHARACTER_MAP: Record<CharacterId, CharacterDef> = Object.fromEntri
 ) as Record<CharacterId, CharacterDef>;
 
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
+  // === VAELEN (5 exclusivas) ===
   scythe: {
     id: 'scythe',
     name: 'Hoz de Ceniza',
@@ -88,7 +89,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     id: 'golden_wave',
     name: 'Onda Áurea',
     evolvedName: 'Eclipse Dorado',
-    evolvesWith: 'ember_heart',
+    evolvesWith: 'obsidian_lens',
     icon: 'golden_wave',
     evolvedIcon: 'scythe_evo',
     description: 'Lanza una media luna dorada cortante hacia adelante que atraviesa hordas.',
@@ -106,28 +107,30 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     evolvedDescription: 'Evolución · Giro continuo de acero ardiente que arrasa todo el perímetro.',
     maxLevel: 5,
   },
-  knives: {
-    id: 'knives',
-    name: 'Cuchillos de Hierro',
-    evolvedName: 'Tormenta de Filos',
-    evolvesWith: 'obsidian_lens',
-    icon: 'knives',
-    evolvedIcon: 'needles_evo',
-    description: 'Lanza una ráfaga de cuchillos afilados en abanico hacia tu dirección.',
-    evolvedDescription: 'Evolución · Abanico perforante de acero crítico sin pausa.',
+  nova: {
+    id: 'nova',
+    name: 'Onda de Sello',
+    evolvedName: 'Juicio Carmesí',
+    evolvesWith: 'crimson_chalice',
+    icon: 'nova',
+    evolvedIcon: 'nova',
+    description: 'Pulso carmesí expansivo que hiere y repele a las hordas cercanas.',
+    evolvedDescription: 'Evolución · Doble pulso inquisitorial de gran radio que restaura vitalidad.',
     maxLevel: 5,
   },
-  needles: {
-    id: 'needles',
-    name: 'Agujas de Obsidiana',
-    evolvedName: 'Lluvia de Estrellas Negras',
+  ember_spears: {
+    id: 'ember_spears',
+    name: 'Lanzas de Brasa',
+    evolvedName: 'Lluvia del Inquisidor',
     evolvesWith: 'hourglass',
-    icon: 'needles',
-    evolvedIcon: 'needles_evo',
-    description: 'Esquirlas oscuras que persiguen al enemigo más cercano.',
-    evolvedDescription: 'Evolución · Ráfaga perforante incesante de precisión letal.',
+    icon: 'ember_spears',
+    evolvedIcon: 'ember_spears',
+    description: 'Arroja lanzas ardientes de bronce en abanico que atraviesan filas enemigas.',
+    evolvedDescription: 'Evolución · Salva incesante de lanzas solares de alta perforación.',
     maxLevel: 5,
   },
+
+  // === LYRA (5 exclusivas) ===
   orbs: {
     id: 'orbs',
     name: 'Orbes de Eclipse',
@@ -154,7 +157,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     id: 'gravity_well',
     name: 'Vórtice del Eclipse',
     evolvedName: 'Singularidad Astral',
-    evolvesWith: 'gravity_tome',
+    evolvesWith: 'ash_boots',
     icon: 'gravity_well',
     evolvedIcon: 'gravity_well',
     description: 'Abre un pozo gravitatorio que atrae y junta a todos los enemigos cercanos antes de implosionar.',
@@ -164,10 +167,27 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   lightning: {
     id: 'lightning',
     name: 'Relámpago de Runa',
+    evolvedName: 'Tormenta del Eclipse',
+    evolvesWith: 'ember_heart',
     icon: 'lightning',
-    description: 'Descarga cenital instantánea que calcina un área cercana.',
+    evolvedIcon: 'lightning',
+    description: 'Descarga cenital instantánea que calcina un área cercana con truenos.',
+    evolvedDescription: 'Evolución · Tormenta continua de truenos encadenados de alto voltaje.',
     maxLevel: 5,
   },
+  arcane_orbs: {
+    id: 'arcane_orbs',
+    name: 'Esferas Rúnicas',
+    evolvedName: 'Constelación Astral',
+    evolvesWith: 'hourglass',
+    icon: 'arcane_orbs',
+    evolvedIcon: 'orbs_evo',
+    description: 'Dispara bolas de energía arcana que persiguen al enemigo más cercano.',
+    evolvedDescription: 'Evolución · Lluvia incesante de esferas astrales perforantes.',
+    maxLevel: 5,
+  },
+
+  // === KAEL (5 exclusivas) ===
   flask: {
     id: 'flask',
     name: 'Frasco Carmesí',
@@ -186,16 +206,60 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     evolvesWith: 'ember_heart',
     icon: 'alchemical_blast',
     evolvedIcon: 'alchemical_blast',
-    description: 'Detona una carga alquímica a tu alrededor que aleja violentamente a las hordas cercanas.',
+    description: 'Detona un círculo alquímico a tu alrededor que aleja violentamente a las hordas.',
     evolvedDescription: 'Evolución · Onda expansiva masiva que despeja la pantalla y calcina enemigos.',
     maxLevel: 5,
   },
-  nova: {
-    id: 'nova',
-    name: 'Onda de Sello',
-    icon: 'nova',
-    description: 'Pulso carmesí expansivo que hiere y repele a las hordas cercanas.',
+  knives: {
+    id: 'knives',
+    name: 'Cuchillos de Hierro',
+    evolvedName: 'Tormenta de Filos',
+    evolvesWith: 'obsidian_lens',
+    icon: 'knives',
+    evolvedIcon: 'needles_evo',
+    description: 'Lanza una ráfaga de cuchillos afilados en abanico hacia tu dirección.',
+    evolvedDescription: 'Evolución · Abanico perforante de acero crítico sin pausa.',
     maxLevel: 5,
+  },
+  miasma: {
+    id: 'miasma',
+    name: 'Miasma Alquímico',
+    evolvedName: 'Plaga del Crisol',
+    evolvesWith: 'crimson_chalice',
+    icon: 'miasma',
+    evolvedIcon: 'miasma',
+    description: 'Libera charcos corrosivos de gas alquímico que derriten a los enemigos a tu paso.',
+    evolvedDescription: 'Evolución · Nubes tóxicas gigantes de rápida corrosión y alto alcance.',
+    maxLevel: 5,
+  },
+  acid_vials: {
+    id: 'acid_vials',
+    name: 'Viales de Mercurio',
+    evolvedName: 'Lluvia de Azogue',
+    evolvesWith: 'gravity_tome',
+    icon: 'acid_vials',
+    evolvedIcon: 'acid_vials',
+    description: 'Dispara cápsulas de mercurio buscadoras que perforan y corroen enemigos.',
+    evolvedDescription: 'Evolución · Ráfaga corrosiva perforante que atraviesa hordas enteras.',
+    maxLevel: 5,
+  },
+};
+
+export const ULTIMATE_NAMES: Record<CharacterId, { name: string; callout: string; subtitle: string }> = {
+  vaelen: {
+    name: 'Guadaña del Solsticio',
+    callout: 'SOLSTICIO DE CENIZA',
+    subtitle: 'Vaelen invoca la Guadaña Colosal',
+  },
+  lyra: {
+    name: 'Eclipse Atómico',
+    callout: 'I AM ATOMIC',
+    subtitle: 'Lyra colapsa toda la catedral en luz pura',
+  },
+  kael: {
+    name: 'Transmutación Absoluta',
+    callout: 'TRANSMUTACIÓN ABSOLUTA',
+    subtitle: 'Kael despliega el Círculo Elemental',
   },
 };
 
@@ -204,21 +268,21 @@ export const PASSIVES: Record<PassiveId, PassiveDef> = {
     id: 'ember_heart',
     name: 'Corazón de Brasa',
     icon: 'ember_heart',
-    description: '+18% daño con todas las armas. Sinergia: Hoz de Ceniza.',
+    description: '+18% daño con todas las armas por rango.',
     maxLevel: 5,
   },
   hourglass: {
     id: 'hourglass',
     name: 'Reloj de Arena',
     icon: 'hourglass',
-    description: '−10% tiempo de recarga. Sinergia: Agujas de Obsidiana.',
+    description: '−10% tiempo de recarga por rango.',
     maxLevel: 5,
   },
   gravity_tome: {
     id: 'gravity_tome',
     name: 'Tomo de Gravedad',
     icon: 'gravity_tome',
-    description: '+28% atracción de almas y +12% área. Sinergia: Orbes de Eclipse.',
+    description: '+28% atracción de almas y +12% área por rango.',
     maxLevel: 5,
   },
   ash_boots: {

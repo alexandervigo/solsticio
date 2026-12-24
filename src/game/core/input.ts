@@ -11,6 +11,7 @@ export interface InputCallbacks {
   isRunning: () => boolean;
   onPauseRequest: () => void;
   onDodgeRequest: (dx: number, dy: number) => void;
+  onUltimateRequest?: () => void;
 }
 
 /**
@@ -103,6 +104,11 @@ export class InputController {
   private handleKeyDown(e: KeyboardEvent): void {
     if (e.code === 'Escape' && this.callbacks.isRunning()) {
       this.callbacks.onPauseRequest();
+      return;
+    }
+    if (e.code === 'KeyQ' && this.callbacks.isActive()) {
+      e.preventDefault();
+      this.callbacks.onUltimateRequest?.();
       return;
     }
     if (e.code === 'Space' && this.callbacks.isActive()) {

@@ -35,15 +35,21 @@ export function rollUpgradeChoices(world: WorldState): UpgradeChoice[] {
     const cur = world.weaponLevels.get(def.id) ?? 0;
     if (cur >= def.maxLevel) continue;
     if (cur === 0 && world.weaponLevels.size >= maxWeaponSlots) continue;
+    const synPassive = def.evolvesWith ? PASSIVES[def.evolvesWith] : null;
+    const synActive = def.evolvesWith ? (world.passiveLevels.get(def.evolvesWith) ?? 0) >= 1 : false;
     pool.push({
       kind: 'weapon',
       id: def.id,
       title: def.name,
       description: def.description,
       icon: def.icon,
-      badge: cur === 0 ? 'NUEVA ARMA' : `NIVEL ${cur + 1}`,
+      badge: cur === 0 ? 'NUEVA ARMA' : cur + 1 >= def.maxLevel ? `NV ${cur + 1} (MÁX)` : `NIVEL ${cur + 1}`,
       featured: cur === 0,
+      currentLevel: cur,
       nextLevel: cur + 1,
+      maxLevel: def.maxLevel,
+      synergyText: synPassive ? `Sinergia: ${synPassive.name}` : undefined,
+      synergyActive: synActive,
     });
   }
 
@@ -53,15 +59,23 @@ export function rollUpgradeChoices(world: WorldState): UpgradeChoice[] {
     const cur = world.passiveLevels.get(def.id) ?? 0;
     if (cur >= def.maxLevel) continue;
     if (cur === 0 && world.passiveLevels.size >= maxPassiveSlots) continue;
+    const matchingWeapon = allowed
+      .map((id) => WEAPONS[id])
+      .find((w) => w.evolvesWith === def.id);
+    const synActive = matchingWeapon ? (world.weaponLevels.get(matchingWeapon.id) ?? 0) >= 1 : false;
     pool.push({
       kind: 'passive',
       id: def.id,
       title: def.name,
       description: def.description,
       icon: def.icon,
-      badge: cur === 0 ? 'RELIQUIA' : `NIVEL ${cur + 1}`,
+      badge: cur === 0 ? 'RELIQUIA' : cur + 1 >= def.maxLevel ? `NV ${cur + 1} (MÁX)` : `NIVEL ${cur + 1}`,
       featured: false,
+      currentLevel: cur,
       nextLevel: cur + 1,
+      maxLevel: def.maxLevel,
+      synergyText: matchingWeapon ? `Evoluciona: ${matchingWeapon.name}` : undefined,
+      synergyActive: synActive,
     });
   }
 
@@ -112,15 +126,25 @@ export function applyUpgradeChoice(
   } else if (choice.kind === 'weapon') {
     const wId = choice.id as WeaponId;
     const prev = world.weaponLevels.get(wId) ?? 0;
-    world.weaponLevels.set(wId, prev + 1);
+    const next = prev + 1;
+    world.weaponLevels.set(wId, next);
     if (prev === 0) world.weaponTimers.set(wId, 0.2);
+    const def = WEAPONS[wId];
+    if (next >= def.maxLevel) {
+      hooks.onToast(`★ ${def.name.toUpperCase()} AL NIVEL MÁXIMO ★`);
+    }
   } else if (choice.kind === 'passive') {
     const pId = choice.id as PassiveId;
     const prev = world.passiveLevels.get(pId) ?? 0;
-    world.passiveLevels.set(pId, prev + 1);
+    const next = prev + 1;
+    world.passiveLevels.set(pId, next);
     if (pId === 'crimson_chalice') {
       world.player.maxHp += 25;
       world.player.hp = Math.min(world.player.maxHp, world.player.hp + 25);
+    }
+    const def = PASSIVES[pId];
+    if (next >= def.maxLevel) {
+      hooks.onToast(`★ ${def.name.toUpperCase()} AL NIVEL MÁXIMO ★`);
     }
   } else if (choice.kind === 'heal') {
     world.player.hp = Math.min(world.player.maxHp, world.player.hp + Math.round(world.player.maxHp * 0.4));

@@ -34,6 +34,10 @@ export function mountApp(root: HTMLElement): () => void {
 
   const canvas = root.querySelector<HTMLCanvasElement>('#game-canvas')!;
   const toastEl = root.querySelector<HTMLElement>('#toast')!;
+  const ultBanner = root.querySelector<HTMLElement>('#ult-banner')!;
+  const ultBannerCallout = root.querySelector<HTMLElement>('#ult-banner-callout')!;
+  const ultBannerSub = root.querySelector<HTMLElement>('#ult-banner-sub')!;
+  let ultBannerTimer: number | null = null;
 
   const engine = new GameEngine(canvas, sound, {
     onHudUpdate: (snap) => handleHudUpdate(snap),
@@ -41,6 +45,16 @@ export function mountApp(root: HTMLElement): () => void {
     onToast: (msg) => showToast(msg),
     onRunEnd: (summary) => openGameOver(summary),
     onPauseRequest: () => togglePause(),
+    onUltimate: (charId, callout, subtitle) => {
+      ultBanner.dataset.char = charId;
+      ultBannerCallout.textContent = callout;
+      ultBannerSub.textContent = subtitle;
+      ultBanner.dataset.open = 'true';
+      if (ultBannerTimer !== null) window.clearTimeout(ultBannerTimer);
+      ultBannerTimer = window.setTimeout(() => {
+        ultBanner.dataset.open = 'false';
+      }, 1450);
+    },
   });
 
   const startView = new StartView(root, {
@@ -77,6 +91,7 @@ export function mountApp(root: HTMLElement): () => void {
     onToggleStudio: () => studioView.toggle(undefined, lastHudSnap),
     onToggleMute: () => toggleMute(),
     onTogglePause: () => togglePause(),
+    onTriggerUltimate: () => engine.triggerUltimate(),
   });
 
   const levelUpView = new LevelUpView(
@@ -127,8 +142,16 @@ export function mountApp(root: HTMLElement): () => void {
       studioView.syncGodButton(next);
     },
     onOpenLevelUp: () => engine.debugOpenLevelUp(),
+    onOpenChest: () => engine.debugOpenChest(),
+    onOpenPause: () => {
+      studioView.toggle(false);
+      togglePause();
+    },
     onClearEnemies: () => engine.debugClearEnemies(),
     onTriggerDeath: () => engine.debugTriggerDeath(),
+    onTriggerVictory: () => engine.debugTriggerVictory(),
+    onChargeUltimate: () => engine.debugChargeUltimate(),
+    onSpawnAltar: () => engine.debugSpawnAltar(),
   });
 
   function syncAllMuteButtons(): void {
@@ -245,6 +268,7 @@ export function mountApp(root: HTMLElement): () => void {
     window.removeEventListener('keydown', onWindowKeyDown);
     if (toastTimeout !== null) window.clearTimeout(toastTimeout);
     if (pauseResumeTimer !== null) window.clearTimeout(pauseResumeTimer);
+    if (ultBannerTimer !== null) window.clearTimeout(ultBannerTimer);
     engine.dispose();
     sound.dispose();
   };

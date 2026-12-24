@@ -46,13 +46,13 @@ export const fireScythe: WeaponStrategy = ({ world, combat, level, evolved, cdMu
     const dist = Math.hypot(dx, dy);
     if (dist <= radius + e.radius) {
       if (evolved) {
-        damageEnemy(world, combat, e, dmg, dx, dy, 170);
+        damageEnemy(world, combat, e, dmg, dx, dy, 170, 'scythe');
         hits++;
       } else {
         const ea = Math.atan2(dy, dx);
         const diff = Math.abs(normalizeAngle(ea - angle));
         if (diff <= arc * 0.55) {
-          damageEnemy(world, combat, e, dmg, dx, dy, 150);
+          damageEnemy(world, combat, e, dmg, dx, dy, 150, 'scythe');
           hits++;
         }
       }
@@ -90,6 +90,7 @@ export const fireGoldenWave: WeaponStrategy = ({ world, combat, level, evolved, 
       color: '#F6D38B',
       fromEnemy: false,
       isWave: true,
+      sourceId: 'golden_wave',
       hitIds: new Set(),
     });
   }
@@ -113,6 +114,6 @@ export const fireWhirlwind: WeaponStrategy = ({ world, combat, level, evolved, c
     color: evolved ? '#F6D38B' : '#CFD6E3',
   });
   combat.sound.playSlash(true);
-  damageArea(world, combat, p.x, p.y, radius, dmg, 210);
+  damageArea(world, combat, p.x, p.y, radius, dmg, 210, 'whirlwind');
   return timer;
 };

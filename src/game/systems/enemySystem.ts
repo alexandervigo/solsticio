@@ -1,3 +1,4 @@
+import { ULTIMATE_NAMES } from '../catalog';
 import type { Enemy, Gem } from '../core/entities';
 import type { WorldState } from '../core/worldState';
 import {
@@ -9,6 +10,15 @@ import {
 
 function handleEnemyDeath(world: WorldState, combat: CombatContext, e: Enemy): void {
   world.kills++;
+  const p = world.player;
+  if (p.ultTimer <= 0) {
+    const prevUlt = p.ultCharge;
+    const gain = e.kind === 'boss' ? 35 : e.kind === 'miniboss' ? 14 : 2;
+    p.ultCharge = Math.min(100, p.ultCharge + gain);
+    if (prevUlt < 100 && p.ultCharge >= 100) {
+      combat.onToast?.(`✦ ULTIMATE LISTA: ${ULTIMATE_NAMES[p.characterId].name.toUpperCase()} [Q] ✦`);
+    }
+  }
   const greedMult = 1 + world.saveSnapshot.metaLevels.greed * 0.2;
   world.runGold += Math.round(e.goldValue * greedMult);
 
@@ -33,9 +43,12 @@ function handleEnemyDeath(world: WorldState, combat: CombatContext, e: Enemy): v
     triggerShake(world, 0.18, 6);
   }
 
-  if (e.kind === 'boss' && !world.endlessMode) {
-    triggerShake(world, 0.3, 9);
-    combat.onRunEnd(true);
+  if (e.kind === 'boss') {
+    combat.sound.setBossMusic(false);
+    if (!world.endlessMode) {
+      triggerShake(world, 0.3, 9);
+      combat.onRunEnd(true);
+    }
   }
 }
 
@@ -73,10 +86,10 @@ export function updateEnemies(world: WorldState, dt: number, combat: CombatConte
     e.vx *= drag;
     e.vy *= drag;
 
-    // Ataques a distancia de cultista y jefe
-    if (e.kind === 'cultist' || e.kind === 'boss') {
+    // Ataques a distancia y telegrafiados de cultista, campeones y jefe
+    if (e.kind === 'cultist' || e.kind === 'boss' || e.kind === 'miniboss') {
       e.shootTimer -= dt;
-      if (e.shootTimer <= 0 && dist < 520) {
+      if (e.shootTimer <= 0 && dist < 540) {
         if (e.kind === 'cultist') {
           e.shootTimer = 3.2;
           const ang = Math.atan2(dy, dx);
@@ -93,6 +106,16 @@ export function updateEnemies(world: WorldState, dt: number, combat: CombatConte
             color: '#E11D48',
             fromEnemy: true,
             hitIds: new Set(),
+          });
+        } else if (e.kind === 'miniboss') {
+          e.shootTimer = 3.6;
+          world.telegraphs.push({
+            x: px + world.player.vx * 0.25,
+            y: py + world.player.vy * 0.25,
+            radius: 92,
+            timer: 0.85,
+            maxTimer: 0.85,
+            damage: 24,
           });
         } else {
           e.shootTimer = 2.6;
@@ -115,6 +138,14 @@ export function updateEnemies(world: WorldState, dt: number, combat: CombatConte
               hitIds: new Set(),
             });
           }
+          world.telegraphs.push({
+            x: px + world.player.vx * 0.22,
+            y: py + world.player.vy * 0.22,
+            radius: 108,
+            timer: 0.9,
+            maxTimer: 0.9,
+            damage: 30,
+          });
         }
       }
     }

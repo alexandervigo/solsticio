@@ -39,6 +39,8 @@ export interface Projectile {
   color: string;
   fromEnemy: boolean;
   isWave?: boolean;
+  visual?: 'blade' | 'energy_orb' | 'spear' | 'acid' | 'enemy';
+  sourceId?: string;
   hitIds: Set<number>;
 }
 
@@ -103,6 +105,25 @@ export interface FireZone {
   life: number;
   maxLife: number;
   tickTimer: number;
+  color?: string;
+  sourceId?: string;
+}
+
+export interface TelegraphZone {
+  x: number;
+  y: number;
+  radius: number;
+  timer: number;
+  maxTimer: number;
+  damage: number;
+}
+
+export interface Altar {
+  x: number;
+  y: number;
+  radius: number;
+  progress: number;
+  duration: number;
 }
 
 export interface ThrownFlask {
@@ -135,6 +156,7 @@ export interface LightningBolt {
   y: number;
   life: number;
   maxLife: number;
+  seed: number;
 }
 
 export interface Gem {

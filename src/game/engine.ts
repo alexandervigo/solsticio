@@ -1,5 +1,5 @@
 import type { SoundEngine } from './audio';
-import { CHARACTER_MAP } from './catalog';
+import { CHARACTER_MAP, ULTIMATE_NAMES, WEAPONS } from './catalog';
 import type { EnemyKind } from './core/entities';
 import { InputController } from './core/input';
 import { createWorldState, resetWorldForRun, type WorldState } from './core/worldState';
@@ -24,6 +24,13 @@ import {
   updateThrownFlasks,
   updateVortices,
 } from './systems/projectileSystem';
+import {
+  stepUltimateTimeScale,
+  triggerPlayerUltimate,
+  updateAltars,
+  updateTelegraphs,
+  type UltimateHooks,
+} from './systems/ultimateSystem';
 import { updateWaveDirector } from './systems/waveDirector';
 import { updateWeapons } from './systems/weaponSystem';
 import type {
@@ -42,6 +49,7 @@ export interface EngineCallbacks {
   onToast: (message: string) => void;
   onRunEnd: (summary: RunSummary) => void;
   onPauseRequest: () => void;
+  onUltimate?: (charId: CharacterId, callout: string, subtitle: string) => void;
 }
 
 /**
@@ -59,6 +67,7 @@ export class GameEngine {
   private readonly renderStateBuilder = new RenderStateBuilder();
   private readonly debug: DebugSandbox;
   private readonly combatContext: CombatContext;
+  private readonly ultHooks: UltimateHooks;
 
   private renderer3d: Renderer3D | null = null;
   private renderer3dLoading = false;
@@ -86,6 +95,13 @@ export class GameEngine {
     this.combatContext = {
       sound: this.sound,
       onRunEnd: (victory) => this.finishRun(victory),
+      onToast: (msg) => this.callbacks.onToast(msg),
+    };
+
+    this.ultHooks = {
+      onUltimate: (charId, callout, subtitle) => this.callbacks.onUltimate?.(charId, callout, subtitle),
+      onToast: (msg) => this.callbacks.onToast(msg),
+      onTriggerChest: () => this.triggerUpgradeModal('chest'),
     };
 
     this.input = new InputController(canvas, {
@@ -93,6 +109,7 @@ export class GameEngine {
       isRunning: () => this.world.running,
       onPauseRequest: () => this.callbacks.onPauseRequest(),
       onDodgeRequest: (dx, dy) => triggerPlayerDodge(this.world, this.sound, dx, dy),
+      onUltimateRequest: () => this.triggerUltimate(),
     });
 
     this.debug = new DebugSandbox(this.world, {
@@ -100,7 +117,9 @@ export class GameEngine {
       emitHud: () => this.emitHud(),
       onToast: (msg) => this.callbacks.onToast(msg),
       onOpenLevelUp: () => this.triggerUpgradeModal('level'),
+      onOpenChest: () => this.triggerUpgradeModal('chest'),
       onTriggerDeath: () => this.finishRun(false),
+      onTriggerVictory: () => this.finishRun(true),
     });
 
     this.onResizeBound = () => this.resize();
@@ -168,6 +187,7 @@ export class GameEngine {
     this.lastFrameTime = performance.now();
 
     this.sound.unlock();
+    this.sound.setBossMusic(false);
     this.sound.startMusic();
     void this.ensureRenderer3D();
     if (this.renderer3d) {
@@ -232,8 +252,30 @@ export class GameEngine {
     this.debug.openLevelUp();
   }
 
+  public debugOpenChest(): void {
+    this.debug.openChest();
+  }
+
   public debugTriggerDeath(): void {
     this.debug.triggerDeath();
+  }
+
+  public debugTriggerVictory(): void {
+    this.debug.triggerVictory();
+  }
+
+  public debugChargeUltimate(): void {
+    this.debug.chargeUltimate();
+  }
+
+  public debugSpawnAltar(): void {
+    this.debug.spawnAltarInFront();
+  }
+
+  public triggerUltimate(): void {
+    if (triggerPlayerUltimate(this.world, this.combatContext, this.ultHooks)) {
+      this.emitHud();
+    }
   }
 
   public stopRun(): void {
@@ -285,29 +327,37 @@ export class GameEngine {
   }
 
   private update(dt: number): void {
-    this.world.elapsed += dt;
-    updatePlayerTimersAndRegen(this.world, dt);
+    const worldDt = stepUltimateTimeScale(this.world, dt, this.combatContext);
+    this.world.elapsed += worldDt;
+    updatePlayerTimersAndRegen(this.world, worldDt);
 
-    const move = this.input.getMoveVector();
-    updatePlayerMovement(this.world, dt, move.x, move.y);
+    if (this.world.player.ultTimer <= 0 || this.world.player.ultDetonated) {
+      const move = this.input.getMoveVector();
+      updatePlayerMovement(this.world, worldDt, move.x, move.y);
+    }
 
-    updateWaveDirector(this.world, dt, {
+    updateWaveDirector(this.world, worldDt, {
       sound: this.sound,
       onToast: (msg) => this.callbacks.onToast(msg),
     });
 
-    updateWeapons(this.world, dt, this.combatContext);
-    updateProjectiles(this.world, dt, this.combatContext);
+    updateWeapons(this.world, worldDt, this.combatContext);
+    updateProjectiles(this.world, worldDt, this.combatContext);
     if (this.world.paused) return;
 
-    updateThrownFlasks(this.world, dt, this.combatContext);
-    updateFireZones(this.world, dt, this.combatContext);
-    updateVortices(this.world, dt, this.combatContext);
-
-    updateEnemies(this.world, dt, this.combatContext);
+    updateThrownFlasks(this.world, worldDt, this.combatContext);
+    updateFireZones(this.world, worldDt, this.combatContext);
+    updateVortices(this.world, worldDt, this.combatContext);
+    updateTelegraphs(this.world, worldDt, this.combatContext);
     if (this.world.paused) return;
 
-    updateGemsAndPickups(this.world, dt, {
+    updateAltars(this.world, worldDt, this.combatContext, this.ultHooks);
+    if (this.world.paused) return;
+
+    updateEnemies(this.world, worldDt, this.combatContext);
+    if (this.world.paused) return;
+
+    updateGemsAndPickups(this.world, worldDt, {
       sound: this.sound,
       onToast: (msg) => this.callbacks.onToast(msg),
       onTriggerUpgrade: (reason) => this.triggerUpgradeModal(reason),
@@ -336,8 +386,34 @@ export class GameEngine {
     if (this.world.paused) return;
     this.world.paused = true;
     this.input.clear();
+    this.sound.setBossMusic(false);
     const char = CHARACTER_MAP[this.world.player.characterId];
     const isNewRecord = this.world.elapsed > this.world.saveSnapshot.bestTime;
+    const totalDmg = Array.from(this.world.weaponDamage.values()).reduce((a, b) => a + b, 0) || 1;
+    const damageBreakdown = Array.from(this.world.weaponDamage.entries())
+      .map(([id, damage]) => {
+        if (id.startsWith('ult_')) {
+          const cId = id.replace('ult_', '') as CharacterId;
+          return {
+            id,
+            name: `Ultimate · ${ULTIMATE_NAMES[cId]?.name ?? 'Solsticio'}`,
+            icon: cId,
+            damage: Math.round(damage),
+            share: Math.round((damage / totalDmg) * 100),
+          };
+        }
+        const def = WEAPONS[id as WeaponId];
+        const evolved = this.world.evolvedWeapons.has(id as WeaponId);
+        return {
+          id,
+          name: def ? (evolved ? def.evolvedName ?? def.name : def.name) : id,
+          icon: def ? (evolved ? def.evolvedIcon ?? def.icon : def.icon) : 'eclipse',
+          damage: Math.round(damage),
+          share: Math.round((damage / totalDmg) * 100),
+        };
+      })
+      .sort((a, b) => b.damage - a.damage);
+
     this.emitHud();
     this.callbacks.onRunEnd({
       victory,
@@ -347,6 +423,7 @@ export class GameEngine {
       goldEarned: this.world.runGold,
       characterName: char.name,
       isNewRecord,
+      damageBreakdown,
     });
   }
 

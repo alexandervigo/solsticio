@@ -1,3 +1,4 @@
+import { PASSIVES, WEAPONS } from '../../game/catalog';
 import type { HudSnapshot } from '../../game/types';
 import { formatTime, ROMAN } from '../format';
 import { renderIcon } from '../icons';
@@ -6,6 +7,7 @@ export interface HudViewCallbacks {
   onToggleStudio: () => void;
   onToggleMute: () => void;
   onTogglePause: () => void;
+  onTriggerUltimate: () => void;
 }
 
 export class HudView {
@@ -20,6 +22,9 @@ export class HudView {
   private readonly hudHpText: HTMLElement;
   private readonly hudHpFill: HTMLElement;
   private readonly hudDodgeFill: HTMLElement;
+  private readonly hudUltBtn: HTMLButtonElement;
+  private readonly hudUltFill: HTMLElement;
+  private readonly hudUltText: HTMLElement;
   private readonly hudSlots: HTMLElement;
   private readonly bossBar: HTMLElement;
   private readonly bossName: HTMLElement;
@@ -28,6 +33,8 @@ export class HudView {
   private readonly bossIndicator: HTMLElement;
   private readonly bossIndicatorArrow: HTMLElement;
   private readonly bossIndicatorDist: HTMLElement;
+  private readonly altarIndicator: HTMLElement;
+  private readonly altarIndicatorDist: HTMLElement;
   private readonly btnMute: HTMLButtonElement;
 
   private lastSlotsSignature = '';
@@ -44,6 +51,9 @@ export class HudView {
     this.hudHpText = root.querySelector<HTMLElement>('#hud-hp-text')!;
     this.hudHpFill = root.querySelector<HTMLElement>('#hud-hp-fill')!;
     this.hudDodgeFill = root.querySelector<HTMLElement>('#hud-dodge-fill')!;
+    this.hudUltBtn = root.querySelector<HTMLButtonElement>('#hud-ult-btn')!;
+    this.hudUltFill = root.querySelector<HTMLElement>('#hud-ult-fill')!;
+    this.hudUltText = root.querySelector<HTMLElement>('#hud-ult-text')!;
     this.hudSlots = root.querySelector<HTMLElement>('#hud-slots')!;
     this.bossBar = root.querySelector<HTMLElement>('#boss-bar')!;
     this.bossName = root.querySelector<HTMLElement>('#boss-name')!;
@@ -52,11 +62,14 @@ export class HudView {
     this.bossIndicator = root.querySelector<HTMLElement>('#boss-indicator')!;
     this.bossIndicatorArrow = root.querySelector<HTMLElement>('#boss-indicator-arrow')!;
     this.bossIndicatorDist = root.querySelector<HTMLElement>('#boss-indicator-dist')!;
+    this.altarIndicator = root.querySelector<HTMLElement>('#altar-indicator')!;
+    this.altarIndicatorDist = root.querySelector<HTMLElement>('#altar-indicator-dist')!;
     this.btnMute = root.querySelector<HTMLButtonElement>('#btn-hud-mute')!;
 
     root.querySelector('#btn-hud-studio')!.addEventListener('click', () => callbacks.onToggleStudio());
     this.btnMute.addEventListener('click', () => callbacks.onToggleMute());
     root.querySelector('#btn-hud-pause')!.addEventListener('click', () => callbacks.onTogglePause());
+    this.hudUltBtn.addEventListener('click', () => callbacks.onTriggerUltimate());
   }
 
   public setVisible(visible: boolean): void {
@@ -84,8 +97,39 @@ export class HudView {
     this.hudHpText.textContent = `${snap.hp} / ${snap.maxHp}`;
     this.hudDodgeFill.style.width = `${Math.round(snap.dodgeReady * 100)}%`;
 
+    this.hudUltFill.style.width = `${snap.ultCharge}%`;
+    const ultReady = snap.ultCharge >= 100;
+    this.hudUltBtn.classList.toggle('ds-ult-frame--ready', ultReady);
+    this.hudUltText.textContent = ultReady
+      ? `✦ ${snap.ultName.toUpperCase()} [Q] ✦`
+      : `AURA ${snap.ultCharge}%`;
+
+    this.updateAltarDisplay(snap);
     this.updateBossDisplay(snap);
     this.updateSlots(snap);
+  }
+
+  private updateAltarDisplay(snap: HudSnapshot): void {
+    if (snap.altar && snap.altar.offscreen) {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+      const angle = Math.atan2(snap.altar.screenY - cy, snap.altar.screenX - cx);
+      const padX = w * 0.5 - 56;
+      const padY = h * 0.5 - 64;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const tx = Math.abs(cos) > 1e-4 ? padX / Math.abs(cos) : Infinity;
+      const ty = Math.abs(sin) > 1e-4 ? padY / Math.abs(sin) : Infinity;
+      const t = Math.min(tx, ty);
+      this.altarIndicator.hidden = false;
+      this.altarIndicator.style.left = `${cx + cos * t}px`;
+      this.altarIndicator.style.top = `${cy + sin * t}px`;
+      this.altarIndicatorDist.textContent = `${snap.altar.dist}m`;
+    } else {
+      this.altarIndicator.hidden = true;
+    }
   }
 
   private updateBossDisplay(snap: HudSnapshot): void {
@@ -135,17 +179,48 @@ export class HudView {
 
     this.hudSlots.innerHTML = '';
     for (const w of snap.weapons) {
+      const def = WEAPONS[w.id];
+      const isMaxed = w.evolved || w.level >= w.maxLevel;
       const el = document.createElement('div');
-      el.className = `slot ${w.evolved ? 'slot--evolved' : ''}`;
-      el.title = `${w.name} (${w.evolved ? 'Evolucionada' : `Rango ${ROMAN[w.level] ?? w.level}`})`;
-      el.innerHTML = `${renderIcon(w.icon, 18)}<span class="slot__lvl">${w.evolved ? '★' : (ROMAN[w.level] ?? w.level)}</span>`;
+      el.className = `slot ${w.evolved ? 'slot--evolved' : isMaxed ? 'slot--maxed' : ''}`;
+      el.tabIndex = 0;
+      const statusText = w.evolved
+        ? 'EVOLUCIONADA · NIVEL MÁXIMO'
+        : isMaxed
+          ? `ARMA · NV ${w.level}/${w.maxLevel} (MÁXIMO)`
+          : `ARMA · NV ${w.level}/${w.maxLevel}`;
+      const desc = w.evolved ? (def.evolvedDescription ?? def.description) : def.description;
+      const badgeText = w.evolved ? '★' : isMaxed ? 'MÁX' : (ROMAN[w.level] ?? String(w.level));
+      el.innerHTML = `
+        ${renderIcon(w.icon, 18)}
+        <span class="slot__lvl">${badgeText}</span>
+        <div class="slot__tooltip" role="tooltip">
+          <div class="slot__tooltip-title">${w.name}</div>
+          <div class="slot__tooltip-meta ${isMaxed ? 'slot__tooltip-meta--max' : ''}">${statusText}</div>
+          <div class="slot__tooltip-desc">${desc}</div>
+        </div>
+      `;
       this.hudSlots.appendChild(el);
     }
     for (const p of snap.passives) {
+      const def = PASSIVES[p.id];
+      const isMaxed = p.level >= p.maxLevel;
       const el = document.createElement('div');
-      el.className = 'slot';
-      el.title = `${p.name} (Rango ${ROMAN[p.level] ?? p.level})`;
-      el.innerHTML = `${renderIcon(p.icon, 18)}<span class="slot__lvl">${ROMAN[p.level] ?? p.level}</span>`;
+      el.className = `slot ${isMaxed ? 'slot--maxed' : ''}`;
+      el.tabIndex = 0;
+      const statusText = isMaxed
+        ? `RELIQUIA · NV ${p.level}/${p.maxLevel} (MÁXIMO)`
+        : `RELIQUIA · NV ${p.level}/${p.maxLevel}`;
+      const badgeText = isMaxed ? 'MÁX' : (ROMAN[p.level] ?? String(p.level));
+      el.innerHTML = `
+        ${renderIcon(p.icon, 18)}
+        <span class="slot__lvl">${badgeText}</span>
+        <div class="slot__tooltip" role="tooltip">
+          <div class="slot__tooltip-title">${p.name}</div>
+          <div class="slot__tooltip-meta ${isMaxed ? 'slot__tooltip-meta--max' : ''}">${statusText}</div>
+          <div class="slot__tooltip-desc">${def.description}</div>
+        </div>
+      `;
       this.hudSlots.appendChild(el);
     }
   }

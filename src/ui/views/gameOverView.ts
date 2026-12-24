@@ -1,5 +1,6 @@
 import type { CharacterId, RunSummary } from '../../game/types';
 import { formatTime } from '../format';
+import { renderIcon } from '../icons';
 
 export interface GameOverViewCallbacks {
   onMenu: () => void;
@@ -14,6 +15,7 @@ export class GameOverView {
   private readonly titleEl: HTMLElement;
   private readonly subtitleEl: HTMLElement;
   private readonly kpisEl: HTMLElement;
+  private readonly breakdownEl: HTMLElement;
   private readonly btnEndless: HTMLButtonElement;
   private readonly btnRetry: HTMLButtonElement;
 
@@ -24,6 +26,7 @@ export class GameOverView {
     this.titleEl = root.querySelector<HTMLElement>('#gameover-title')!;
     this.subtitleEl = root.querySelector<HTMLElement>('#gameover-subtitle')!;
     this.kpisEl = root.querySelector<HTMLElement>('#gameover-kpis')!;
+    this.breakdownEl = root.querySelector<HTMLElement>('#gameover-damage-breakdown')!;
     this.btnEndless = root.querySelector<HTMLButtonElement>('#btn-over-endless')!;
     this.btnRetry = root.querySelector<HTMLButtonElement>('#btn-over-retry')!;
 
@@ -65,6 +68,33 @@ export class GameOverView {
         <span class="ceremony-plaque__val">+${summary.goldEarned}</span>
       </div>
     `;
+
+    if (summary.damageBreakdown && summary.damageBreakdown.length > 0) {
+      this.breakdownEl.hidden = false;
+      this.breakdownEl.innerHTML = `
+        <div class="damage-breakdown__title">✦ Registro de Daño por Arma ✦</div>
+        <div class="damage-breakdown__list">
+          ${summary.damageBreakdown
+            .slice(0, 6)
+            .map(
+              (row) => `
+            <div class="damage-row">
+              <div class="damage-row__head">
+                <span class="damage-row__name">${renderIcon(row.icon, 14)} ${row.name}</span>
+                <span class="damage-row__val tabular">${row.damage.toLocaleString('es-AR')} <em>(${row.share}%)</em></span>
+              </div>
+              <div class="damage-row__track">
+                <div class="damage-row__fill" style="width:${Math.max(2, row.share)}%"></div>
+              </div>
+            </div>
+          `
+            )
+            .join('')}
+        </div>
+      `;
+    } else {
+      this.breakdownEl.hidden = true;
+    }
 
     this.btnEndless.hidden = !summary.victory;
 

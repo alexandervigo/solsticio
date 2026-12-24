@@ -46,6 +46,16 @@ const SVG_PATHS: Record<string, string> = {
     '<path d="M9.5 3h5M10.5 3v4.5L5.5 17a2.5 2.5 0 0 0 2.2 3.7h8.6a2.5 2.5 0 0 0 2.2-3.7l-5-9.5V3"/><path d="M7.5 15h9"/>',
   nova:
     '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7" stroke-dasharray="4 2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
+  ember_spears:
+    '<path d="M4 20L19 5M14 5h5v5M7 13l4 4"/>',
+  arcane_orbs:
+    '<circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="8.5" stroke-dasharray="3 3"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/>',
+  miasma:
+    '<path d="M5 16a4 4 0 0 1 1-7.8A5.5 5.5 0 0 1 16.5 7 3.8 3.8 0 0 1 19 14.5"/><circle cx="9" cy="18" r="1.4"/><circle cx="14.5" cy="19" r="1.8"/><circle cx="18" cy="17" r="1.1"/>',
+  acid_vials:
+    '<path d="M8 3h8M10 3v5l-3.5 8a2 2 0 0 0 1.8 3h7.4a2 2 0 0 0 1.8-3L14 8V3"/><circle cx="12" cy="14" r="1.5" fill="currentColor"/>',
+  altar:
+    '<path d="M5 20h14M7 20v-6h10v6M9 14l3-9 3 9M12 2v3"/>',
 
   // Pasivas
   ember_heart:

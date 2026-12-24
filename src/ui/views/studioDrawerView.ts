@@ -9,8 +9,13 @@ export interface StudioDrawerCallbacks {
   onSpawnEnemy: (kind: EnemyKind) => void;
   onToggleGodMode: () => void;
   onOpenLevelUp: () => void;
+  onOpenChest: () => void;
+  onOpenPause: () => void;
   onClearEnemies: () => void;
   onTriggerDeath: () => void;
+  onTriggerVictory: () => void;
+  onChargeUltimate: () => void;
+  onSpawnAltar: () => void;
 }
 
 export class StudioDrawerView {
@@ -44,8 +49,13 @@ export class StudioDrawerView {
 
     this.btnGod.addEventListener('click', () => this.callbacks.onToggleGodMode());
     root.querySelector('#btn-dbg-lvl')!.addEventListener('click', () => this.callbacks.onOpenLevelUp());
+    root.querySelector('#btn-dbg-chest')!.addEventListener('click', () => this.callbacks.onOpenChest());
+    root.querySelector('#btn-dbg-pause')!.addEventListener('click', () => this.callbacks.onOpenPause());
     root.querySelector('#btn-dbg-clear')!.addEventListener('click', () => this.callbacks.onClearEnemies());
     root.querySelector('#btn-dbg-death')!.addEventListener('click', () => this.callbacks.onTriggerDeath());
+    root.querySelector('#btn-dbg-victory')!.addEventListener('click', () => this.callbacks.onTriggerVictory());
+    root.querySelector('#btn-dbg-ult')!.addEventListener('click', () => this.callbacks.onChargeUltimate());
+    root.querySelector('#btn-dbg-altar')!.addEventListener('click', () => this.callbacks.onSpawnAltar());
   }
 
   public isOpen(): boolean {

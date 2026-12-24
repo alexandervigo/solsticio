@@ -9,6 +9,7 @@ export interface AnimateRigOptions {
   attackProgress: number;
   spinProgress?: number;
   dodgeProgress?: number;
+  ultProgress?: number;
   characterId?: CharacterId;
   hitFlash: boolean;
   flashMat: THREE.Material;
@@ -23,6 +24,7 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
     attackProgress,
     spinProgress = 0,
     dodgeProgress = 0,
+    ultProgress = 0,
     characterId,
     hitFlash,
     flashMat,
@@ -34,6 +36,50 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
     if (rig.meshes[i].material !== targetMat) {
       rig.meshes[i].material = targetMat;
     }
+  }
+
+  // Pose cinematográfica de Ultimate (Farmeo de Aura con gesto único)
+  if (ultProgress > 0) {
+    rig.body.scale.set(1, 1, 1);
+    const chargePhase = Math.min(1, ultProgress / 0.48);
+    const releasePhase = Math.max(0, (ultProgress - 0.48) / 0.52);
+    if (characterId === 'lyra') {
+      rig.body.position.y = 0.65 * Math.sin(chargePhase * Math.PI * 0.5) + Math.sin(time * 8) * 0.06;
+      rig.body.rotation.x = -0.14 * chargePhase;
+      rig.body.rotation.y = releasePhase * 0.4;
+      rig.body.rotation.z = 0;
+      if (rig.leftArm) { rig.leftArm.rotation.x = -0.55 * chargePhase; rig.leftArm.rotation.z = 1.25 * chargePhase; }
+      if (rig.rightArm) { rig.rightArm.rotation.x = -0.55 * chargePhase; rig.rightArm.rotation.z = -1.25 * chargePhase; }
+      if (rig.leftLeg) rig.leftLeg.rotation.x = 0.22 * chargePhase;
+      if (rig.rightLeg) rig.rightLeg.rotation.x = -0.18 * chargePhase;
+      if (rig.cape) rig.cape.rotation.x = 0.85 * chargePhase + Math.sin(time * 12) * 0.14;
+    } else if (characterId === 'kael') {
+      const slam = releasePhase > 0 ? 1 : Math.pow(chargePhase, 1.4);
+      rig.body.position.y = -0.22 * slam;
+      rig.body.rotation.x = 0.44 * slam;
+      rig.body.rotation.y = 0;
+      rig.body.rotation.z = 0;
+      if (rig.leftArm) { rig.leftArm.rotation.x = -1.15 * slam; rig.leftArm.rotation.z = 0.25 * slam; }
+      if (rig.rightArm) { rig.rightArm.rotation.x = -1.15 * slam; rig.rightArm.rotation.z = -0.25 * slam; }
+      if (rig.leftLeg) rig.leftLeg.rotation.x = -0.45 * slam;
+      if (rig.rightLeg) rig.rightLeg.rotation.x = 0.45 * slam;
+      if (rig.cape) rig.cape.rotation.x = 1.05 * slam;
+    } else {
+      rig.body.position.y = 0.14 * chargePhase;
+      rig.body.rotation.x = -0.12 * chargePhase + 0.18 * releasePhase;
+      rig.body.rotation.y = releasePhase > 0 ? releasePhase * Math.PI * 2 : -0.35 * chargePhase;
+      rig.body.rotation.z = 0;
+      if (rig.rightArm) {
+        rig.rightArm.rotation.x = releasePhase > 0 ? -1.3 : -2.35 * chargePhase;
+        rig.rightArm.rotation.z = releasePhase > 0 ? -1.25 : -0.25 * chargePhase;
+      }
+      if (rig.leftArm) {
+        rig.leftArm.rotation.x = -0.85 * chargePhase;
+        rig.leftArm.rotation.z = 0.55 * chargePhase;
+      }
+      if (rig.cape) rig.cape.rotation.x = 0.92 * chargePhase + Math.sin(time * 14) * 0.1;
+    }
+    return;
   }
 
   if (dodgeProgress > 0) {

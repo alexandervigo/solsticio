@@ -19,9 +19,17 @@ export interface RenderState3D {
     attackProgress: number;
     spinProgress: number;
     dodgeProgress: number;
+    ultProgress: number;
     hurtFlash: boolean;
     accentColor: string;
   };
+  ultimate: {
+    characterId: CharacterId;
+    progress: number;
+    detonated: boolean;
+  } | null;
+  telegraphs: Array<{ x: number; y: number; radius: number; progress: number }>;
+  altars: Array<{ x: number; y: number; radius: number; progress: number }>;
   orbs: Array<{ x: number; y: number; evolved: boolean }>;
   thrownFlasks: Array<{ x: number; y: number; height: number; progress: number }>;
   beams: Array<{
@@ -78,6 +86,7 @@ export interface RenderState3D {
     color: string;
     fromEnemy: boolean;
     isWave?: boolean;
+    visual?: 'blade' | 'energy_orb' | 'spear' | 'acid' | 'enemy';
   }>;
   slashes: Array<{
     x: number;
@@ -88,7 +97,7 @@ export interface RenderState3D {
     alpha: number;
     evolved: boolean;
   }>;
-  fireZones: Array<{ x: number; y: number; radius: number; alpha: number }>;
+  fireZones: Array<{ x: number; y: number; radius: number; alpha: number; color?: string }>;
   shockwaves: Array<{
     x: number;
     y: number;
@@ -96,7 +105,7 @@ export interface RenderState3D {
     alpha: number;
     color: string;
   }>;
-  bolts: Array<{ x: number; y: number; alpha: number }>;
+  bolts: Array<{ x: number; y: number; alpha: number; seed: number }>;
   gems: Array<{ x: number; y: number; tier: 'small' | 'med' | 'large' }>;
   pickups: Array<{
     x: number;

@@ -35,7 +35,7 @@ export function updateProjectiles(world: WorldState, dt: number, combat: CombatC
       if (proj.hitIds.has(e.id)) continue;
       if (Math.hypot(proj.x - e.x, proj.y - e.y) <= proj.radius + e.radius) {
         proj.hitIds.add(e.id);
-        damageEnemy(world, combat, e, proj.damage, proj.vx, proj.vy, 90);
+        damageEnemy(world, combat, e, proj.damage, proj.vx, proj.vy, 90, proj.sourceId);
         proj.pierce -= 1;
         if (proj.pierce <= 0) {
           world.projectiles.splice(i, 1);
@@ -61,7 +61,7 @@ export function updateThrownFlasks(world: WorldState, dt: number, combat: Combat
 
     if (fl.progress >= 1) {
       combat.sound.playFlask();
-      damageArea(world, combat, fl.targetX, fl.targetY, fl.radius * 0.85, fl.damage * 1.4, 70);
+      damageArea(world, combat, fl.targetX, fl.targetY, fl.radius * 0.85, fl.damage * 1.4, 70, 'flask');
       world.shockwaves.push({
         x: fl.targetX,
         y: fl.targetY,
@@ -79,6 +79,8 @@ export function updateThrownFlasks(world: WorldState, dt: number, combat: Combat
         life: fl.zoneLife,
         maxLife: fl.zoneLife,
         tickTimer: 0.15,
+        color: '#FF4518',
+        sourceId: 'flask',
       });
       spawnParticles(world, fl.targetX, fl.targetY, '#E63C3E', 8);
       world.thrownFlasks.splice(i, 1);
@@ -106,7 +108,7 @@ export function updateVortices(world: WorldState, dt: number, combat: CombatCont
 
     if (v.tickTimer <= 0) {
       v.tickTimer = 0.32;
-      damageArea(world, combat, v.x, v.y, v.radius * 0.72, v.damagePerTick, 0);
+      damageArea(world, combat, v.x, v.y, v.radius * 0.72, v.damagePerTick, 0, 'gravity_well');
     }
 
     if (v.life <= 0) {
@@ -119,7 +121,7 @@ export function updateVortices(world: WorldState, dt: number, combat: CombatCont
         maxLife: 0.28,
         color: v.evolved ? '#F6D38B' : '#56F0D2',
       });
-      damageArea(world, combat, v.x, v.y, v.radius * 0.85, v.damagePerTick * 2.2, 60);
+      damageArea(world, combat, v.x, v.y, v.radius * 0.85, v.damagePerTick * 2.2, 60, 'gravity_well');
       spawnParticles(world, v.x, v.y, '#56F0D2', 12);
       world.vortices.splice(i, 1);
     }
@@ -133,7 +135,7 @@ export function updateFireZones(world: WorldState, dt: number, combat: CombatCon
     f.tickTimer -= dt;
     if (f.tickTimer <= 0) {
       f.tickTimer = 0.35;
-      damageArea(world, combat, f.x, f.y, f.radius, f.damagePerTick, 20);
+      damageArea(world, combat, f.x, f.y, f.radius, f.damagePerTick, 20, f.sourceId ?? 'flask');
     }
     if (f.life <= 0) {
       world.fireZones.splice(i, 1);

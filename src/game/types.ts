@@ -1,18 +1,24 @@
 export type CharacterId = 'vaelen' | 'lyra' | 'kael';
 
 export type WeaponId =
+  // Vaelen (5 exclusivas)
   | 'scythe'
   | 'golden_wave'
   | 'whirlwind'
-  | 'knives'
-  | 'needles'
+  | 'nova'
+  | 'ember_spears'
+  // Lyra (5 exclusivas)
   | 'orbs'
   | 'arcane_beam'
   | 'gravity_well'
   | 'lightning'
+  | 'arcane_orbs'
+  // Kael (5 exclusivas)
   | 'flask'
   | 'alchemical_blast'
-  | 'nova';
+  | 'knives'
+  | 'miasma'
+  | 'acid_vials';
 
 export type PassiveId =
   | 'ember_heart'
@@ -84,7 +90,11 @@ export interface UpgradeChoice {
   icon: string;
   badge: string;
   featured: boolean;
+  currentLevel?: number;
   nextLevel?: number;
+  maxLevel?: number;
+  synergyText?: string;
+  synergyActive?: boolean;
 }
 
 export interface SaveData {
@@ -101,6 +111,9 @@ export interface HudSnapshot {
   hp: number;
   maxHp: number;
   dodgeReady: number; // 0..1
+  ultCharge: number; // 0..100
+  ultActive: boolean;
+  ultName: string;
   xp: number;
   xpNext: number;
   level: number;
@@ -109,8 +122,15 @@ export interface HudSnapshot {
   gold: number;
   fps: number;
   tier: PerformanceTier;
-  weapons: Array<{ id: WeaponId; icon: string; name: string; level: number; evolved: boolean }>;
-  passives: Array<{ id: PassiveId; icon: string; name: string; level: number }>;
+  weapons: Array<{ id: WeaponId; icon: string; name: string; level: number; maxLevel: number; evolved: boolean }>;
+  passives: Array<{ id: PassiveId; icon: string; name: string; level: number; maxLevel: number }>;
+  altar: {
+    progress: number;
+    dist: number;
+    screenX: number;
+    screenY: number;
+    offscreen: boolean;
+  } | null;
   boss: {
     name: string;
     hp: number;
@@ -124,6 +144,14 @@ export interface HudSnapshot {
   } | null;
 }
 
+export interface DamageBreakdownEntry {
+  id: string;
+  name: string;
+  icon: string;
+  damage: number;
+  share: number; // 0..100
+}
+
 export interface RunSummary {
   victory: boolean;
   elapsed: number;
@@ -132,4 +160,5 @@ export interface RunSummary {
   goldEarned: number;
   characterName: string;
   isNewRecord: boolean;
+  damageBreakdown: DamageBreakdownEntry[];
 }

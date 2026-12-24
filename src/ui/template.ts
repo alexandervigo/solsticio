@@ -19,6 +19,10 @@ export function buildAppShellHtml(): string {
               <div class="ds-stamina-frame" title="Esquive [Espacio]">
                 <div class="ds-stamina-fill" id="hud-dodge-fill"></div>
               </div>
+              <button type="button" class="ds-ult-frame" id="hud-ult-btn" title="Ultimate de Farmeo de Aura [Q]">
+                <div class="ds-ult-fill" id="hud-ult-fill"></div>
+                <span class="ds-ult-label tabular" id="hud-ult-text">AURA 0%</span>
+              </button>
               <div class="ds-vitality-meta tabular">
                 <strong id="hud-lvl">NV 1</strong>
                 <span id="hud-hp-text">100 / 100</span>
@@ -67,7 +71,24 @@ export function buildAppShellHtml(): string {
             <span class="boss-indicator__dist tabular" id="boss-indicator-dist">0m</span>
           </div>
         </div>
+
+        <!-- Indicador direccional de Altar de Ceniza fuera de pantalla -->
+        <div id="altar-indicator" class="altar-indicator" hidden aria-hidden="true">
+          <div class="altar-indicator__badge">
+            ${renderIcon('altar', 15)}
+            <span class="boss-indicator__dist tabular" id="altar-indicator-dist">0m</span>
+          </div>
+        </div>
       </section>
+
+      <!-- Banner Cinematográfico de Ultimate (Farmeo de Aura) -->
+      <div id="ult-banner" class="ult-banner" data-open="false" data-char="vaelen" aria-hidden="true">
+        <div class="ult-banner__inner">
+          <div class="ult-banner__eyebrow">✦ DESPERTAR DE AURA ✦</div>
+          <div class="ult-banner__callout" id="ult-banner-callout">I AM ATOMIC</div>
+          <div class="ult-banner__sub" id="ult-banner-sub"></div>
+        </div>
+      </div>
 
       <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
@@ -104,13 +125,24 @@ export function buildAppShellHtml(): string {
           </div>
         </div>
 
-        <div class="studio-group" style="margin-bottom:0;">
+        <div class="studio-group">
           <span class="studio-group__label">Herramientas</span>
           <div class="studio-grid">
             <button type="button" class="studio-chip" id="btn-dbg-god">Invencible: OFF</button>
-            <button type="button" class="studio-chip" id="btn-dbg-lvl">Subir Nivel</button>
             <button type="button" class="studio-chip" id="btn-dbg-clear">Limpiar Arena</button>
+            <button type="button" class="studio-chip" id="btn-dbg-ult">Cargar Ultimate [Q]</button>
+            <button type="button" class="studio-chip" id="btn-dbg-altar">Invocar Altar</button>
+          </div>
+        </div>
+
+        <div class="studio-group" style="margin-bottom:0;">
+          <span class="studio-group__label">Ver Pantallas y Eventos</span>
+          <div class="studio-grid">
+            <button type="button" class="studio-chip" id="btn-dbg-lvl">Subir Nivel</button>
+            <button type="button" class="studio-chip" id="btn-dbg-chest">Cofre / Botín</button>
+            <button type="button" class="studio-chip" id="btn-dbg-pause">Ver Pausa</button>
             <button type="button" class="studio-chip" id="btn-dbg-death">Ver Muerte</button>
+            <button type="button" class="studio-chip" id="btn-dbg-victory" style="grid-column: span 2;">✦ Ver Victoria (Solsticio)</button>
           </div>
         </div>
       </aside>
@@ -195,7 +227,7 @@ export function buildAppShellHtml(): string {
             </div>
             <div class="quiet-records tabular" id="start-records"></div>
             <div class="controls-line">
-              Movimiento: WASD o Flechas · Esquive: Espacio · Pausa: Esc · Elegir mejora: 1, 2 o 3
+              Movimiento: WASD o Flechas · Esquive: Espacio · Ultimate: Q · Pausa: Esc · Elegir mejora: 1, 2 o 3
             </div>
           </footer>
         </div>
@@ -239,6 +271,7 @@ export function buildAppShellHtml(): string {
           <h2 id="gameover-title" class="ceremony-title ceremony-title--defeat">Ceniza Dispersa</h2>
           <p class="ceremony-subtitle" id="gameover-subtitle"></p>
           <div class="ceremony-stats tabular" id="gameover-kpis"></div>
+          <div class="damage-breakdown" id="gameover-damage-breakdown" hidden></div>
           <div class="ceremony-actions">
             <button type="button" class="ds-btn" id="btn-over-menu">Volver al Santuario</button>
             <button type="button" class="ds-btn" id="btn-over-endless" hidden>Seguir en Modo Infinito</button>

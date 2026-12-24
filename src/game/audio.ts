@@ -1,8 +1,10 @@
+import { Howl, Howler } from 'howler';
+
 /**
- * Motor de audio procedural gótico-alquímico (100% Web Audio API).
- * Incluye reverberación de catedral (ConvolverNode), compresor master,
- * síntesis multicapa (ruido filtrado + armónicos metálicos + subgraves)
- * y variación orgánica de tono para evitar sonidos robóticos.
+ * Motor de audio híbrido gótico-alquímico (Howler.js + Web Audio API).
+ * - Reproduce automáticamente cualquier soundtrack en /audio/music/soundtrack.(mp3|ogg|wav)
+ *   y SFX grabados en /audio/sfx/<nombre>.(mp3|ogg|wav) usando Howler.js (con fade y pitch jitter).
+ * - Si un archivo externo no existe, usa el sintetizador procedural con reverb de catedral como respaldo.
  */
 export class SoundEngine {
   private ctx: AudioContext | null = null;
@@ -14,6 +16,17 @@ export class SoundEngine {
   private muted = false;
   private lastPlayed = new Map<string, number>();
   private gemStep = 0;
+
+  // Howler.js: soundtrack externo (exploración + jefe con crossfade) y banco de SFX reales
+  private musicHowl: Howl | null = null;
+  private bossMusicHowl: Howl | null = null;
+  private musicProbeDone = false;
+  private bossProbeDone = false;
+  private customMusicUrl: string | null = null;
+  private customBossUrl: string | null = null;
+  private bossMusicActive = false;
+  private sfxHowls = new Map<string, Howl>();
+  private sfxPreloaded = false;
 
   private musicTimer: number | null = null;
   private musicStep = 0;
@@ -28,6 +41,7 @@ export class SoundEngine {
 
   public setMuted(muted: boolean): void {
     this.muted = muted;
+    Howler.mute(muted);
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.42, this.ctx.currentTime, 0.04);
     }
@@ -84,6 +98,125 @@ export class SoundEngine {
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume();
     }
+    if (!this.sfxPreloaded) {
+      this.sfxPreloaded = true;
+      void this.preloadCustomSfx();
+    }
+  }
+
+  private async preloadCustomSfx(): Promise<void> {
+    const keys = ['slash', 'needle', 'energy', 'lightning', 'flask', 'nova', 'hit', 'crit', 'levelup', 'boss_horn'];
+    const exts = ['mp3', 'ogg', 'wav'];
+    await Promise.all(
+      keys.map(async (key) => {
+        for (const ext of exts) {
+          const url = `/audio/sfx/${key}.${ext}`;
+          try {
+            const res = await fetch(url, { method: 'HEAD' });
+            if (!res.ok) continue;
+            const ct = res.headers.get('content-type') ?? '';
+            if (ct.includes('text/html')) continue;
+            const howl = new Howl({
+              src: [url],
+              preload: true,
+              pool: 8,
+            });
+            this.sfxHowls.set(key, howl);
+            return;
+          } catch {
+            // fallback to procedural synth
+          }
+        }
+      })
+    );
+  }
+
+  private playCustomSfx(key: string, volume = 0.55, pitchJitter = 0.08, _withReverb = true): boolean {
+    const howl = this.sfxHowls.get(key);
+    if (!howl || howl.state() !== 'loaded') return false;
+    const id = howl.play();
+    howl.volume(volume, id);
+    howl.rate(this.jitter(1.0, pitchJitter), id);
+    return true;
+  }
+
+  private async probeCustomMusic(): Promise<string | null> {
+    if (this.musicProbeDone) return this.customMusicUrl;
+    this.musicProbeDone = true;
+    for (const ext of ['mp3', 'ogg', 'wav']) {
+      const url = `/audio/music/soundtrack.${ext}`;
+      try {
+        const res = await fetch(url, { method: 'HEAD' });
+        const ct = res.headers.get('content-type') ?? '';
+        if (res.ok && !ct.includes('text/html')) {
+          this.customMusicUrl = url;
+          return url;
+        }
+      } catch {
+        // ignore
+      }
+    }
+    return null;
+  }
+
+  private async probeBossMusic(): Promise<string | null> {
+    if (this.bossProbeDone) return this.customBossUrl;
+    this.bossProbeDone = true;
+    for (const ext of ['mp3', 'ogg', 'wav']) {
+      const url = `/audio/music/boss.${ext}`;
+      try {
+        const res = await fetch(url, { method: 'HEAD' });
+        const ct = res.headers.get('content-type') ?? '';
+        if (res.ok && !ct.includes('text/html')) {
+          this.customBossUrl = url;
+          return url;
+        }
+      } catch {
+        // ignore
+      }
+    }
+    return null;
+  }
+
+  /** Crossfade suave entre música de exploración y pista de Jefe (/audio/music/boss.*) */
+  public setBossMusic(active: boolean): void {
+    if (this.bossMusicActive === active) return;
+    this.bossMusicActive = active;
+    if (active) {
+      void this.probeBossMusic().then((url) => {
+        if (!url || !this.bossMusicActive) return;
+        if (this.musicHowl && this.musicHowl.playing()) {
+          this.musicHowl.fade(this.musicHowl.volume(), 0, 900);
+        }
+        if (!this.bossMusicHowl) {
+          this.bossMusicHowl = new Howl({
+            src: [url],
+            loop: true,
+            html5: true,
+            volume: 0,
+          });
+        }
+        if (!this.bossMusicHowl.playing()) {
+          const id = this.bossMusicHowl.play();
+          this.bossMusicHowl.fade(0, 0.5, 1100, id);
+        }
+      });
+    } else {
+      if (this.bossMusicHowl && this.bossMusicHowl.playing()) {
+        this.bossMusicHowl.fade(this.bossMusicHowl.volume(), 0, 900);
+        window.setTimeout(() => {
+          if (!this.bossMusicActive && this.bossMusicHowl) this.bossMusicHowl.stop();
+        }, 950);
+      }
+      if (this.musicHowl) {
+        if (!this.musicHowl.playing()) {
+          const id = this.musicHowl.play();
+          this.musicHowl.fade(0, 0.45, 1000, id);
+        } else {
+          this.musicHowl.fade(this.musicHowl.volume(), 0.45, 1000);
+        }
+      }
+    }
   }
 
   private createNoiseBuffer(ctx: AudioContext, seconds: number): AudioBuffer {
@@ -125,12 +258,34 @@ export class SoundEngine {
   }
 
   // =========================================================================
-  // MÚSICA AMBIENTAL GÓTICA (Drone oscuro + campanas litúrgicas espaciadas)
+  // MÚSICA AMBIENTAL GÓTICA (Soundtrack propio con Howler.js o Drone procedural)
   // =========================================================================
   public startMusic(): void {
+    if (this.musicHowl) {
+      if (!this.musicHowl.playing()) {
+        const id = this.musicHowl.play();
+        this.musicHowl.fade(0, 0.45, 1200, id);
+      }
+      return;
+    }
     if (this.musicTimer !== null || !this.ctx || !this.dryBus || !this.reverbBus) return;
 
-    // Drone grave cálido (Re1 + La1 filtrados)
+    void this.probeCustomMusic().then((url) => {
+      if (url) {
+        this.stopProceduralMusic();
+        const howl = new Howl({
+          src: [url],
+          loop: true,
+          html5: true,
+          volume: 0,
+        });
+        this.musicHowl = howl;
+        const id = howl.play();
+        howl.fade(0, 0.45, 1400, id);
+      }
+    });
+
+    // Drone grave cálido (Re1 + La1 filtrados) mientras no haya soundtrack externo
     const now = this.ctx.currentTime;
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
@@ -195,7 +350,7 @@ export class SoundEngine {
     }, 1750);
   }
 
-  public stopMusic(): void {
+  private stopProceduralMusic(): void {
     if (this.musicTimer !== null) {
       window.clearInterval(this.musicTimer);
       this.musicTimer = null;
@@ -219,66 +374,92 @@ export class SoundEngine {
     this.droneGain = null;
   }
 
+  public stopMusic(): void {
+    this.stopProceduralMusic();
+    this.bossMusicActive = false;
+    if (this.musicHowl) {
+      this.musicHowl.stop();
+    }
+    if (this.bossMusicHowl) {
+      this.bossMusicHowl.stop();
+    }
+  }
+
   // =========================================================================
   // SFX DE ARMAS Y COMBATE (Multicapa)
   // =========================================================================
 
-  /** Espadazo / Corte de guadaña (puro barrido aerodinámico de aire + filo seco, CERO pitidos) */
+  /** Espadazo / Corte de guadaña (acero pesado + aire denso + subgrave) */
   public playSlash(evolved = false): void {
     if (!this.canPlay('slash', 110) || !this.ctx || !this.dryBus || !this.reverbBus) return;
+    if (this.playCustomSfx('slash', evolved ? 0.65 : 0.5, 0.08, true)) return;
     const t = this.ctx.currentTime;
 
-    // 1. Barrido de aire denso (bandpass sweeping 380 -> 1700 -> 280 Hz)
-    this.swoosh(t, evolved ? 0.28 : 0.17, this.jitter(360), this.jitter(1750), 260, evolved ? 0.42 : 0.34);
-    // 2. Filo seco de acero cortando el viento (highpass corto y limpio)
-    this.noiseBurst(t + 0.02, 0.065, 'highpass', 3600, 2200, 0.9, evolved ? 0.2 : 0.14, false);
-    // 3. Peso grave del movimiento
+    // 1. Barrido de aire denso con peso
+    this.swoosh(t, evolved ? 0.3 : 0.19, this.jitter(290), this.jitter(1950), 210, evolved ? 0.48 : 0.38);
+    // 2. Filo metálico cortante (resonancia breve de acero)
+    this.noiseBurst(t + 0.015, 0.085, 'bandpass', this.jitter(3400), 1400, 3.2, evolved ? 0.24 : 0.17, true);
+    // 3. Golpe de peso subgrave
+    this.synthTone(t, evolved ? 120 : 105, 38, evolved ? 0.24 : 0.14, 'sine', evolved ? 0.28 : 0.18, true);
     if (evolved) {
-      this.swoosh(t + 0.09, 0.24, 420, 1900, 240, 0.32);
-      this.synthTone(t, 95, 42, 0.22, 'sine', 0.22, true);
+      this.swoosh(t + 0.09, 0.24, 380, 2100, 220, 0.34);
     }
   }
 
-  /** Cuchillos / Agujas (silbido rápido de aire + chasquido metálico breve, cero bips) */
+  /** Cuchillos / Agujas metálicas (silbido afilado + chasquido metálico) */
   public playNeedle(evolved = false): void {
     if (!this.canPlay('needle', 75) || !this.ctx) return;
+    if (this.playCustomSfx('needle', evolved ? 0.52 : 0.42, 0.1, false)) return;
     const t = this.ctx.currentTime;
-    this.swoosh(t, 0.08, 1200, 3200, 900, evolved ? 0.22 : 0.16);
-    this.noiseBurst(t, 0.03, 'highpass', 4800, 3200, 1.2, 0.12, false);
+    this.swoosh(t, 0.09, 1300, 3600, 880, evolved ? 0.25 : 0.19);
+    this.noiseBurst(t, 0.035, 'highpass', 4600, 2800, 1.4, 0.15, false);
   }
 
-  /** Relámpago de Runa (estallido seco + trueno grave en catedral, sin sierra chillona) */
+  /** Bola de energía arcana de Lyra (pulso cristalino + zumbido etéreo) */
+  public playEnergyOrb(evolved = false): void {
+    if (!this.canPlay('energy', 85) || !this.ctx) return;
+    if (this.playCustomSfx('energy', evolved ? 0.55 : 0.44, 0.09, true)) return;
+    const t = this.ctx.currentTime;
+    this.synthTone(t, this.jitter(evolved ? 660 : 540), this.jitter(260), 0.15, 'sine', 0.16, true);
+    this.synthTone(t, this.jitter(evolved ? 1320 : 1080), this.jitter(480), 0.11, 'triangle', 0.08, true);
+    this.swoosh(t, 0.13, 900, 2600, 620, 0.18);
+  }
+
+  /** Relámpago de Runa (chasquido de alto voltaje + trueno retumbante en catedral) */
   public playLightning(): void {
     if (!this.canPlay('lightning', 140) || !this.ctx) return;
+    if (this.playCustomSfx('lightning', 0.68, 0.07, true)) return;
     const t = this.ctx.currentTime;
-    this.noiseBurst(t, 0.045, 'highpass', 3200, 1400, 0.7, 0.32, false);
-    this.noiseBurst(t + 0.02, 0.48, 'lowpass', 420, 62, 1.0, 0.38, true);
-    this.synthTone(t, 120, 38, 0.32, 'sine', 0.26, true);
+    // 1. Chasquido eléctrico inicial (doble impacto agudo)
+    this.noiseBurst(t, 0.038, 'highpass', 3800, 1600, 0.8, 0.42, false);
+    this.noiseBurst(t + 0.045, 0.055, 'bandpass', 2600, 900, 1.4, 0.34, true);
+    // 2. Golpe de presión subgrave
+    this.synthTone(t, 135, 34, 0.42, 'sine', 0.36, true);
+    // 3. Trueno retumbante prolongado con eco de catedral
+    this.noiseBurst(t + 0.03, 0.78, 'lowpass', 380, 48, 0.9, 0.46, true);
+    this.noiseBurst(t + 0.18, 0.65, 'lowpass', 240, 42, 0.7, 0.28, true);
   }
 
-  /** Frasco Carmesí (cristal rompiéndose en micro-chasquidos + llamarada cálida) */
+  /** Frasco Carmesí (cristal rompiéndose + ignición alquímica) */
   public playFlask(): void {
     if (!this.canPlay('flask', 140) || !this.ctx) return;
+    if (this.playCustomSfx('flask', 0.58, 0.08, true)) return;
     const t = this.ctx.currentTime;
-    // Vidrio rompiéndose (micro-ráfagas agudas de ruido filtrado, nunca tonos sinusoidales)
     for (let i = 0; i < 4; i++) {
-      this.noiseBurst(t + i * 0.014, 0.022, 'bandpass', this.jitter(4200 + i * 600, 0.12), 2400, 4.0, 0.14, true);
+      this.noiseBurst(t + i * 0.014, 0.024, 'bandpass', this.jitter(4200 + i * 600, 0.12), 2400, 4.0, 0.16, true);
     }
-    // Llamarada alquímica cálida
-    this.swoosh(t + 0.025, 0.36, 240, 980, 180, 0.34);
-    this.synthTone(t + 0.02, 110, 44, 0.18, 'sine', 0.18, false);
+    this.swoosh(t + 0.025, 0.42, 220, 1080, 160, 0.4);
+    this.synthTone(t + 0.02, 118, 40, 0.22, 'sine', 0.24, true);
   }
 
   /** Onda de Sello (subgrave expansivo + resonancia coral oscura) */
   public playNova(): void {
     if (!this.canPlay('nova', 220) || !this.ctx || !this.dryBus || !this.reverbBus) return;
+    if (this.playCustomSfx('nova', 0.6, 0.06, true)) return;
     const t = this.ctx.currentTime;
 
-    // Capa 1: Impacto subgrave expansivo
-    this.synthTone(t, 145, 36, 0.38, 'sine', 0.32, true);
-    // Capa 2: Presión de aire grave
-    this.noiseBurst(t, 0.32, 'lowpass', 640, 110, 1.5, 0.2, true);
-    // Capa 3: Acorde espectral breve (D3 + A3)
+    this.synthTone(t, 145, 36, 0.38, 'sine', 0.34, true);
+    this.noiseBurst(t, 0.34, 'lowpass', 640, 110, 1.5, 0.24, true);
     this.synthTone(t, 146.83, 142, 0.42, 'triangle', 0.09, true);
     this.synthTone(t, 220.0, 214, 0.42, 'sine', 0.07, true);
   }
@@ -286,15 +467,14 @@ export class SoundEngine {
   /** Impacto físico en enemigo (golpe visceral en carne/armadura + acero en crítico) */
   public playHit(isCrit = false): void {
     if (!this.canPlay(isCrit ? 'crit' : 'hit', isCrit ? 65 : 55) || !this.ctx) return;
+    if (this.playCustomSfx(isCrit ? 'crit' : 'hit', isCrit ? 0.52 : 0.38, 0.12, false)) return;
     const t = this.ctx.currentTime;
 
-    // Golpe sordo visceral
-    this.synthTone(t, this.jitter(isCrit ? 195 : 150), 46, 0.075, 'sine', isCrit ? 0.22 : 0.15, false);
-    this.noiseBurst(t, 0.055, 'bandpass', isCrit ? 1600 : 920, 320, 1.5, isCrit ? 0.16 : 0.11, false);
+    this.synthTone(t, this.jitter(isCrit ? 210 : 155), 42, 0.085, 'sine', isCrit ? 0.26 : 0.18, false);
+    this.noiseBurst(t, 0.06, 'bandpass', isCrit ? 1750 : 960, 300, 1.6, isCrit ? 0.2 : 0.14, false);
 
-    // Crítico: chispazo metálico agudo
     if (isCrit) {
-      this.synthTone(t, this.jitter(2250), 1780, 0.12, 'triangle', 0.09, true);
+      this.synthTone(t, this.jitter(2250), 1780, 0.12, 'triangle', 0.1, true);
     }
   }
 
@@ -336,6 +516,7 @@ export class SoundEngine {
   /** Comunión de Ceniza / Subida de nivel (acorde solemne de órgano y campana en Re menor) */
   public playLevelUp(): void {
     if (!this.canPlay('lvl', 250) || !this.ctx) return;
+    if (this.playCustomSfx('levelup', 0.62, 0.02, true)) return;
     const t = this.ctx.currentTime;
     const chord = [146.83, 220.0, 293.66, 349.23, 440.0]; // Dm9 solemne
     chord.forEach((f, idx) => {
@@ -347,6 +528,7 @@ export class SoundEngine {
   /** Cuerno de guerra + campana al aparecer un Jefe */
   public playBossHorn(): void {
     if (!this.canPlay('boss', 450) || !this.ctx || !this.dryBus || !this.reverbBus) return;
+    if (this.playCustomSfx('boss_horn', 0.7, 0.02, true)) return;
     const t = this.ctx.currentTime;
 
     [73.42, 74.1, 110.0].forEach((f) => {
@@ -517,6 +699,16 @@ export class SoundEngine {
 
   public dispose(): void {
     this.stopMusic();
+    if (this.musicHowl) {
+      this.musicHowl.unload();
+      this.musicHowl = null;
+    }
+    if (this.bossMusicHowl) {
+      this.bossMusicHowl.unload();
+      this.bossMusicHowl = null;
+    }
+    this.sfxHowls.forEach((h) => h.unload());
+    this.sfxHowls.clear();
     if (this.ctx) {
       void this.ctx.close();
       this.ctx = null;
