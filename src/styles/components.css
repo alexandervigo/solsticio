@@ -4024,68 +4024,315 @@ body {
   }
 }
 
-/* Ajuste compacto del selector de personaje en teléfonos en horizontal (ej. iPhone landscape) */
-@media (max-height: 540px) and (min-width: 560px) {
+/* Ajuste compacto total para teléfonos en horizontal (iPhone landscape ~844×390) */
+@media (max-height: 540px) {
+  /* 1) Selector de Personaje: encaje 100% sin scroll ni recortes */
   .start-stage {
-    padding: 8px max(16px, env(safe-area-inset-right, 0px)) 8px max(16px, env(safe-area-inset-left, 0px));
+    padding: 6px max(14px, env(safe-area-inset-right, 0px)) 6px max(14px, env(safe-area-inset-left, 0px)) !important;
+    overflow: hidden;
+  }
+
+  .start-inner {
+    height: 100%;
+    justify-content: space-between;
+  }
+
+  .title-topbar .ds-btn {
+    min-height: 26px;
+    padding: 2px 8px;
+    font-size: 0.6rem;
   }
 
   .title-hero--compact {
-    margin-bottom: 6px;
+    margin-top: -16px;
+    margin-bottom: 4px;
     gap: 2px;
   }
 
+  .title-hero__eyebrow {
+    display: none;
+  }
+
   .title-display--compact {
-    font-size: 1.08rem;
+    font-size: 0.98rem;
+    letter-spacing: 0.16em;
   }
 
   .ribbon-tabs-wrap {
     margin: 2px 0;
+    gap: 10px;
   }
 
   .ribbon-tab {
-    min-width: 112px;
-    min-height: 28px;
-    padding: 3px 14px;
-    font-size: 0.66rem;
+    min-width: 104px;
+    min-height: 24px;
+    padding: 2px 12px;
+    font-size: 0.62rem;
   }
 
   .metaphor-triptych {
-    height: clamp(190px, calc(100dvh - 154px), 320px);
+    flex-direction: row !important;
+    height: clamp(175px, calc(100dvh - 146px), 275px) !important;
     gap: 8px;
   }
 
   .archetype-col {
-    min-height: 180px;
-    padding: 10px;
+    min-height: 0 !important;
+    padding: 8px;
+  }
+
+  .archetype-col__numeral {
+    top: 6px;
+    left: 8px;
+    font-size: 0.68rem;
+  }
+
+  .archetype-col__scrim {
+    margin: 0 -8px -8px !important;
+    padding: 18px 8px 7px !important;
+    gap: 1px;
   }
 
   .archetype-col__name {
-    font-size: 1.02rem;
+    font-size: 0.96rem;
+    letter-spacing: 0.12em;
   }
 
   .archetype-col__title {
-    font-size: 0.82rem;
+    font-size: 0.78rem;
   }
 
   .archetype-col__weapon {
-    font-size: 0.58rem;
-    margin-top: 4px;
-    padding-top: 4px;
+    font-size: 0.54rem;
+    margin-top: 3px;
+    padding-top: 3px;
+    gap: 4px;
+  }
+
+  .archetype-col__weapon svg {
+    width: 11px;
+    height: 11px;
   }
 
   .start-footer {
-    margin-top: 6px;
-    padding-top: 6px;
+    margin-top: 4px !important;
+    padding-top: 4px !important;
+    border-top: 0;
   }
 
-  .ds-btn--parchment {
-    min-height: 36px;
-    padding: 6px 24px;
+  .start-footer__grid {
+    grid-template-columns: 1fr auto 1fr !important;
+    gap: 8px;
+  }
+
+  .quiet-records {
+    gap: 4px 12px;
+    justify-content: flex-start !important;
+  }
+
+  .record-kpi__label {
+    font-size: 0.48rem;
+  }
+
+  .record-kpi__value {
     font-size: 0.72rem;
   }
 
+  .ds-btn--parchment-wrap {
+    padding: 2px;
+  }
+
+  .ds-btn--parchment {
+    min-height: 32px;
+    padding: 4px 20px;
+    font-size: 0.66rem;
+    letter-spacing: 0.16em;
+  }
+
   .controls-kbd {
+    display: none !important;
+  }
+
+  /* 2) Subida de Nivel: 3 cartas completas visibles sin recorte */
+  .levelup-stage {
+    padding: 6px max(12px, env(safe-area-inset-right, 0px)) 6px max(12px, env(safe-area-inset-left, 0px));
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .levelup-header {
+    margin-bottom: 6px;
+  }
+
+  .levelup-title {
+    font-size: 1.25rem;
+    letter-spacing: 0.12em;
+  }
+
+  .levelup-sub {
+    font-size: 0.6rem;
+    margin-top: 2px;
+  }
+
+  .levelup-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 10px;
+    padding: 0 6px;
+  }
+
+  .skew-card {
+    min-height: 0 !important;
+    max-height: calc(100dvh - 82px);
+    transform: skewX(-3deg) translateY(12px) scale(0.96);
+  }
+
+  .levelup-stage[data-open='true'] .skew-card {
+    transform: skewX(-3deg) translateY(0) scale(1);
+  }
+
+  .skew-card__art-box {
+    min-height: 68px;
+    padding: 20px 6px 6px;
+    gap: 4px;
+    flex: 0 0 auto;
+  }
+
+  .skew-card__level-badge {
+    top: 5px;
+    padding: 2px 6px;
+    font-size: 0.52rem;
+  }
+
+  .skew-card__sigil-wrap {
+    width: 46px;
+    height: 46px;
+  }
+
+  .skew-card__sigil-wrap svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  .skew-card__ribbon {
+    padding: 4px 8px;
+  }
+
+  .skew-card__title {
+    font-size: 0.78rem;
+    letter-spacing: 0.08em;
+  }
+
+  .skew-card__body {
+    padding: 6px 8px;
+    gap: 4px;
+  }
+
+  .skew-card__desc {
+    font-size: 0.74rem;
+    line-height: 1.22;
+  }
+
+  .skew-card__synergy {
+    padding: 3px 5px;
+    font-size: 0.52rem;
+  }
+
+  .skew-card__footer {
+    padding: 4px 6px;
+    font-size: 0.54rem;
+  }
+
+  .levelup-hints {
     display: none;
+  }
+
+  /* 3) Pantalla de Pausa: panel horizontal compacto en 2 columnas (0 recortes) */
+  .pause-stage {
+    padding: 8px max(14px, env(safe-area-inset-right, 0px)) 8px max(14px, env(safe-area-inset-left, 0px));
+    align-items: center;
+    justify-content: center;
+  }
+
+  .pause-panel {
+    width: min(680px, 100%);
+    max-height: calc(100dvh - 16px);
+    padding: 12px 18px;
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    grid-template-rows: auto auto 1fr;
+    column-gap: 18px;
+    row-gap: 6px;
+    align-items: center;
+    text-align: left;
+    overflow-y: auto;
+  }
+
+  .pause-panel .title-crest,
+  .pause-panel .eyebrow {
+    display: none;
+  }
+
+  .pause-panel #pause-title {
+    grid-column: 1 / -1;
+    font-size: 1.25rem !important;
+    margin: 0 !important;
+    text-align: center;
+  }
+
+  .pause-summary {
+    grid-column: 1 / -1;
+    margin: 0 0 4px !important;
+    padding: 4px 0 !important;
+    font-size: 0.64rem;
+    justify-content: center;
+  }
+
+  .pause-audio-box {
+    grid-column: 1;
+    margin: 0 !important;
+    padding: 8px 10px !important;
+    gap: 6px;
+  }
+
+  .pause-audio-box .audio-slider-label {
+    font-size: 0.62rem;
+  }
+
+  .pause-audio-box .quality-group {
+    padding-top: 5px;
+    gap: 4px;
+  }
+
+  .pause-audio-box .quality-seg__btn {
+    padding: 4px 2px;
+    font-size: 0.56rem;
+  }
+
+  .pause-actions {
+    grid-column: 2;
+    margin: 0 !important;
+    gap: 6px !important;
+  }
+
+  .pause-actions .ds-btn,
+  .pause-actions .ds-btn--parchment {
+    min-height: 32px;
+    padding: 5px 12px;
+    font-size: 0.64rem;
+  }
+
+  /* 4) Victoria / Derrota: compacto y scrolleable si hace falta */
+  .ceremony-stage {
+    padding: 8px;
+  }
+
+  .ceremony-card {
+    max-height: calc(100dvh - 16px);
+    padding: 14px 18px;
+    overflow-y: auto;
+  }
+
+  .ceremony-title {
+    font-size: 1.65rem;
   }
 }
