@@ -602,9 +602,9 @@ function buildLyraRig(
   hipBelt.position.y = 0.01;
   torso.add(waistBelt, hipBelt);
 
-  const cape = makePivot(0, 0.6, -0.1);
-  const cloakBack = makeDrapedSheet(0.56, 0.96, 1.42, 0.2, 0.04, false, m.jadeCloth);
-  cloakBack.position.set(0, 0, -0.05);
+  const cape = makePivot(0, 0.6, -0.09);
+  const cloakBack = makeDrapedSheet(0.54, 0.94, 1.42, 0.16, 0.035, false, m.jadeCloth);
+  cloakBack.position.set(0, 0, -0.02);
   cape.add(cloakBack);
   torso.add(cape);
 
@@ -621,8 +621,9 @@ function buildLyraRig(
   hairCap.rotation.x = -0.34;
   head.add(hairCap);
 
-  const hair = makePivot(0, 0.04, -0.1);
-  const hairVeil = makeDrapedSheet(0.4, 0.5, 0.52, 0.12, 0.03, false, m.silverHair);
+  const hair = makePivot(0, 0.04, -0.155);
+  const hairVeil = makeDrapedSheet(0.38, 0.48, 0.52, 0.1, 0.025, false, m.silverHair);
+  hairVeil.position.set(0, 0, -0.025);
   hair.add(hairVeil);
   head.add(hair);
 

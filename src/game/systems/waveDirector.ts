@@ -75,6 +75,9 @@ export function updateWaveDirector(
   dt: number,
   hooks: WaveDirectorHooks
 ): void {
+  // En la zona del Jefe Final, pausar oleadas comunes para duelo puro contra el Arconte
+  if (world.bossArena?.active) return;
+
   const d = world.director;
   const minutes = world.elapsed / 60;
   const waveIdx = Math.floor(minutes) + 1;
@@ -93,8 +96,8 @@ export function updateWaveDirector(
     hooks.onToast('¡CAMPEÓN DE OBSIDIANA APARECE!');
   }
 
-  // Jefe final a los 5:00 (300s)
-  if (!d.bossSpawned && world.elapsed >= 300) {
+  // Jefe final a los 5:00 (300s) si aún no se invocó vía los 3 pilares
+  if (!d.bossSpawned && !d.ritualSpawned && world.elapsed >= 300) {
     d.bossSpawned = true;
     spawnEnemy(world, 'boss', minutes);
     hooks.sound.playBossHorn();

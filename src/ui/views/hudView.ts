@@ -36,6 +36,7 @@ export class HudView {
   private readonly altarIndicator: HTMLElement;
   private readonly altarIndicatorDist: HTMLElement;
   private readonly btnMute: HTMLButtonElement;
+  private readonly lowHpVeil: HTMLElement;
 
   private lastSlotsSignature = '';
 
@@ -65,6 +66,7 @@ export class HudView {
     this.altarIndicator = root.querySelector<HTMLElement>('#altar-indicator')!;
     this.altarIndicatorDist = root.querySelector<HTMLElement>('#altar-indicator-dist')!;
     this.btnMute = root.querySelector<HTMLButtonElement>('#btn-hud-mute')!;
+    this.lowHpVeil = root.querySelector<HTMLElement>('#low-hp-veil')!;
 
     root.querySelector('#btn-hud-studio')!.addEventListener('click', () => callbacks.onToggleStudio());
     this.btnMute.addEventListener('click', () => callbacks.onToggleMute());
@@ -74,7 +76,11 @@ export class HudView {
 
   public setVisible(visible: boolean): void {
     this.hudEl.hidden = !visible;
-    if (!visible) this.lastSlotsSignature = '';
+    if (!visible) {
+      this.lastSlotsSignature = '';
+      this.lowHpVeil.style.setProperty('--low-hp', '0');
+      this.lowHpVeil.dataset.critical = 'false';
+    }
   }
 
   public setCharacter(id: CharacterId): void {
@@ -100,6 +106,11 @@ export class HudView {
     this.hudHpFill.style.width = `${hpPct}%`;
     this.hudHpText.textContent = `${snap.hp} / ${snap.maxHp}`;
     this.hudDodgeFill.style.width = `${Math.round(snap.dodgeReady * 100)}%`;
+
+    // Sensación de vida crítica: desaturación grisácea y viñeteado pulsante por debajo del 38% de HP
+    const lowIntensity = hpPct < 38 ? Math.min(1, (38 - hpPct) / 28) : 0;
+    this.lowHpVeil.style.setProperty('--low-hp', lowIntensity.toFixed(3));
+    this.lowHpVeil.dataset.critical = lowIntensity > 0.02 ? 'true' : 'false';
 
     this.hudUltFill.style.width = `${snap.ultCharge}%`;
     const ultReady = snap.ultCharge >= 100;

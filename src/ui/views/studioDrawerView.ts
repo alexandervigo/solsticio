@@ -20,6 +20,11 @@ export interface StudioDrawerCallbacks {
   onTriggerVictory: () => void;
   onChargeUltimate: () => void;
   onSpawnAltar: () => void;
+  onSpawnRitual: () => void;
+  onSpawnBossPortal: () => void;
+  onTriggerBossIntro: () => void;
+  onTriggerBossPhase2: () => void;
+  onToggleLowHp: () => void;
 }
 
 export class StudioDrawerView {
@@ -66,6 +71,11 @@ export class StudioDrawerView {
     root.querySelector('#btn-dbg-victory')!.addEventListener('click', () => this.callbacks.onTriggerVictory());
     root.querySelector('#btn-dbg-ult')!.addEventListener('click', () => this.callbacks.onChargeUltimate());
     root.querySelector('#btn-dbg-altar')!.addEventListener('click', () => this.callbacks.onSpawnAltar());
+    root.querySelector('#btn-dbg-ritual')!.addEventListener('click', () => this.callbacks.onSpawnRitual());
+    root.querySelector('#btn-dbg-portal')!.addEventListener('click', () => this.callbacks.onSpawnBossPortal());
+    root.querySelector('#btn-dbg-bossintro')!.addEventListener('click', () => this.callbacks.onTriggerBossIntro());
+    root.querySelector('#btn-dbg-bossphase2')!.addEventListener('click', () => this.callbacks.onTriggerBossPhase2());
+    root.querySelector('#btn-dbg-lowhp')!.addEventListener('click', () => this.callbacks.onToggleLowHp());
   }
 
   public isOpen(): boolean {

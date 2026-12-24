@@ -38,10 +38,15 @@ export function mountApp(root: HTMLElement): () => void {
 
   const canvas = root.querySelector<HTMLCanvasElement>('#game-canvas')!;
   const toastEl = root.querySelector<HTMLElement>('#toast')!;
+  const ultLetterbox = root.querySelector<HTMLElement>('#ult-letterbox')!;
   const ultBanner = root.querySelector<HTMLElement>('#ult-banner')!;
+  const ultBannerPortrait = root.querySelector<HTMLImageElement>('#ult-banner-portrait')!;
   const ultBannerCallout = root.querySelector<HTMLElement>('#ult-banner-callout')!;
   const ultBannerSub = root.querySelector<HTMLElement>('#ult-banner-sub')!;
   const ultImpactFrame = root.querySelector<HTMLElement>('#ult-impact-frame')!;
+  const bossIntroBanner = root.querySelector<HTMLElement>('#boss-intro-banner')!;
+  const bossIntroTitle = root.querySelector<HTMLElement>('#boss-intro-title')!;
+  const bossIntroEyebrow = root.querySelector<HTMLElement>('#boss-intro-eyebrow')!;
   let ultBannerTimer: number | null = null;
   let ultImpactTimer: number | null = null;
 
@@ -52,16 +57,20 @@ export function mountApp(root: HTMLElement): () => void {
     onRunEnd: (summary) => openGameOver(summary),
     onPauseRequest: () => togglePause(),
     onUltimate: (charId, callout, subtitle) => {
+      ultLetterbox.dataset.open = 'true';
       ultBanner.dataset.char = charId;
+      ultBannerPortrait.src = `/portraits/${charId}.webp`;
       ultBannerCallout.textContent = callout;
       ultBannerSub.textContent = subtitle;
       ultBanner.dataset.open = 'true';
       if (ultBannerTimer !== null) window.clearTimeout(ultBannerTimer);
       ultBannerTimer = window.setTimeout(() => {
         ultBanner.dataset.open = 'false';
-      }, charId === 'lyra' ? 2300 : 1600);
+      }, charId === 'lyra' ? 2150 : 1750);
     },
     onUltimateImpact: (charId) => {
+      ultLetterbox.dataset.open = 'false';
+      ultBanner.dataset.open = 'false';
       ultImpactFrame.dataset.char = charId;
       ultImpactFrame.dataset.active = 'false';
       void ultImpactFrame.offsetWidth;
@@ -69,7 +78,17 @@ export function mountApp(root: HTMLElement): () => void {
       if (ultImpactTimer !== null) window.clearTimeout(ultImpactTimer);
       ultImpactTimer = window.setTimeout(() => {
         ultImpactFrame.dataset.active = 'false';
-      }, 220);
+      }, 240);
+    },
+    onBossIntroStart: (bossName, bossTitle) => {
+      ultLetterbox.dataset.open = 'true';
+      bossIntroTitle.textContent = bossName;
+      bossIntroEyebrow.textContent = `✦ ${bossTitle.toUpperCase()} ✦`;
+      bossIntroBanner.dataset.open = 'true';
+    },
+    onBossIntroEnd: () => {
+      ultLetterbox.dataset.open = 'false';
+      bossIntroBanner.dataset.open = 'false';
     },
   });
 
@@ -194,6 +213,11 @@ export function mountApp(root: HTMLElement): () => void {
     onTriggerVictory: () => engine.debugTriggerVictory(),
     onChargeUltimate: () => engine.debugChargeUltimate(),
     onSpawnAltar: () => engine.debugSpawnAltar(),
+    onSpawnRitual: () => engine.debugSpawnRitualPillars(),
+    onSpawnBossPortal: () => engine.debugSpawnBossPortal(),
+    onTriggerBossIntro: () => engine.debugTriggerBossIntro(),
+    onTriggerBossPhase2: () => engine.debugTriggerBossPhase2(),
+    onToggleLowHp: () => engine.debugToggleLowHp(),
   });
 
   function syncAllMuteButtons(): void {
@@ -436,8 +460,11 @@ export function mountApp(root: HTMLElement): () => void {
   titleView.setVisible(true);
   // Intenta iniciar el soundtrack de menú inmediatamente (y se desbloquea en el primer gesto si el navegador lo pausa)
   sound.startMenuMusic();
+  // Precargar el motor 3D en segundo plano mientras el jugador está en la portada/selector
+  const preloadTimer = window.setTimeout(() => engine.preloadRenderer3D(), 350);
 
   return () => {
+    window.clearTimeout(preloadTimer);
     window.removeEventListener('keydown', onWindowKeyDown);
     window.removeEventListener('pointerdown', onFirstPointerDown);
     titleView.dispose();

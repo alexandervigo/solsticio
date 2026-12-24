@@ -1,7 +1,8 @@
 import { ULTIMATE_NAMES } from '../catalog';
 import { resolveCathedralCollisions } from '../core/cathedralLayout';
-import type { Enemy, Gem } from '../core/entities';
+import type { BossAttackPattern, Enemy, Gem } from '../core/entities';
 import type { WorldState } from '../core/worldState';
+import { spawnRitualPillars, type BossRitualHooks } from './bossRitualSystem';
 import {
   damagePlayer,
   spawnParticles,
@@ -9,7 +10,12 @@ import {
   type CombatContext,
 } from './combatSystem';
 
-function handleEnemyDeath(world: WorldState, combat: CombatContext, e: Enemy): void {
+function handleEnemyDeath(
+  world: WorldState,
+  combat: CombatContext,
+  e: Enemy,
+  ritualHooks?: BossRitualHooks
+): void {
   world.kills++;
   const p = world.player;
   if (p.ultTimer <= 0) {
@@ -41,19 +47,260 @@ function handleEnemyDeath(world: WorldState, combat: CombatContext, e: Enemy): v
 
   if (e.kind === 'miniboss') {
     world.pickups.push({ x: e.x, y: e.y, kind: 'chest', value: 1, bob: 0 });
-    triggerShake(world, 0.18, 6);
+    triggerShake(world, 0.22, 6.5);
+    // Al vencer al minijefe, habilitar los 3 pilares rituales (verde, morado y rojo)
+    if (!world.director.ritualSpawned && !world.director.bossSpawned && ritualHooks) {
+      spawnRitualPillars(world, e.x, e.y, combat, ritualHooks);
+    }
   }
 
   if (e.kind === 'boss') {
     combat.sound.setBossMusic(false);
+    if (world.bossArena) world.bossArena.active = false;
     if (!world.endlessMode) {
-      triggerShake(world, 0.3, 9);
+      triggerShake(world, 0.35, 10);
       combat.onRunEnd(true);
     }
   }
 }
 
-export function updateEnemies(world: WorldState, dt: number, combat: CombatContext): void {
+const BOSS_PATTERNS: BossAttackPattern[] = [
+  'spiral_barrage',
+  'ash_slams',
+  'eclipse_dash',
+  'solar_cross',
+];
+
+function updateBossAI(
+  world: WorldState,
+  e: Enemy,
+  dt: number,
+  dx: number,
+  dy: number,
+  dist: number,
+  combat: CombatContext
+): void {
+  const px = world.player.x;
+  const py = world.player.y;
+
+  // Transición a Fase 2 por debajo del 50% de vida
+  const prevPhase = e.bossPhase ?? 1;
+  if (prevPhase === 1 && e.hp <= e.maxHp * 0.5) {
+    e.bossPhase = 2;
+    e.speed *= 1.18;
+    combat.sound.playBossHorn();
+    triggerShake(world, 0.4, 9);
+    world.shockwaves.push({
+      x: e.x,
+      y: e.y,
+      radius: 20,
+      maxRadius: 340,
+      life: 0.75,
+      maxLife: 0.75,
+      color: '#E11D48',
+    });
+    spawnParticles(world, e.x, e.y, '#F59E0B', 28);
+    combat.onToast?.('✦ FASE II — FURIA DEL ÚLTIMO ECLIPSE ✦');
+  }
+
+  const phase2 = (e.bossPhase ?? 1) === 2;
+  const pattern = e.bossPattern ?? 'idle';
+  e.bossPatternTimer = (e.bossPatternTimer ?? 1.5) - dt;
+
+  // Movimiento durante embestida vs persecución majestuosa
+  if (e.bossDashing) {
+    const dashSpeed = phase2 ? 490 : 420;
+    e.x += (e.bossDashDirX ?? 1) * dashSpeed * dt;
+    e.y += (e.bossDashDirY ?? 0) * dashSpeed * dt;
+    // Dejar estela de fuego al embestir
+    if (Math.random() < dt * 16) {
+      world.fireZones.push({
+        x: e.x,
+        y: e.y,
+        radius: 42,
+        damagePerTick: 8,
+        life: 2.2,
+        maxLife: 2.2,
+        tickTimer: 0.35,
+        color: '#FF5A1F',
+      });
+    }
+  } else {
+    const speedFactor = pattern === 'idle' ? 1.0 : 0.42;
+    e.x += ((dx / dist) * e.speed * speedFactor + e.vx) * dt;
+    e.y += ((dy / dist) * e.speed * speedFactor + e.vy) * dt;
+  }
+
+  // Contener al Jefe dentro del anillo sagrado si está en Boss Arena
+  if (world.bossArena?.active) {
+    const adx = e.x - world.bossArena.centerX;
+    const ady = e.y - world.bossArena.centerY;
+    const ad = Math.hypot(adx, ady);
+    const maxR = world.bossArena.radius - e.radius;
+    if (ad > maxR && ad > 0.01) {
+      e.x = world.bossArena.centerX + (adx / ad) * maxR;
+      e.y = world.bossArena.centerY + (ady / ad) * maxR;
+    }
+  }
+
+  if (e.bossPatternTimer > 0) return;
+
+  const step = e.bossPatternStep ?? 0;
+
+  if (pattern === 'idle') {
+    // Elegir el siguiente patrón de ataque cíclicamente (evita repetir el mismo)
+    const nextIdx = (step % BOSS_PATTERNS.length);
+    const nextPattern = BOSS_PATTERNS[nextIdx];
+    e.bossPattern = nextPattern;
+    e.bossPatternStep = 0;
+    e.bossDashing = false;
+    e.bossPatternTimer = 0.25;
+    return;
+  }
+
+  if (pattern === 'spiral_barrage') {
+    // Patrón 1: Corona de Solsticio (3 oleadas rotatorias de orbes)
+    const waves = phase2 ? 4 : 3;
+    const count = phase2 ? 12 : 9;
+    const baseAng = Math.atan2(dy, dx) + step * 0.34;
+    for (let k = 0; k < count; k++) {
+      const a = baseAng + (Math.PI * 2 * k) / count;
+      world.projectiles.push({
+        x: e.x,
+        y: e.y,
+        vx: Math.cos(a) * (phase2 ? 215 : 185),
+        vy: Math.sin(a) * (phase2 ? 215 : 185),
+        radius: 8,
+        damage: 16,
+        pierce: 1,
+        life: 3.6,
+        maxLife: 3.6,
+        color: step % 2 === 0 ? '#F59E0B' : '#FB7185',
+        fromEnemy: true,
+        hitIds: new Set(),
+      });
+    }
+    combat.sound.playNova();
+    e.bossPatternStep = step + 1;
+    if (e.bossPatternStep >= waves) {
+      e.bossPattern = 'idle';
+      e.bossPatternStep = 1;
+      e.bossPatternTimer = phase2 ? 1.25 : 1.7;
+    } else {
+      e.bossPatternTimer = phase2 ? 0.42 : 0.56;
+    }
+    return;
+  }
+
+  if (pattern === 'ash_slams') {
+    // Patrón 2: Juicio de Ceniza (pilares telegrafiados prediciendo el movimiento del héroe)
+    const slams = phase2 ? 5 : 3;
+    world.telegraphs.push({
+      x: px + world.player.vx * 0.28 + (Math.random() - 0.5) * 38,
+      y: py + world.player.vy * 0.28 + (Math.random() - 0.5) * 38,
+      radius: phase2 ? 114 : 102,
+      timer: phase2 ? 0.78 : 0.92,
+      maxTimer: phase2 ? 0.78 : 0.92,
+      damage: 28,
+    });
+    e.bossPatternStep = step + 1;
+    if (e.bossPatternStep >= slams) {
+      e.bossPattern = 'idle';
+      e.bossPatternStep = 2;
+      e.bossPatternTimer = phase2 ? 1.35 : 1.8;
+    } else {
+      e.bossPatternTimer = phase2 ? 0.34 : 0.46;
+    }
+    return;
+  }
+
+  if (pattern === 'eclipse_dash') {
+    // Patrón 3: Embestida del Eclipse (carga telegrafiada -> dash veloz con fuego -> tajo final)
+    if (step === 0) {
+      const ang = Math.atan2(dy, dx);
+      e.bossDashDirX = Math.cos(ang);
+      e.bossDashDirY = Math.sin(ang);
+      e.bossDashing = false;
+      world.shockwaves.push({
+        x: e.x,
+        y: e.y,
+        radius: 16,
+        maxRadius: 150,
+        life: 0.45,
+        maxLife: 0.45,
+        color: '#E11D48',
+      });
+      combat.sound.playSlash(true);
+      e.bossPatternStep = 1;
+      e.bossPatternTimer = phase2 ? 0.48 : 0.62;
+    } else if (step === 1) {
+      e.bossDashing = true;
+      triggerShake(world, 0.2, 5.5);
+      e.bossPatternStep = 2;
+      e.bossPatternTimer = 0.54;
+    } else {
+      e.bossDashing = false;
+      world.shockwaves.push({
+        x: e.x,
+        y: e.y,
+        radius: 18,
+        maxRadius: 185,
+        life: 0.48,
+        maxLife: 0.48,
+        color: '#F59E0B',
+      });
+      world.telegraphs.push({
+        x: e.x,
+        y: e.y,
+        radius: 135,
+        timer: 0.42,
+        maxTimer: 0.42,
+        damage: 26,
+      });
+      combat.sound.playNova();
+      e.bossPattern = 'idle';
+      e.bossPatternStep = 3;
+      e.bossPatternTimer = phase2 ? 1.3 : 1.75;
+    }
+    return;
+  }
+
+  if (pattern === 'solar_cross') {
+    // Patrón 4: Cruz Solar (explosiones en cruz cardinal / octogonal + ráfaga radial)
+    const arms = phase2 ? 8 : 4;
+    const baseRot = step * (Math.PI / 4);
+    for (let k = 0; k < arms; k++) {
+      const ang = baseRot + (Math.PI * 2 * k) / arms;
+      for (let ring = 1; ring <= 2; ring++) {
+        const d = ring * 135;
+        world.telegraphs.push({
+          x: e.x + Math.cos(ang) * d,
+          y: e.y + Math.sin(ang) * d,
+          radius: 76,
+          timer: 0.72 + ring * 0.14,
+          maxTimer: 0.72 + ring * 0.14,
+          damage: 24,
+        });
+      }
+    }
+    combat.sound.playBossHorn();
+    e.bossPatternStep = step + 1;
+    if (e.bossPatternStep >= (phase2 ? 2 : 1)) {
+      e.bossPattern = 'idle';
+      e.bossPatternStep = 0;
+      e.bossPatternTimer = phase2 ? 1.55 : 2.0;
+    } else {
+      e.bossPatternTimer = 1.05;
+    }
+  }
+}
+
+export function updateEnemies(
+  world: WorldState,
+  dt: number,
+  combat: CombatContext,
+  ritualHooks?: BossRitualHooks
+): void {
   const px = world.player.x;
   const py = world.player.y;
 
@@ -62,7 +309,7 @@ export function updateEnemies(world: WorldState, dt: number, combat: CombatConte
     if (e.hitFlash > 0) e.hitFlash -= dt;
 
     if (e.hp <= 0) {
-      handleEnemyDeath(world, combat, e);
+      handleEnemyDeath(world, combat, e, ritualHooks);
       world.enemies.splice(i, 1);
       if (world.paused) return;
       continue;
@@ -80,77 +327,55 @@ export function updateEnemies(world: WorldState, dt: number, combat: CombatConte
       continue;
     }
 
-    const moveFactor = e.kind === 'cultist' && dist < 240 ? 0.35 : 1;
-    const nx = e.x + ((dx / dist) * e.speed * moveFactor + e.vx) * dt;
-    const ny = e.y + ((dy / dist) * e.speed * moveFactor + e.vy) * dt;
-    const isFloating = e.kind === 'wisp' || e.kind === 'wraith';
-    const resolved = resolveCathedralCollisions(nx, ny, e.radius * 0.72, !isFloating);
-    e.x = resolved.x;
-    e.y = resolved.y;
-    const drag = Math.pow(0.04, dt);
-    e.vx *= drag;
-    e.vy *= drag;
+    if (e.kind === 'boss') {
+      updateBossAI(world, e, dt, dx, dy, dist, combat);
+      const drag = Math.pow(0.04, dt);
+      e.vx *= drag;
+      e.vy *= drag;
+    } else {
+      const moveFactor = e.kind === 'cultist' && dist < 240 ? 0.35 : 1;
+      const nx = e.x + ((dx / dist) * e.speed * moveFactor + e.vx) * dt;
+      const ny = e.y + ((dy / dist) * e.speed * moveFactor + e.vy) * dt;
+      const isFloating = e.kind === 'wisp' || e.kind === 'wraith';
+      const resolved = resolveCathedralCollisions(nx, ny, e.radius * 0.72, !isFloating);
+      e.x = resolved.x;
+      e.y = resolved.y;
+      const drag = Math.pow(0.04, dt);
+      e.vx *= drag;
+      e.vy *= drag;
 
-    // Ataques a distancia y telegrafiados de cultista, campeones y jefe
-    if (e.kind === 'cultist' || e.kind === 'boss' || e.kind === 'miniboss') {
-      e.shootTimer -= dt;
-      if (e.shootTimer <= 0 && dist < 540) {
-        if (e.kind === 'cultist') {
-          e.shootTimer = 3.2;
-          const ang = Math.atan2(dy, dx);
-          world.projectiles.push({
-            x: e.x,
-            y: e.y,
-            vx: Math.cos(ang) * 195,
-            vy: Math.sin(ang) * 195,
-            radius: 6,
-            damage: 12,
-            pierce: 1,
-            life: 3.0,
-            maxLife: 3.0,
-            color: '#E11D48',
-            fromEnemy: true,
-            hitIds: new Set(),
-          });
-        } else if (e.kind === 'miniboss') {
-          e.shootTimer = 3.6;
-          world.telegraphs.push({
-            x: px + world.player.vx * 0.25,
-            y: py + world.player.vy * 0.25,
-            radius: 92,
-            timer: 0.85,
-            maxTimer: 0.85,
-            damage: 24,
-          });
-        } else {
-          e.shootTimer = 2.6;
-          const ringCount = 10;
-          const baseAng = Math.atan2(dy, dx);
-          for (let k = 0; k < ringCount; k++) {
-            const a = baseAng + (Math.PI * 2 * k) / ringCount;
+      // Ataques a distancia y telegrafiados de cultista y campeones
+      if (e.kind === 'cultist' || e.kind === 'miniboss') {
+        e.shootTimer -= dt;
+        if (e.shootTimer <= 0 && dist < 540) {
+          if (e.kind === 'cultist') {
+            e.shootTimer = 3.2;
+            const ang = Math.atan2(dy, dx);
             world.projectiles.push({
               x: e.x,
               y: e.y,
-              vx: Math.cos(a) * 185,
-              vy: Math.sin(a) * 185,
-              radius: 7,
-              damage: 16,
+              vx: Math.cos(ang) * 195,
+              vy: Math.sin(ang) * 195,
+              radius: 6,
+              damage: 12,
               pierce: 1,
-              life: 3.4,
-              maxLife: 3.4,
-              color: '#FB7185',
+              life: 3.0,
+              maxLife: 3.0,
+              color: '#E11D48',
               fromEnemy: true,
               hitIds: new Set(),
             });
+          } else if (e.kind === 'miniboss') {
+            e.shootTimer = 3.6;
+            world.telegraphs.push({
+              x: px + world.player.vx * 0.25,
+              y: py + world.player.vy * 0.25,
+              radius: 92,
+              timer: 0.85,
+              maxTimer: 0.85,
+              damage: 24,
+            });
           }
-          world.telegraphs.push({
-            x: px + world.player.vx * 0.22,
-            y: py + world.player.vy * 0.22,
-            radius: 108,
-            timer: 0.9,
-            maxTimer: 0.9,
-            damage: 30,
-          });
         }
       }
     }

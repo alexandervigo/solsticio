@@ -52,6 +52,22 @@ export function stepUltimateTimeScale(
   p.ultTimer = Math.max(0, p.ultTimer - dt);
   const ultElapsed = timings.duration - p.ultTimer;
   if (ultElapsed < timings.detonateAt) {
+    // Lyra: implosión de partículas esmeralda succionadas hacia su núcleo antes del estallido
+    if (p.characterId === 'lyra' && Math.random() < dt * 26) {
+      const ang = Math.random() * Math.PI * 2;
+      const dist = 120 + Math.random() * 140;
+      const spd = 240 + Math.random() * 160;
+      world.particles.push({
+        x: p.x + Math.cos(ang) * dist,
+        y: p.y + Math.sin(ang) * dist,
+        vx: -Math.cos(ang) * spd,
+        vy: -Math.sin(ang) * spd,
+        size: 2.2 + Math.random() * 2.4,
+        color: Math.random() < 0.5 ? '#34D399' : '#A7F3D0',
+        life: 0.45,
+        maxLife: 0.45,
+      });
+    }
     return dt * 0.08;
   }
   if (!p.ultDetonated && prevTimer > 0) {
@@ -59,9 +75,14 @@ export function stepUltimateTimeScale(
     onImpact?.(p.characterId);
     detonateUltimate(world, combat);
   }
-  // Impact frame hit-stop (130ms de congelamiento dramático justo al detonar)
-  if (ultElapsed < timings.detonateAt + 0.13) {
+  // Impact frame hit-stop (130ms congelado) + Speed Ramp (0.22x -> 1.0x en 230ms)
+  const postElapsed = ultElapsed - timings.detonateAt;
+  if (postElapsed < 0.13) {
     return dt * 0.01;
+  }
+  if (postElapsed < 0.36) {
+    const ramp = (postElapsed - 0.13) / 0.23;
+    return dt * (0.22 + 0.78 * ramp * ramp);
   }
   return dt;
 }
@@ -76,34 +97,34 @@ function updateHeavenlyScythes(world: WorldState, dt: number, combat: CombatCont
       continue;
     }
     hs.elapsed += dt;
-    // En el 36% de su animación la guadaña celeste toca el suelo y ejecuta su swipe sagrado
-    if (!hs.struck && hs.elapsed >= hs.duration * 0.36) {
+    // En el 34% de su animación el filo de la guadaña impacta hacia abajo sobre los enemigos
+    if (!hs.struck && hs.elapsed >= hs.duration * 0.34) {
       hs.struck = true;
-      const swipeRadius = 210;
-      combat.sound.playSlash();
-      triggerShake(world, 0.11, 4.2);
+      const cleaveRadius = 275;
+      combat.sound.playSlash(true);
+      triggerShake(world, 0.12, 4.8);
       world.slashes.push({
         x: hs.x,
         y: hs.y,
         angle: hs.angle,
-        radius: swipeRadius,
-        arc: Math.PI * 0.96,
-        life: 0.42,
-        maxLife: 0.42,
+        radius: cleaveRadius,
+        arc: Math.PI * 0.85,
+        life: 0.45,
+        maxLife: 0.45,
         evolved: true,
       });
       world.shockwaves.push({
         x: hs.x,
         y: hs.y,
-        radius: 14,
-        maxRadius: swipeRadius * 0.9,
-        life: 0.48,
-        maxLife: 0.48,
+        radius: 16,
+        maxRadius: cleaveRadius * 0.92,
+        life: 0.52,
+        maxLife: 0.52,
         color: '#FDE68A',
       });
-      damageArea(world, combat, hs.x, hs.y, swipeRadius, 195 * dmgMult, 360, 'ult_vaelen');
-      spawnParticles(world, hs.x, hs.y, '#FEF08A', 12);
-      spawnParticles(world, hs.x, hs.y, '#F59E0B', 8);
+      damageArea(world, combat, hs.x, hs.y, cleaveRadius, 215 * dmgMult, 390, 'ult_vaelen');
+      spawnParticles(world, hs.x, hs.y, '#FEF08A', 14);
+      spawnParticles(world, hs.x, hs.y, '#F59E0B', 10);
     }
     if (hs.elapsed >= hs.duration) {
       world.heavenlyScythes.splice(i, 1);
@@ -119,27 +140,27 @@ function detonateUltimate(world: WorldState, combat: CombatContext): void {
   triggerShake(world, 0.52, 11);
 
   if (p.characterId === 'vaelen') {
-    // Juicio Solar: onda inicial consagrada + lluvia de 8 guadañas doradas desde el cielo haciendo swipes
-    const initialRadius = 360;
+    // Juicio Solar: onda inicial amplia + lluvia de 12 guadañas doradas cayendo con el filo hacia abajo
+    const initialRadius = 480;
     world.shockwaves.push({
       x: p.x,
       y: p.y,
-      radius: 24,
+      radius: 26,
       maxRadius: initialRadius,
-      life: 0.95,
-      maxLife: 0.95,
+      life: 1.05,
+      maxLife: 1.05,
       color: '#FDE68A',
     });
-    damageArea(world, combat, p.x, p.y, initialRadius, 220 * dmgMult, 420, ultSource);
-    spawnParticles(world, p.x, p.y, '#FEF08A', 28);
+    damageArea(world, combat, p.x, p.y, initialRadius, 240 * dmgMult, 440, ultSource);
+    spawnParticles(world, p.x, p.y, '#FEF08A', 32);
 
-    // Seleccionar objetivos enemigos cercanos para que las guadañas del cielo los cacen con swipes
+    // Seleccionar hasta 12 enemigos reales en un radio amplio (780px) para maximizar cobertura
     const nearby = world.enemies
       .map((e) => ({ e, d: Math.hypot(e.x - p.x, e.y - p.y) }))
-      .filter((item) => item.d < 620)
+      .filter((item) => item.d < 780)
       .sort((a, b) => a.d - b.d);
 
-    const strikeCount = 8;
+    const strikeCount = 12;
     for (let i = 0; i < strikeCount; i++) {
       let tx: number;
       let ty: number;
@@ -147,19 +168,19 @@ function detonateUltimate(world: WorldState, combat: CombatContext): void {
         tx = nearby[i].e.x;
         ty = nearby[i].e.y;
       } else {
-        const ringAngle = (i / strikeCount) * Math.PI * 2 + 0.35;
-        const dist = 150 + (i % 3) * 105;
+        const ringAngle = (i / strikeCount) * Math.PI * 2 + 0.28;
+        const dist = 160 + (i % 3) * 145;
         tx = p.x + Math.cos(ringAngle) * dist;
         ty = p.y + Math.sin(ringAngle) * dist;
       }
-      const swipeAngle = Math.atan2(ty - p.y, tx - p.x) + (i % 2 === 0 ? 0.5 : -0.5);
+      const cleaveAngle = Math.atan2(ty - p.y, tx - p.x);
       world.heavenlyScythes.push({
         x: tx,
         y: ty,
-        angle: swipeAngle,
-        delay: 0.06 + i * 0.21,
+        angle: cleaveAngle,
+        delay: 0.04 + i * 0.145,
         elapsed: 0,
-        duration: 0.88,
+        duration: 0.86,
         struck: false,
       });
     }
@@ -206,6 +227,22 @@ function detonateUltimate(world: WorldState, combat: CombatContext): void {
       maxLife: 1.45,
       color: '#E63C3E',
     });
+    // Ondas concéntricas alquímicas en cadena + columnas elementales en los 6 vértices del sello
+    for (let v = 0; v < 6; v++) {
+      const a = (v / 6) * Math.PI * 2;
+      const vx = p.x + Math.cos(a) * (radius * 0.52);
+      const vy = p.y + Math.sin(a) * (radius * 0.52);
+      world.shockwaves.push({
+        x: vx,
+        y: vy,
+        radius: 10,
+        maxRadius: 150,
+        life: 0.72 + v * 0.08,
+        maxLife: 0.72 + v * 0.08,
+        color: v % 2 === 0 ? '#FF5A36' : '#FBBF24',
+      });
+      spawnParticles(world, vx, vy, v % 2 === 0 ? '#FF4D2E' : '#FDE68A', 10);
+    }
     const elements = ['#FF4D2E', '#38BDF8', '#A855F7', '#34D399', '#FBBF24'];
     const dmg = 450 * dmgMult;
     for (const e of world.enemies) {

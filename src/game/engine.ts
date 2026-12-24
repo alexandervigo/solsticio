@@ -2,11 +2,19 @@ import type { SoundEngine } from './audio';
 import { CHARACTER_MAP, ULTIMATE_NAMES, WEAPONS } from './catalog';
 import type { EnemyKind } from './core/entities';
 import { InputController } from './core/input';
-import { createWorldState, resetWorldForRun, type WorldState } from './core/worldState';
+import { createWorldState, getUltimateTimings, resetWorldForRun, type WorldState } from './core/worldState';
 import { Renderer2D } from './render/renderer2d';
 import { RenderStateBuilder } from './render/renderStateBuilder';
 import type { Renderer3D } from './renderer3d';
 import type { CombatContext } from './systems/combatSystem';
+import {
+  enterBossZone,
+  spawnOpenBossPortal,
+  spawnRitualPillars,
+  stepBossIntro,
+  updateBossRitual,
+  type BossRitualHooks,
+} from './systems/bossRitualSystem';
 import { DebugSandbox } from './systems/debugSandbox';
 import { updateEnemies } from './systems/enemySystem';
 import { buildHudSnapshot } from './systems/hudSnapshot';
@@ -52,6 +60,8 @@ export interface EngineCallbacks {
   onPauseRequest: () => void;
   onUltimate?: (charId: CharacterId, callout: string, subtitle: string) => void;
   onUltimateImpact?: (charId: CharacterId) => void;
+  onBossIntroStart?: (bossName: string, bossTitle: string) => void;
+  onBossIntroEnd?: () => void;
 }
 
 /**
@@ -70,6 +80,7 @@ export class GameEngine {
   private readonly debug: DebugSandbox;
   private readonly combatContext: CombatContext;
   private readonly ultHooks: UltimateHooks;
+  private readonly ritualHooks: BossRitualHooks;
 
   private renderer3d: Renderer3D | null = null;
   private renderer3dLoading = false;
@@ -108,6 +119,12 @@ export class GameEngine {
       onTriggerChest: () => this.triggerUpgradeModal('chest'),
     };
 
+    this.ritualHooks = {
+      onToast: (msg) => this.callbacks.onToast(msg),
+      onBossIntroStart: (name, title) => this.callbacks.onBossIntroStart?.(name, title),
+      onBossIntroEnd: () => this.callbacks.onBossIntroEnd?.(),
+    };
+
     this.input = new InputController(canvas, {
       isActive: () => this.world.running && !this.world.paused,
       isRunning: () => this.world.running,
@@ -142,6 +159,11 @@ export class GameEngine {
     if (this.renderer3d) {
       this.renderer3d.setGraphicsQuality(quality);
     }
+  }
+
+  /** Precarga el renderizador 3D en segundo plano durante la portada/selección para entrada instantánea */
+  public preloadRenderer3D(): void {
+    void this.ensureRenderer3D();
   }
 
   private async ensureRenderer3D(): Promise<void> {
@@ -266,7 +288,60 @@ export class GameEngine {
   }
 
   public debugSpawnEnemy(kind: EnemyKind): void {
+    if (kind === 'boss') {
+      enterBossZone(this.world, this.combatContext, this.ritualHooks);
+      this.emitHud();
+      return;
+    }
     this.debug.spawnEnemyInFront(kind);
+  }
+
+  public debugSpawnRitualPillars(): void {
+    this.debug.spawnRitualPillarsInFront(() => {
+      spawnRitualPillars(
+        this.world,
+        this.world.player.x,
+        this.world.player.y,
+        this.combatContext,
+        this.ritualHooks
+      );
+    });
+  }
+
+  public debugSpawnBossPortal(): void {
+    const p = this.world.player;
+    const ang = Math.atan2(p.facingY, p.facingX);
+    spawnOpenBossPortal(
+      this.world,
+      p.x + Math.cos(ang) * 210,
+      p.y + Math.sin(ang) * 210,
+      this.combatContext,
+      this.ritualHooks
+    );
+    this.emitHud();
+  }
+
+  public debugTriggerBossIntro(): void {
+    enterBossZone(this.world, this.combatContext, this.ritualHooks);
+    this.emitHud();
+  }
+
+  public debugTriggerBossPhase2(): void {
+    const boss = this.world.enemies.find((e) => e.kind === 'boss');
+    if (!boss) {
+      this.callbacks.onToast('Invocá primero al Arconte Jefe para activar Fase II');
+      return;
+    }
+    boss.hp = Math.min(boss.hp, boss.maxHp * 0.48);
+    this.emitHud();
+  }
+
+  public debugToggleLowHp(): void {
+    const p = this.world.player;
+    const isLow = p.hp / p.maxHp < 0.35;
+    p.hp = isLow ? p.maxHp : Math.max(1, Math.round(p.maxHp * 0.24));
+    this.emitHud();
+    this.callbacks.onToast(isLow ? '✦ VIDA RESTAURADA AL 100% ✦' : '✦ VIDA CRÍTICA (24%) — EFECTO ACTIVO ✦');
   }
 
   public debugClearEnemies(): void {
@@ -352,6 +427,18 @@ export class GameEngine {
   }
 
   private update(dt: number): void {
+    // Si la cinemática de presentación del Jefe Final está activa, congelar combate y avanzar cámara + VFX
+    if (stepBossIntro(this.world, dt, this.ritualHooks)) {
+      this.world.elapsed += dt;
+      updateEffects(this.world, dt);
+      this.hudThrottle += dt;
+      if (this.hudThrottle >= 0.12) {
+        this.hudThrottle = 0;
+        this.emitHud();
+      }
+      return;
+    }
+
     const worldDt = stepUltimateTimeScale(
       this.world,
       dt,
@@ -361,7 +448,12 @@ export class GameEngine {
     this.world.elapsed += worldDt;
     updatePlayerTimersAndRegen(this.world, worldDt);
 
-    if (this.world.player.ultTimer <= 0 || this.world.player.ultDetonated) {
+    const p = this.world.player;
+    const vaelenHovering =
+      p.characterId === 'vaelen' &&
+      p.ultTimer > 0 &&
+      p.ultTimer > getUltimateTimings('vaelen').duration * 0.14;
+    if (!vaelenHovering && (p.ultTimer <= 0 || p.ultDetonated)) {
       const move = this.input.getMoveVector();
       updatePlayerMovement(this.world, worldDt, move.x, move.y);
     }
@@ -384,7 +476,10 @@ export class GameEngine {
     updateAltars(this.world, worldDt, this.combatContext, this.ultHooks);
     if (this.world.paused) return;
 
-    updateEnemies(this.world, worldDt, this.combatContext);
+    updateBossRitual(this.world, worldDt, this.combatContext, this.ritualHooks);
+    if (this.world.paused) return;
+
+    updateEnemies(this.world, worldDt, this.combatContext, this.ritualHooks);
     if (this.world.paused) return;
 
     updateGemsAndPickups(this.world, worldDt, {
@@ -479,6 +574,13 @@ export class GameEngine {
         (x, y, h) => this.renderer3d!.projectToScreen(x, y, h),
         true
       );
+      return;
+    }
+
+    // Mientras Three.js termina de inicializar en un equipo con WebGL, no destellar el modo 2D heredado
+    if (this.world.tier >= 1 && this.webglAvailable !== false) {
+      const ctx2d = this.canvas.getContext('2d');
+      ctx2d?.clearRect(0, 0, this.canvas.width, this.canvas.height);
       return;
     }
 

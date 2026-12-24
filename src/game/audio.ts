@@ -23,6 +23,9 @@ export class SoundEngine {
   private menuAudio: HTMLAudioElement | null = null;
   private wantMenuMusic = false;
   private menuFadeRaf: number | null = null;
+  // Soundtrack de Jefe Final (/audio/music/boss1.mp3) en HTMLAudioElement dedicado para reproducción instantánea
+  private bossAudio: HTMLAudioElement | null = null;
+  private bossFadeRaf: number | null = null;
   // Voces de Ultimate decodificadas directamente en Web Audio API (0ms latencia, 100% fiables)
   private ultVoiceBuffers = new Map<'vaelen' | 'lyra' | 'kael', AudioBuffer>();
   private ultVoiceLoading = new Set<'vaelen' | 'lyra' | 'kael'>();
@@ -32,9 +35,7 @@ export class SoundEngine {
   private musicHowl: Howl | null = null;
   private bossMusicHowl: Howl | null = null;
   private musicProbeDone = false;
-  private bossProbeDone = false;
   private customMusicUrl: string | null = null;
-  private customBossUrl: string | null = null;
   private bossMusicActive = false;
   private sfxHowls = new Map<string, Howl>();
   private sfxPreloaded = false;
@@ -47,6 +48,13 @@ export class SoundEngine {
       audio.preload = 'auto';
       audio.volume = 0;
       this.menuAudio = audio;
+
+      // Precargar pista de Jefe Final (/audio/music/boss1.mp3)
+      const bossAudio = new Audio('/audio/music/boss1.mp3');
+      bossAudio.loop = true;
+      bossAudio.preload = 'auto';
+      bossAudio.volume = 0;
+      this.bossAudio = bossAudio;
 
       // Precargar inmediatamente los SFX reales de /audio/sfx/ para que estén listos desde el primer ataque
       this.sfxPreloaded = true;
@@ -70,6 +78,9 @@ export class SoundEngine {
     Howler.mute(muted);
     if (this.menuAudio) {
       this.menuAudio.muted = muted;
+    }
+    if (this.bossAudio) {
+      this.bossAudio.muted = muted;
     }
     if (muted && this.activeVoiceSource) {
       try {
@@ -96,6 +107,10 @@ export class SoundEngine {
     }
     if (this.musicHowl && this.musicHowl.playing() && !this.bossMusicActive) {
       this.musicHowl.volume(this.musicVolume);
+    }
+    if (this.bossAudio && !this.bossAudio.paused && this.bossMusicActive) {
+      this.cancelBossFade();
+      this.bossAudio.volume = Math.min(1, this.musicVolume * 1.12);
     }
     if (this.bossMusicHowl && this.bossMusicHowl.playing() && this.bossMusicActive) {
       this.bossMusicHowl.volume(Math.min(1, this.musicVolume * 1.1));
@@ -188,13 +203,17 @@ export class SoundEngine {
     if (!this.ctx || this.ultVoiceLoading.has(hero)) return null;
     this.ultVoiceLoading.add(hero);
     try {
-      const res = await fetch(`/audio/sfx/ult_${hero}_voice.wav?v=4`, { cache: 'no-store' });
-      if (!res.ok) return null;
-      const arr = await res.arrayBuffer();
-      if (!this.ctx) return null;
-      const decoded = await this.ctx.decodeAudioData(arr);
-      this.ultVoiceBuffers.set(hero, decoded);
-      return decoded;
+      for (const ext of ['mp3', 'wav']) {
+        const res = await fetch(`/audio/sfx/ult_${hero}_voice.${ext}?v=7`, { cache: 'no-store' });
+        const ct = res.headers.get('content-type') ?? '';
+        if (!res.ok || ct.includes('text/html')) continue;
+        const arr = await res.arrayBuffer();
+        if (!this.ctx) return null;
+        const decoded = await this.ctx.decodeAudioData(arr);
+        this.ultVoiceBuffers.set(hero, decoded);
+        return decoded;
+      }
+      return null;
     } catch {
       return null;
     } finally {
@@ -371,54 +390,87 @@ export class SoundEngine {
     return null;
   }
 
-  private async probeBossMusic(): Promise<string | null> {
-    if (this.bossProbeDone) return this.customBossUrl;
-    this.bossProbeDone = true;
-    for (const ext of ['mp3', 'ogg', 'wav']) {
-      const url = `/audio/music/boss.${ext}`;
-      try {
-        const res = await fetch(url, { method: 'HEAD' });
-        const ct = res.headers.get('content-type') ?? '';
-        if (res.ok && !ct.includes('text/html')) {
-          this.customBossUrl = url;
-          return url;
-        }
-      } catch {
-        // ignore
-      }
+  private cancelBossFade(): void {
+    if (this.bossFadeRaf !== null) {
+      window.cancelAnimationFrame(this.bossFadeRaf);
+      this.bossFadeRaf = null;
     }
-    return null;
   }
 
-  /** Crossfade suave entre música de exploración y pista de Jefe (/audio/music/boss.*) */
+  private fadeBossVolume(target: number, durationMs: number, onDone?: () => void): void {
+    const audio = this.bossAudio;
+    if (!audio) return;
+    this.cancelBossFade();
+    const startVol = audio.volume;
+    const clampedTarget = Math.max(0, Math.min(1, target));
+    if (durationMs <= 0 || Math.abs(clampedTarget - startVol) < 0.002) {
+      audio.volume = clampedTarget;
+      onDone?.();
+      return;
+    }
+    const t0 = performance.now();
+    const step = (now: number) => {
+      const p = Math.min(1, (now - t0) / durationMs);
+      audio.volume = Math.max(0, Math.min(1, startVol + (clampedTarget - startVol) * p));
+      if (p < 1) {
+        this.bossFadeRaf = window.requestAnimationFrame(step);
+      } else {
+        this.bossFadeRaf = null;
+        onDone?.();
+      }
+    };
+    this.bossFadeRaf = window.requestAnimationFrame(step);
+  }
+
+  /** Crossfade suave entre música de exploración y pista de Jefe (/audio/music/boss1.mp3) */
   public setBossMusic(active: boolean): void {
     if (this.bossMusicActive === active) return;
     this.bossMusicActive = active;
     if (active) {
-      void this.probeBossMusic().then((url) => {
-        if (!url || !this.bossMusicActive) return;
-        if (this.musicHowl && this.musicHowl.playing()) {
-          this.musicHowl.fade(this.musicHowl.volume(), 0, 900);
-        }
-        if (!this.bossMusicHowl) {
-          this.bossMusicHowl = new Howl({
-            src: [url],
-            loop: true,
-            html5: true,
-            volume: 0,
+      // Silenciar música de exploración (Howl + drone procedural)
+      if (this.musicHowl && this.musicHowl.playing()) {
+        this.musicHowl.fade(this.musicHowl.volume(), 0, 750);
+      }
+      if (this.droneGain && this.ctx) {
+        this.droneGain.gain.setTargetAtTime(0.001, this.ctx.currentTime, 0.25);
+      }
+      if (this.bossAudio) {
+        this.bossAudio.muted = this.muted;
+        this.bossAudio.currentTime = 0;
+        this.bossAudio.volume = 0;
+        const p = this.bossAudio.play();
+        const targetVol = Math.min(1, this.musicVolume * 1.12);
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            if (!this.bossMusicActive && this.bossAudio) {
+              this.bossAudio.pause();
+              return;
+            }
+            this.fadeBossVolume(targetVol, 1100);
+          }).catch(() => {
+            // fallback silencioso si el navegador bloqueó
           });
+        } else {
+          this.fadeBossVolume(targetVol, 1100);
         }
-        if (!this.bossMusicHowl.playing()) {
-          const id = this.bossMusicHowl.play();
-          this.bossMusicHowl.fade(0, Math.min(1, this.musicVolume * 1.1), 1100, id);
-        }
-      });
+      }
     } else {
+      if (this.bossAudio && !this.bossAudio.paused) {
+        this.fadeBossVolume(0, 800, () => {
+          if (!this.bossMusicActive && this.bossAudio) {
+            this.bossAudio.pause();
+            this.bossAudio.currentTime = 0;
+          }
+        });
+      }
       if (this.bossMusicHowl && this.bossMusicHowl.playing()) {
         this.bossMusicHowl.fade(this.bossMusicHowl.volume(), 0, 900);
         window.setTimeout(() => {
           if (!this.bossMusicActive && this.bossMusicHowl) this.bossMusicHowl.stop();
         }, 950);
+      }
+      if (this.droneGain && this.ctx) {
+        this.droneGain.gain.setTargetAtTime(0.075 * this.musicVolume, this.ctx.currentTime, 0.35);
       }
       if (this.musicHowl) {
         if (!this.musicHowl.playing()) {
@@ -590,6 +642,12 @@ export class SoundEngine {
   public stopMusic(): void {
     this.stopProceduralMusic();
     this.bossMusicActive = false;
+    this.cancelBossFade();
+    if (this.bossAudio) {
+      this.bossAudio.pause();
+      this.bossAudio.currentTime = 0;
+      this.bossAudio.volume = 0;
+    }
     if (this.musicHowl) {
       this.musicHowl.stop();
     }
@@ -870,10 +928,20 @@ export class SoundEngine {
     }
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
-    const gain = this.ctx.createGain();
-    gain.gain.value = Math.min(1.25, 1.05 * this.sfxVolume);
-    src.connect(gain);
-    gain.connect(this.ctx.destination);
+
+    // Salida seca directa + 22% reverb de catedral para presencia cinematográfica dentro del templo
+    const dryGain = this.ctx.createGain();
+    dryGain.gain.value = Math.min(1.15, 0.96 * this.sfxVolume);
+    src.connect(dryGain);
+    dryGain.connect(this.ctx.destination);
+
+    if (this.reverbBus) {
+      const wetGain = this.ctx.createGain();
+      wetGain.gain.value = Math.min(0.45, 0.24 * this.sfxVolume);
+      src.connect(wetGain);
+      wetGain.connect(this.reverbBus);
+    }
+
     src.onended = () => {
       if (this.activeVoiceSource === src) this.activeVoiceSource = null;
     };
@@ -910,70 +978,86 @@ export class SoundEngine {
     }
 
     const t = this.ctx.currentTime;
-    const bed = hasVoice ? 0.28 : 0.92;
+    // Truco de "micro-silencio / vacío" de 110ms justo antes del impacto para multiplicar el golpe del Bass Drop
+    const detAt = charId === 'lyra' ? 2.25 : charId === 'vaelen' ? 1.95 : 1.85;
+    if (this.masterGain && !this.muted) {
+      const baseMaster = 0.42 * this.sfxVolume;
+      const vacStart = t + Math.max(0.4, detAt - 0.13);
+      this.masterGain.gain.setValueAtTime(baseMaster, vacStart);
+      this.masterGain.gain.exponentialRampToValueAtTime(0.025, vacStart + 0.04);
+      this.masterGain.gain.setValueAtTime(0.025, t + detAt - 0.015);
+      this.masterGain.gain.linearRampToValueAtTime(baseMaster, t + detAt + 0.01);
+    }
+
+    const bed = hasVoice ? 0.34 : 0.92;
+    // Reverse-cymbal / succión de energía ascendente que culmina justo en el micro-silencio previo al impacto
+    this.noiseBurst(t + 0.15, Math.max(0.8, detAt - 0.3), 'bandpass', 240, 4200, 3.8, 0.22 * bed, true);
+    // Destello cristalino "lock-in" justo al entrar al micro-silencio
+    this.bellTone(t + detAt - 0.14, charId === 'lyra' ? 1760.0 : charId === 'vaelen' ? 1174.66 : 1396.91, 0.18, 0.12);
+
     if (charId === 'lyra') {
-      // Colchón subgrave contenido para que "The power of the sun!" suene 100% claro
-      this.subBassDrop(t, 120, 34, 2.2, 0.32 * bed, 1.8, true);
-      this.darkBraam(t, [55.0, 110.0], 2.1, 0.11 * bed);
-      this.bellTone(t + 2.05, 1760.0, 0.22, 0.08);
-      this.synthTone(t + 2.1, 62, 26, 0.16, 'sine', 0.26, false);
+      // Colchón subgrave + tensión armónica ascendente para "The power of the sun!"
+      this.subBassDrop(t, 130, 32, 2.08, 0.38 * bed, 2.0, true);
+      this.darkBraam(t, [55.0, 110.0, 164.81], 2.05, 0.14 * bed);
+      this.synthTone(t + 0.25, 220, 880, 1.8, 'sine', 0.08 * bed, true);
     } else if (charId === 'vaelen') {
-      // "LET JUDGMENT FALL" — Coro/órgano pedal contenido + campanas sagradas ascendentes
-      this.darkBraam(t, [36.71, 73.42, 110.0], 1.7, 0.2 * bed);
-      this.bellTone(t, 293.66, 2.0, 0.15 * bed);
-      this.bellTone(t + 0.34, 440.0, 1.9, 0.14 * bed);
-      this.bellTone(t + 0.68, 587.33, 2.0, 0.15 * bed);
-      this.bellTone(t + 1.05, 739.99, 1.6, 0.13 * bed);
-      this.swoosh(t + 0.25, 1.2, 180, 720, 260, 0.18 * bed);
+      // "LET JUDGMENT FALL" — Órgano de catedral + campanas sagradas ascendentes
+      this.darkBraam(t, [36.71, 73.42, 110.0, 146.83], 1.78, 0.26 * bed);
+      this.bellTone(t, 293.66, 2.0, 0.19 * bed);
+      this.bellTone(t + 0.32, 440.0, 1.9, 0.18 * bed);
+      this.bellTone(t + 0.64, 587.33, 2.0, 0.19 * bed);
+      this.bellTone(t + 0.98, 880.0, 1.6, 0.16 * bed);
+      this.swoosh(t + 0.25, 1.35, 160, 1100, 220, 0.24 * bed);
     } else {
-      // "ALL MATTER DISSOLVES" — Presión alquímica subgrave ascendente contenida para destacar la voz
-      this.subBassDrop(t, 44, 98, 1.6, 0.34 * bed, 2.0, true);
-      this.noiseBurst(t, 1.45, 'bandpass', 360, 2200, 3.2, 0.16 * bed, true);
-      [293.66, 349.23, 440.0, 523.25, 659.25].forEach((f, idx) => {
-        this.bellTone(t + idx * 0.26, f, 0.9, 0.11 * bed);
+      // "ALL MATTER DISSOLVES" — Presión alquímica ascendente + efervescencia cristalina
+      this.subBassDrop(t, 42, 112, 1.68, 0.42 * bed, 2.3, true);
+      this.noiseBurst(t, 1.55, 'bandpass', 420, 3100, 3.6, 0.22 * bed, true);
+      [293.66, 349.23, 440.0, 523.25, 659.25, 880.0].forEach((f, idx) => {
+        this.bellTone(t + idx * 0.22, f, 0.85, 0.13 * bed);
       });
     }
   }
 
-  /** Sonido cinematográfico de detonación de Ultimate (1.48s) */
+  /** Sonido cinematográfico de detonación de Ultimate (multicapa: transiente + subgrave + firma de héroe) */
   public playUltimateRelease(charId: 'vaelen' | 'lyra' | 'kael'): void {
     if (!this.canPlay('ult_release', 400) || !this.ctx) return;
 
     if (this.playCustomSfx(`ult_${charId}_release`, 0.9, 0.01, true)) return;
-    this.playCustomSfx('ult_release', 0.42, 0.02, true);
+    this.playCustomSfx('ult_release', 0.46, 0.02, true);
 
     const t = this.ctx.currentTime;
     if (charId === 'lyra') {
-      // "I AM ATOMIC" — IMPACTO NUCLEAR SUBGRAVE
-      // 1) Transiente de plasma instantáneo (0ms)
-      this.noiseBurst(t, 0.06, 'highpass', 3200, 900, 0.9, 0.38, false);
-      // 2) Bass Drop sísmico saturado (95Hz -> 24Hz durante 2.4s)
-      this.subBassDrop(t, 96, 24, 2.4, 0.68, 3.2, true);
-      // 3) Segundo sub-pulso puro para retumbar en pecho/subwoofer
-      this.synthTone(t + 0.02, 58, 22, 2.2, 'sine', 0.42, false);
-      // 4) Braam oscuro masivo en Re menor con tensión disonante
-      this.darkBraam(t + 0.01, [36.71, 73.42, 74.2, 110.0, 146.83], 2.15, 0.34);
-      // 5) Réplica de onda expansiva grave retumbando por la catedral
-      this.noiseBurst(t + 0.04, 2.1, 'lowpass', 420, 42, 0.85, 0.46, true);
-      // 6) Brillo arcano etéreo flotando sobre el estruendo grave
-      this.bellTone(t + 0.08, 880.0, 2.2, 0.13);
-      this.bellTone(t + 0.16, 1318.5, 1.9, 0.09);
+      // "THE POWER OF THE SUN" — Estallido Solar Esmeralda: grieta de plasma + bass drop sísmico + coro armónico
+      this.noiseBurst(t, 0.08, 'highpass', 3800, 950, 0.9, 0.46, false);
+      this.subBassDrop(t, 112, 22, 2.6, 0.78, 3.4, true);
+      this.synthTone(t + 0.015, 64, 21, 2.4, 'sine', 0.48, false);
+      this.darkBraam(t + 0.01, [36.71, 73.42, 110.0, 146.83, 220.0], 2.3, 0.36);
+      this.noiseBurst(t + 0.04, 2.2, 'lowpass', 480, 38, 0.85, 0.5, true);
+      [587.33, 880.0, 1174.66, 1760.0].forEach((f, idx) => {
+        this.bellTone(t + 0.05 + idx * 0.06, f, 2.3 - idx * 0.2, 0.15 - idx * 0.02);
+      });
     } else if (charId === 'vaelen') {
-      // "SOLSTICIO INVICTO" — Golpe solar grave + barrido lento y majestuoso de guadaña gigante
-      this.subBassDrop(t, 115, 28, 1.9, 0.54, 2.5, true);
-      this.darkBraam(t, [73.42, 110.0, 146.83, 220.0], 1.7, 0.26);
-      this.swoosh(t + 0.05, 1.28, 190, 1350, 140, 0.44);
-      this.bellTone(t, 587.33, 2.3, 0.19);
-      this.bellTone(t + 0.12, 880.0, 2.0, 0.14);
+      // "LET JUDGMENT FALL" — Campana monumental de catedral + trueno solar + apertura celeste
+      this.noiseBurst(t, 0.09, 'highpass', 2600, 720, 0.85, 0.42, false);
+      this.subBassDrop(t, 118, 25, 2.2, 0.72, 3.0, true);
+      this.synthTone(t + 0.02, 58, 24, 1.9, 'sine', 0.42, false);
+      this.darkBraam(t + 0.01, [73.42, 110.0, 146.83, 220.0, 293.66], 2.0, 0.34);
+      this.bellTone(t, 146.83, 2.8, 0.26);
+      this.bellTone(t, 293.66, 2.5, 0.22);
+      this.bellTone(t + 0.02, 352.0, 2.2, 0.15);
+      this.bellTone(t + 0.05, 587.33, 2.4, 0.18);
+      this.swoosh(t + 0.06, 1.45, 210, 1650, 130, 0.48);
     } else {
-      // "GRAN TRANSMUTACIÓN" — Detonación alquímica grave + estallidos elementales escalonados
-      this.subBassDrop(t, 125, 27, 1.85, 0.54, 2.8, true);
-      this.darkBraam(t, [65.41, 98.0, 130.81], 1.5, 0.24);
-      this.noiseBurst(t, 1.2, 'lowpass', 620, 65, 1.0, 0.38, true);
-      // Tres estallidos elementales (fuego, hielo, éter) escalonados
-      this.swoosh(t + 0.08, 0.48, 280, 1900, 260, 0.32);
-      this.bellTone(t + 0.18, 1046.5, 1.1, 0.13);
-      this.noiseBurst(t + 0.26, 0.42, 'bandpass', 2400, 480, 2.2, 0.26, true);
+      // "ALL MATTER DISSOLVES" — Estallido de cristal alquímico + subgrave + 4 detonaciones en cadena
+      this.noiseBurst(t, 0.12, 'highpass', 4200, 1400, 1.2, 0.44, false);
+      this.subBassDrop(t, 128, 25, 2.1, 0.72, 3.1, true);
+      this.darkBraam(t + 0.01, [65.41, 98.0, 130.81, 196.0], 1.8, 0.32);
+      this.noiseBurst(t + 0.03, 1.5, 'lowpass', 720, 58, 1.0, 0.44, true);
+      [0.14, 0.29, 0.46, 0.64].forEach((offset, idx) => {
+        this.subBassDrop(t + offset, 95 - idx * 8, 32, 0.42, 0.36, 2.2, true);
+        this.noiseBurst(t + offset, 0.22, 'bandpass', 1800 + idx * 420, 420, 2.2, 0.24, true);
+        this.bellTone(t + offset, 440 + idx * 110, 0.65, 0.11);
+      });
     }
   }
 
@@ -1173,10 +1257,16 @@ export class SoundEngine {
   public dispose(): void {
     this.stopMusic();
     this.cancelMenuFade();
+    this.cancelBossFade();
     if (this.menuAudio) {
       this.menuAudio.pause();
       this.menuAudio.src = '';
       this.menuAudio = null;
+    }
+    if (this.bossAudio) {
+      this.bossAudio.pause();
+      this.bossAudio.src = '';
+      this.bossAudio = null;
     }
     if (this.activeVoiceSource) {
       try {

@@ -81,7 +81,16 @@ export function buildAppShellHtml(): string {
         </div>
       </section>
 
-      <!-- Impact Frame Cinematográfico de Ultimate (Hit-stop + Flash estilizado) -->
+      <!-- Efecto de vida crítica (desaturación grisácea + viñeteado pulsante carmesí) -->
+      <div id="low-hp-veil" class="low-hp-veil" aria-hidden="true"></div>
+
+      <!-- Bandas Letterbox Cinematográficas (2.39:1 durante la carga de Ultimate) -->
+      <div id="ult-letterbox" class="ult-letterbox" data-open="false" aria-hidden="true">
+        <div class="ult-letterbox__bar ult-letterbox__bar--top"></div>
+        <div class="ult-letterbox__bar ult-letterbox__bar--bottom"></div>
+      </div>
+
+      <!-- Impact Frame Cinematográfico de Ultimate (Hit-stop + Flash de 3 pasos) -->
       <div id="ult-impact-frame" class="ult-impact-frame" data-active="false" data-char="vaelen" aria-hidden="true">
         <svg class="ult-impact-frame__rays" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" fill="none">
           <g stroke="currentColor" stroke-linecap="butt">
@@ -106,13 +115,26 @@ export function buildAppShellHtml(): string {
         </svg>
       </div>
 
-      <!-- Banner Cinematográfico de Ultimate (Perihelio) -->
+      <!-- Cut-in Cinematográfico de Ultimate (Estilo Metaphor × Dark Souls III) -->
       <div id="ult-banner" class="ult-banner" data-open="false" data-char="vaelen" aria-hidden="true">
         <div class="ult-banner__inner">
-          <div class="ult-banner__eyebrow">✦ CENIT DEL PERIHELIO ✦</div>
-          <div class="ult-banner__callout" id="ult-banner-callout">I AM ATOMIC</div>
-          <div class="ult-banner__sub" id="ult-banner-sub"></div>
+          <div class="ult-banner__cutin">
+            <img id="ult-banner-portrait" class="ult-banner__portrait" src="/portraits/vaelen.webp" alt="" decoding="async" />
+          </div>
+          <div class="ult-banner__copy">
+            <div class="ult-banner__eyebrow">✦ CENIT DEL PERIHELIO ✦</div>
+            <div class="ult-banner__callout" id="ult-banner-callout">QUE CAIGA EL JUICIO</div>
+            <div class="ult-banner__sub" id="ult-banner-sub"></div>
+          </div>
         </div>
+      </div>
+
+      <!-- Banner Cinematográfico de Presentación del Jefe Final -->
+      <div id="boss-intro-banner" class="boss-intro-banner" data-open="false" aria-hidden="true">
+        <div class="boss-intro-banner__rule"></div>
+        <div class="boss-intro-banner__eyebrow" id="boss-intro-eyebrow">✦ SOBERANO DEL ÚLTIMO ECLIPSE ✦</div>
+        <div class="boss-intro-banner__title" id="boss-intro-title">ARCONTE DEL SOLSTICIO</div>
+        <div class="boss-intro-banner__rule"></div>
       </div>
 
       <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
@@ -170,6 +192,17 @@ export function buildAppShellHtml(): string {
             <button type="button" class="studio-chip" id="btn-dbg-clear">Limpiar Arena</button>
             <button type="button" class="studio-chip" id="btn-dbg-ult">Cargar Ultimate [Q]</button>
             <button type="button" class="studio-chip" id="btn-dbg-altar">Invocar Altar</button>
+            <button type="button" class="studio-chip" id="btn-dbg-lowhp" style="grid-column: span 2;">Vida Crítica (Viñeteado)</button>
+          </div>
+        </div>
+
+        <div class="studio-group">
+          <span class="studio-group__label">Eventos de Jefe y Rituales</span>
+          <div class="studio-grid">
+            <button type="button" class="studio-chip" id="btn-dbg-ritual">3 Pilares (V·M·R)</button>
+            <button type="button" class="studio-chip" id="btn-dbg-portal">Portal en Llamas</button>
+            <button type="button" class="studio-chip" id="btn-dbg-bossintro">Intro + Zona Jefe</button>
+            <button type="button" class="studio-chip" id="btn-dbg-bossphase2">Jefe Fase II</button>
           </div>
         </div>
 
@@ -282,22 +315,12 @@ export function buildAppShellHtml(): string {
             </div>
           </div>
 
-          <header class="title-hero">
-            <div class="choreo-lead">
-              <div class="title-sun-crest" aria-hidden="true">
-                <svg width="140" height="58" viewBox="0 0 140 58" fill="none">
-                  <path d="M36 56a34 34 0 0 1 68 0" fill="#e6dec8" fill-opacity="0.88"/>
-                  <path d="M70 6v48M46 38h48M54 22l32 32M86 22L54 54" stroke="#0b0b0e" stroke-width="1.6"/>
-                  <path d="M70 20l4.5 13.5L88 38l-13.5 4.5L70 56l-4.5-13.5L52 38l13.5-4.5L70 20Z" fill="#0b0b0e"/>
-                </svg>
-              </div>
-              <h1 id="game-title" class="title-display">Solsticio</h1>
-              <div class="studio-byline">✦ by inception estudio ✦</div>
+          <header class="title-hero title-hero--compact">
+            <div class="choreo-lead title-hero__head">
+              <span class="title-hero__eyebrow">✦ Solsticio ✦</span>
+              <h1 id="game-title" class="title-display title-display--compact">Elige tu Arquetipo</h1>
             </div>
             <div class="choreo-support">
-              <p class="lore-subtitle">
-                Sobrevive al eclipse en la catedral en ruinas. Forja reliquias, evoluciona tus armas y enfrenta al Arconte al quinto minuto.
-              </p>
               <div class="ribbon-tabs-wrap">
                 <span class="ribbon-rule" aria-hidden="true"></span>
                 <div class="ribbon-tabs" id="ribbon-tabs" data-active="expedition" role="tablist" aria-label="Secciones del santuario">

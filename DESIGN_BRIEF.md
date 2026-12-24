@@ -34,3 +34,9 @@ Para evitar iteraciones desordenadas, el desarrollo de **Solsticio** sigue el pi
 - **Key Art:** `public/art/title_cathedral_eclipse.webp` (1344×756 WebP optimizado, 166 KB).
 - **Composición y movimiento:** Key Art 16:9 a pantalla completa con respiración lenta (*Ken Burns*), brasas y cenizas en vivo sobre Canvas 2D (`#title-embers-canvas`, Tier 0 sin WebGL), titular esculpido en pergamino/oro anclado en el tercio inferior-central dejando el Eclipse y las bóvedas libres arriba, prompt limpio sin caja y alternativa estática bajo `prefers-reduced-motion`.
 - **Audio:** `/audio/music/menu.mp3` vía instancia única `HTMLAudioElement` con fade-in sincronizado al primer gesto sin cortes al pasar al selector.
+
+## 5. Selector de Personaje — Dirección de Arte Aprobada (Fase 1)
+- **Alternativa elegida:** **Alternativa A — "Pilares del Santuario"** (Verticalidad Monumental).
+- **Jerarquía:** Encabezado editorial compacto en una franja superior (sin repetir el logo gigante ni el lore largo de la pantalla de título) para devolver ~180 px verticales a los 3 pilares (`clamp(460px, 64vh, 650px)` en escritorio).
+- **Contenido de cada pilar:** Numeral romano (`I`, `II`, `III`), retrato vertical dominante (`object-position: center 10%`), Nombre (`Cinzel`), Epíteto (`EB Garamond` itálica) y firma mínima del arma inicial. **Sin bloque de stats numéricas.**
+- **Foco y accesibilidad:** El pilar seleccionado se expande (`flex-grow: 1.45`), enciende doble marco pergamino + halo superior en su color de acento (`#C89B54` / `#5B9A8B` / `#8F2426`) y atenúa a los demás. En `prefers-reduced-motion: reduce`, cambio instantáneo sin zoom ni desplazamiento.

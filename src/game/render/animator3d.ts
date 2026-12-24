@@ -215,16 +215,26 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
       motionRoot.rotation.x = -0.14 * smoothCharge * hold;
       motionRoot.rotation.y = (ultProgress > 0.42 ? 0.35 : 0) * hold;
       if (rig.leftArm) {
-        rig.leftArm.rotation.x = -0.58 * smoothCharge * hold;
-        rig.leftArm.rotation.z = -1.25 * smoothCharge * hold;
+        rig.leftArm.rotation.x = -0.68 * smoothCharge * hold;
+        rig.leftArm.rotation.z = -1.12 * smoothCharge * hold;
       }
       if (rig.rightArm) {
-        rig.rightArm.rotation.x = -0.58 * smoothCharge * hold;
-        rig.rightArm.rotation.z = 1.25 * smoothCharge * hold;
+        // Brazo derecho hacia afuera y adelante sosteniendo el báculo sin cruzar el torso
+        rig.rightArm.rotation.x = -0.92 * smoothCharge * hold;
+        rig.rightArm.rotation.z = 0.56 * smoothCharge * hold;
+      }
+      if (rig.rightForearm) {
+        rig.rightForearm.rotation.x = -0.32 * smoothCharge * hold;
+      }
+      if (rig.weaponPivot) {
+        // Compensar la rotación del brazo para que el báculo apunte verticalmente hacia el cielo, limpio y sin atravesar el cuerpo
+        rig.weaponPivot.rotation.x = 0.78 * smoothCharge * hold;
+        rig.weaponPivot.rotation.z = -0.62 * smoothCharge * hold;
       }
       if (rig.leftLeg) rig.leftLeg.rotation.x = 0.22 * smoothCharge * hold;
       if (rig.rightLeg) rig.rightLeg.rotation.x = -0.18 * smoothCharge * hold;
       if (rig.cape) rig.cape.rotation.x = (0.85 * smoothCharge + Math.sin(time * 10) * 0.12) * hold;
+      if (rig.hair && rig.cape) rig.hair.rotation.x = rig.cape.rotation.x + 0.16;
     } else if (characterId === 'kael') {
       const chargePhase = Math.min(1, ultProgress / 0.36);
       const rise = ultProgress > 0.42 ? Math.min(1, (ultProgress - 0.42) / 0.12) : 0;
@@ -383,7 +393,11 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
       if (rig.cape) rig.cape.rotation.x = 1.55 * peak;
     }
 
-    if (rig.spinner) {
+    if (rig.hair && rig.cape) {
+    // Evitar clipping: el cabello cae siempre por fuera de la capa
+    rig.hair.rotation.x = Math.max(rig.hair.rotation.x, rig.cape.rotation.x + 0.16);
+  }
+  if (rig.spinner) {
       rig.spinner.rotation.y = time * 13;
       rig.spinner.rotation.x = Math.sin(time * 9) * 0.5;
     }
@@ -493,12 +507,12 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
       if (rig.leftForearm) rig.leftForearm.rotation.x = -0.45;
       if (rig.rightArm) {
         rig.rightArm.rotation.x = 0.24 - g * 0.1;
-        rig.rightArm.rotation.z = 0.26;
+        rig.rightArm.rotation.z = 0.4;
       }
       if (rig.rightForearm) rig.rightForearm.rotation.x = -0.58;
       if (rig.weaponPivot) {
-        rig.weaponPivot.rotation.x = 0.65;
-        rig.weaponPivot.rotation.z = -0.18;
+        rig.weaponPivot.rotation.x = 0.68;
+        rig.weaponPivot.rotation.z = -0.64;
       }
       if (rig.cape) {
         rig.cape.rotation.x = 0.62 + g * 0.12;
@@ -534,15 +548,15 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
       if (rig.leftForearm) rig.leftForearm.rotation.x = -0.36;
       if (rig.rightArm) {
         rig.rightArm.rotation.x = -0.16 + hv * 0.03;
-        rig.rightArm.rotation.z = 0.34;
+        rig.rightArm.rotation.z = 0.46;
       }
       if (rig.rightForearm) {
-        rig.rightForearm.rotation.x = -0.95;
-        rig.rightForearm.rotation.z = -0.12;
+        rig.rightForearm.rotation.x = -0.92;
+        rig.rightForearm.rotation.z = -0.08;
       }
       if (rig.weaponPivot) {
-        rig.weaponPivot.rotation.x = 1.02 + hv * 0.025;
-        rig.weaponPivot.rotation.z = -0.22;
+        rig.weaponPivot.rotation.x = 1.04 + hv * 0.025;
+        rig.weaponPivot.rotation.z = -0.74;
       }
       if (rig.cape) rig.cape.rotation.x = 0.2 + Math.sin(time * 2.0) * 0.06;
       if (rig.hair) rig.hair.rotation.x = 0.14 + Math.sin(time * 2.3 + 0.5) * 0.05;
@@ -959,6 +973,10 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
     }
   }
 
+  if (rig.hair && rig.cape) {
+    // Evitar clipping: el cabello cae siempre por fuera de la capa
+    rig.hair.rotation.x = Math.max(rig.hair.rotation.x, rig.cape.rotation.x + 0.16);
+  }
   if (rig.spinner) {
     const speedBoost = attackProgress > 0 ? 8.5 : 2.8;
     rig.spinner.rotation.y = time * speedBoost;

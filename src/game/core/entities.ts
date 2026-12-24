@@ -7,6 +7,8 @@ export type EnemyKind =
   | 'miniboss'
   | 'boss';
 
+export type BossAttackPattern = 'idle' | 'spiral_barrage' | 'ash_slams' | 'eclipse_dash' | 'solar_cross';
+
 export interface Enemy {
   id: number;
   kind: EnemyKind;
@@ -24,6 +26,14 @@ export interface Enemy {
   hitFlash: number;
   shootTimer: number;
   name?: string;
+  // Patrones de combate del Jefe Final
+  bossPhase?: 1 | 2;
+  bossPattern?: BossAttackPattern;
+  bossPatternTimer?: number;
+  bossPatternStep?: number;
+  bossDashDirX?: number;
+  bossDashDirY?: number;
+  bossDashing?: boolean;
 }
 
 export interface Projectile {
@@ -124,6 +134,28 @@ export interface Altar {
   radius: number;
   progress: number;
   duration: number;
+}
+
+export type RitualPillarColor = 'green' | 'purple' | 'red';
+
+export interface RitualPillar {
+  id: RitualPillarColor;
+  label: string;
+  color: string;
+  x: number;
+  y: number;
+  radius: number;
+  progress: number;
+  duration: number;
+  ignited: boolean;
+}
+
+export interface BossPortal {
+  x: number;
+  y: number;
+  radius: number;
+  openProgress: number; // 0..1 animacion de apertura al encender los 3 pilares
+  entered: boolean;
 }
 
 export interface ThrownFlask {

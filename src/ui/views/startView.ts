@@ -74,7 +74,7 @@ export class StartView {
         void this.screenEl.offsetWidth;
         this.screenEl.classList.add('start-stage--entering');
       }
-      this.btnPlay.focus();
+      this.btnPlay.focus({ preventScroll: true });
     }
   }
 
@@ -124,11 +124,11 @@ export class StartView {
       btn.setAttribute('aria-pressed', String(selectedChar === c.id));
       btn.innerHTML = `
         <span class="archetype-col__numeral">${ROMAN[idx + 1]}</span>
+        <span class="archetype-col__halo" aria-hidden="true"></span>
         <img class="archetype-col__art" src="/portraits/${c.id}.webp" alt="${c.name}" width="640" height="820" decoding="async" />
         <div class="archetype-col__scrim">
           <h2 class="archetype-col__name">${c.name}</h2>
           <p class="archetype-col__title">${c.title}</p>
-          <p class="archetype-col__bonus">${c.bonusText}</p>
           <span class="archetype-col__weapon">
             ${renderIcon(startW.icon, 14)}
             <span>${startW.name}</span>

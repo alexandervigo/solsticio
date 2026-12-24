@@ -93,6 +93,9 @@ export class VfxPools3D {
   private readonly waveProjPool: THREE.Group[] = [];
   private readonly telegraphPool: THREE.Group[] = [];
   private readonly altarPool: THREE.Group[] = [];
+  private readonly ritualPillarPool: THREE.Group[] = [];
+  private readonly bossPortalGroup: THREE.Group;
+  private readonly bossArenaRingGroup: THREE.Group;
   private readonly beamPool: THREE.Group[] = [];
   private readonly vortexPool: THREE.Group[] = [];
   private readonly alchemySealPool: THREE.Mesh[] = [];
@@ -129,6 +132,7 @@ export class VfxPools3D {
     filigree: THREE.BufferGeometry;
     halo: THREE.BufferGeometry;
     swipeArc: THREE.BufferGeometry;
+    beacon: THREE.BufferGeometry;
   };
 
   // Materiales y geometrías dinámicas propias para liberarlos en dispose
@@ -261,6 +265,14 @@ export class VfxPools3D {
     this.ultAlchemyMesh.position.y = 0.08;
     this.ultAlchemyMesh.visible = false;
     this.scene.add(this.ultAlchemyMesh);
+
+    this.bossPortalGroup = this.buildBossPortalGroup();
+    this.bossPortalGroup.visible = false;
+    this.scene.add(this.bossPortalGroup);
+
+    this.bossArenaRingGroup = this.buildBossArenaRingGroup();
+    this.bossArenaRingGroup.visible = false;
+    this.scene.add(this.bossArenaRingGroup);
   }
 
   public sync(state: RenderState3D, px: number, pz: number): void {
@@ -278,6 +290,9 @@ export class VfxPools3D {
     this.syncFireZones(state);
     this.syncTelegraphs(state);
     this.syncAltars(state);
+    this.syncRitualPillars(state);
+    this.syncBossPortal(state);
+    this.syncBossArena(state);
     this.syncShockwaves(state);
     this.syncBolts(state);
     this.syncVortices(state);
@@ -1010,12 +1025,100 @@ export class VfxPools3D {
   }
 
   private syncAltars(state: RenderState3D): void {
+    // Remake visual de los Altares de Bufos: Relicario Gótico-Alquímico con Astrolabio y Haz de Luz
     this.syncPool(this.altarPool, state.altars.length, () => {
       const grp = new THREE.Group();
-      const base = new THREE.Mesh(this.altarBaseGeo, this.materials.slateStone);
-      base.position.y = 0.45;
+
+      // Basamento escalonado octogonal + contrafuertes góticos + anillos de bronce
+      const plinthLow = new THREE.Mesh(
+        this.trackGeo(new THREE.CylinderGeometry(0.84, 1.02, 0.28, 8)),
+        this.materials.obsidian
+      );
+      plinthLow.position.y = 0.14;
+      plinthLow.castShadow = true;
+      plinthLow.receiveShadow = true;
+
+      const plinthMid = new THREE.Mesh(
+        this.trackGeo(new THREE.CylinderGeometry(0.56, 0.72, 0.82, 8)),
+        this.materials.slateStone
+      );
+      plinthMid.position.y = 0.68;
+      plinthMid.castShadow = true;
+
+      const trimBot = new THREE.Mesh(
+        this.trackGeo(new THREE.TorusGeometry(0.76, 0.036, 8, 24)),
+        this.materials.bronze
+      );
+      trimBot.rotation.x = Math.PI * 0.5;
+      trimBot.position.y = 0.29;
+
+      const trimTop = new THREE.Mesh(
+        this.trackGeo(new THREE.TorusGeometry(0.58, 0.042, 8, 24)),
+        this.materials.bronze
+      );
+      trimTop.rotation.x = Math.PI * 0.5;
+      trimTop.position.y = 1.09;
+
+      grp.add(plinthLow, plinthMid, trimBot, trimTop);
+
+      const buttressGeo = this.trackGeo(new THREE.BoxGeometry(0.14, 0.76, 0.28));
+      for (let b = 0; b < 4; b++) {
+        const ang = (Math.PI * 2 * b) / 4 + Math.PI * 0.25;
+        const fin = new THREE.Mesh(buttressGeo, this.materials.obsidian);
+        fin.position.set(Math.cos(ang) * 0.64, 0.54, Math.sin(ang) * 0.64);
+        fin.rotation.y = -ang;
+        grp.add(fin);
+      }
+
+      // Relicario Astrolabio flotante (núcleo dorado + 2 anillos giroscópicos)
+      const relicGroup = new THREE.Group();
+      relicGroup.position.y = 1.82;
       const crystal = new THREE.Mesh(this.altarCrystalGeo, this.materials.goldGlow);
-      crystal.position.y = 1.45;
+      const gyroA = new THREE.Mesh(
+        this.trackGeo(new THREE.TorusGeometry(0.5, 0.028, 8, 26)),
+        this.materials.bronze
+      );
+      const gyroB = new THREE.Mesh(
+        this.trackGeo(new THREE.TorusGeometry(0.38, 0.022, 8, 24)),
+        this.materials.goldGlow
+      );
+      relicGroup.add(crystal, gyroA, gyroB);
+      grp.add(relicGroup);
+
+      // Haz vertical de luz dorada al cargar el altar
+      const beamMat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0xf6d38b,
+          transparent: true,
+          opacity: 0.14,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      const lightPillar = new THREE.Mesh(
+        this.trackGeo(new THREE.CylinderGeometry(0.24, 0.52, 4.6, 14, 1, true)),
+        beamMat
+      );
+      lightPillar.position.y = 2.4;
+      grp.add(lightPillar);
+
+      // Sello alquímico en el suelo + anillo de progreso
+      const sealMat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          map: this.alchemySealTex,
+          color: 0xf6d38b,
+          transparent: true,
+          opacity: 0.42,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      const sealMesh = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(2.05, 2.05)), sealMat);
+      sealMesh.rotation.x = -Math.PI * 0.5;
+      sealMesh.position.y = 0.03;
+
       const outerRing = new THREE.Mesh(
         this.altarRingGeo,
         this.trackMat(
@@ -1023,7 +1126,7 @@ export class VfxPools3D {
             color: 0xf6d38b,
             side: THREE.DoubleSide,
             transparent: true,
-            opacity: 0.78,
+            opacity: 0.85,
             blending: THREE.AdditiveBlending,
             depthWrite: false,
           })
@@ -1031,6 +1134,7 @@ export class VfxPools3D {
       );
       outerRing.rotation.x = -Math.PI * 0.5;
       outerRing.position.y = 0.05;
+
       const progDisc = new THREE.Mesh(
         this.altarDiscGeo,
         this.trackMat(
@@ -1046,24 +1150,450 @@ export class VfxPools3D {
       );
       progDisc.rotation.x = -Math.PI * 0.5;
       progDisc.position.y = 0.04;
-      grp.add(base, crystal, outerRing, progDisc);
+
+      const haloSprite = new THREE.Sprite(
+        this.trackMat(
+          new THREE.SpriteMaterial({
+            map: this.glowTex,
+            color: 0xf6d38b,
+            transparent: true,
+            opacity: 0.48,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
+        )
+      );
+      haloSprite.position.y = 1.82;
+      haloSprite.scale.set(2.2, 2.2, 1);
+
+      grp.add(sealMesh, outerRing, progDisc, haloSprite);
+      grp.userData = {
+        relicGroup,
+        crystal,
+        gyroA,
+        gyroB,
+        lightPillar,
+        beamMat,
+        sealMesh,
+        sealMat,
+        outerRing,
+        progDisc,
+        haloSprite,
+      };
       this.scene.add(grp);
       return grp;
     });
+
     state.altars.forEach((a, i) => {
       const grp = this.altarPool[i];
       grp.position.set(a.x * WORLD_SCALE, 0, a.y * WORLD_SCALE);
       const r = a.radius * WORLD_SCALE;
-      const crystal = grp.children[1] as THREE.Mesh;
-      const outerRing = grp.children[2] as THREE.Mesh;
-      const progDisc = grp.children[3] as THREE.Mesh;
-      crystal.rotation.y = state.elapsed * 2.5;
-      crystal.position.y = 1.45 + Math.sin(state.elapsed * 4) * 0.14;
-      outerRing.scale.set(r, r, 1);
-      const p = Math.max(0.08, a.progress);
-      progDisc.scale.set(r * p, r * p, 1);
-      (progDisc.material as THREE.MeshBasicMaterial).opacity = 0.14 + a.progress * 0.42;
+      const ud = grp.userData;
+      const t = state.elapsed;
+
+      (ud.relicGroup as THREE.Group).position.y = 1.82 + Math.sin(t * 3.4) * 0.14;
+      (ud.crystal as THREE.Mesh).rotation.y = t * 2.4;
+      (ud.gyroA as THREE.Mesh).rotation.set(t * 1.4, t * 1.9, 0.4);
+      (ud.gyroB as THREE.Mesh).rotation.set(-t * 2.1, t * 1.1, -0.5);
+
+      const p = Math.max(0.06, a.progress);
+      (ud.outerRing as THREE.Mesh).scale.set(r, r, 1);
+      (ud.progDisc as THREE.Mesh).scale.set(r * p, r * p, 1);
+      ((ud.progDisc as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.14 + a.progress * 0.44;
+      (ud.sealMesh as THREE.Mesh).scale.set(r, r, 1);
+      (ud.sealMesh as THREE.Mesh).rotation.z = t * (0.45 + a.progress * 1.4);
+      (ud.sealMat as THREE.MeshBasicMaterial).opacity = 0.34 + a.progress * 0.42;
+
+      const pillar = ud.lightPillar as THREE.Mesh;
+      pillar.scale.set(0.75 + a.progress * 0.65, 0.5 + a.progress * 0.85, 0.75 + a.progress * 0.65);
+      (ud.beamMat as THREE.MeshBasicMaterial).opacity = 0.08 + a.progress * 0.34;
+      const halo = ud.haloSprite as THREE.Sprite;
+      const hs = 2.0 + a.progress * 1.4 + Math.sin(t * 6) * 0.18;
+      halo.scale.set(hs, hs, 1);
     });
+  }
+
+  private syncRitualPillars(state: RenderState3D): void {
+    const colorMap = { green: 0x34d399, purple: 0xa855f7, red: 0xe11d48 } as const;
+
+    this.syncPool(this.ritualPillarPool, state.ritualPillars.length, () => {
+      const grp = new THREE.Group();
+
+      // Obelisco gótico alto con brasero ritual en la cima
+      const base = new THREE.Mesh(
+        this.trackGeo(new THREE.CylinderGeometry(0.68, 0.88, 0.34, 6)),
+        this.materials.obsidian
+      );
+      base.position.y = 0.17;
+      base.castShadow = true;
+
+      const shaft = new THREE.Mesh(
+        this.trackGeo(new THREE.CylinderGeometry(0.36, 0.5, 2.35, 6)),
+        this.materials.slateStone
+      );
+      shaft.position.y = 1.5;
+      shaft.castShadow = true;
+
+      const crownBowl = new THREE.Mesh(
+        this.trackGeo(new THREE.CylinderGeometry(0.56, 0.34, 0.32, 8)),
+        this.materials.obsidian
+      );
+      crownBowl.position.y = 2.78;
+
+      const crownRim = new THREE.Mesh(
+        this.trackGeo(new THREE.TorusGeometry(0.54, 0.04, 8, 20)),
+        this.materials.bronze
+      );
+      crownRim.rotation.x = Math.PI * 0.5;
+      crownRim.position.y = 2.94;
+
+      // Cristal y llama mística coloreada en la cima
+      const crystalMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          emissive: 0x34d399,
+          emissiveIntensity: 0.7,
+          roughness: 0.2,
+          metalness: 0.3,
+        })
+      );
+      const crystal = new THREE.Mesh(this.trackGeo(new THREE.OctahedronGeometry(0.32, 0)), crystalMat);
+      crystal.position.y = 3.45;
+
+      const flameMat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          map: this.flameWispTex,
+          color: 0x34d399,
+          transparent: true,
+          opacity: 0.0,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      const flameGeo = this.trackGeo(new THREE.PlaneGeometry(1.15, 2.2));
+      const flameA = new THREE.Mesh(flameGeo, flameMat);
+      flameA.position.y = 3.75;
+      const flameB = new THREE.Mesh(flameGeo, flameMat);
+      flameB.position.y = 3.75;
+      flameB.rotation.y = Math.PI * 0.5;
+
+      const glowMat = this.trackMat(
+        new THREE.SpriteMaterial({
+          map: this.glowTex,
+          color: 0x34d399,
+          transparent: true,
+          opacity: 0.38,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      const glowSprite = new THREE.Sprite(glowMat);
+      glowSprite.position.y = 3.5;
+      glowSprite.scale.set(2.4, 2.4, 1);
+
+      // Sello y anillo en el suelo
+      const ringMat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0x34d399,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.8,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      const outerRing = new THREE.Mesh(this.altarRingGeo, ringMat);
+      outerRing.rotation.x = -Math.PI * 0.5;
+      outerRing.position.y = 0.05;
+
+      const discMat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0x34d399,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.16,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      const progDisc = new THREE.Mesh(this.altarDiscGeo, discMat);
+      progDisc.rotation.x = -Math.PI * 0.5;
+      progDisc.position.y = 0.04;
+
+      // Haz de enlace energético hacia el centro del Portal al encenderse
+      const tetherMat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0x34d399,
+          transparent: true,
+          opacity: 0.0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      const tether = new THREE.Mesh(
+        this.trackGeo(new THREE.CylinderGeometry(0.07, 0.07, 1, 8, 1, true)),
+        tetherMat
+      );
+      tether.visible = false;
+
+      grp.add(base, shaft, crownBowl, crownRim, crystal, flameA, flameB, glowSprite, outerRing, progDisc, tether);
+      grp.userData = {
+        crystal,
+        crystalMat,
+        flameA,
+        flameB,
+        flameMat,
+        glowSprite,
+        glowMat,
+        outerRing,
+        ringMat,
+        progDisc,
+        discMat,
+        tether,
+        tetherMat,
+      };
+      this.scene.add(grp);
+      return grp;
+    });
+
+    state.ritualPillars.forEach((rp, i) => {
+      const grp = this.ritualPillarPool[i];
+      const wx = rp.x * WORLD_SCALE;
+      const wz = rp.y * WORLD_SCALE;
+      grp.position.set(wx, 0, wz);
+
+      const hex = colorMap[rp.id];
+      const ud = grp.userData;
+      const t = state.elapsed;
+      const r = rp.radius * WORLD_SCALE;
+
+      (ud.crystalMat as THREE.MeshStandardMaterial).emissive.setHex(hex);
+      (ud.crystalMat as THREE.MeshStandardMaterial).emissiveIntensity = rp.ignited ? 1.8 : 0.45 + rp.progress * 1.0;
+      (ud.crystal as THREE.Mesh).rotation.y = t * (rp.ignited ? 3.4 : 1.5);
+      (ud.crystal as THREE.Mesh).position.y = 3.42 + Math.sin(t * 4.2 + i) * 0.14;
+
+      (ud.flameMat as THREE.MeshBasicMaterial).color.setHex(hex);
+      (ud.flameMat as THREE.MeshBasicMaterial).opacity = rp.ignited ? 0.9 : rp.progress * 0.55;
+      const fScale = rp.ignited ? 1.05 + Math.sin(t * 14 + i) * 0.14 : 0.4 + rp.progress * 0.6;
+      (ud.flameA as THREE.Mesh).scale.set(fScale, fScale, 1);
+      (ud.flameB as THREE.Mesh).scale.set(fScale, fScale, 1);
+
+      (ud.glowMat as THREE.SpriteMaterial).color.setHex(hex);
+      (ud.glowMat as THREE.SpriteMaterial).opacity = rp.ignited ? 0.85 : 0.25 + rp.progress * 0.45;
+      const gs = rp.ignited ? 3.6 + Math.sin(t * 9 + i) * 0.35 : 1.8 + rp.progress * 1.2;
+      (ud.glowSprite as THREE.Sprite).scale.set(gs, gs, 1);
+
+      (ud.ringMat as THREE.MeshBasicMaterial).color.setHex(hex);
+      (ud.discMat as THREE.MeshBasicMaterial).color.setHex(hex);
+      (ud.outerRing as THREE.Mesh).scale.set(r, r, 1);
+      const fill = rp.ignited ? 1.0 : Math.max(0.08, rp.progress);
+      (ud.progDisc as THREE.Mesh).scale.set(r * fill, r * fill, 1);
+      (ud.discMat as THREE.MeshBasicMaterial).opacity = rp.ignited ? 0.28 : 0.12 + rp.progress * 0.4;
+
+      // Enlace energético desde la cima del pilar encendido hasta el Portal central
+      const tether = ud.tether as THREE.Mesh;
+      if (rp.ignited) {
+        const tx = rp.portalX * WORLD_SCALE - wx;
+        const tz = rp.portalY * WORLD_SCALE - wz;
+        const ty = -1.2; // desde 3.45 hacia ~2.25 del arco del portal
+        const len = Math.hypot(tx, ty, tz);
+        tether.visible = len > 0.1;
+        tether.position.set(tx * 0.5, 3.45 + ty * 0.5, tz * 0.5);
+        tether.scale.set(1 + Math.sin(t * 12 + i) * 0.25, len, 1 + Math.sin(t * 12 + i) * 0.25);
+        this.instDummy.position.set(0, 0, 0);
+        this.instDummy.lookAt(tx, ty, tz);
+        tether.quaternion.copy(this.instDummy.quaternion);
+        tether.rotateX(Math.PI * 0.5);
+        (ud.tetherMat as THREE.MeshBasicMaterial).color.setHex(hex);
+        (ud.tetherMat as THREE.MeshBasicMaterial).opacity = 0.52 + Math.sin(t * 10 + i) * 0.16;
+      } else {
+        tether.visible = false;
+      }
+    });
+  }
+
+  private buildBossPortalGroup(): THREE.Group {
+    // Portal Místico Prendido Fuego (Arco Gótico + Vórtice + Corona de Llamas 3D)
+    const grp = new THREE.Group();
+
+    // Pilares laterales del arco
+    const pillarGeo = this.trackGeo(new THREE.BoxGeometry(0.62, 3.4, 0.72));
+    const leftPillar = new THREE.Mesh(pillarGeo, this.materials.obsidian);
+    leftPillar.position.set(-1.65, 1.7, 0);
+    const rightPillar = new THREE.Mesh(pillarGeo, this.materials.obsidian);
+    rightPillar.position.set(1.65, 1.7, 0);
+
+    // Arco superior de obsidiana y ribete de bronce ardiente
+    const archStone = new THREE.Mesh(
+      this.trackGeo(new THREE.TorusGeometry(1.65, 0.34, 10, 28, Math.PI)),
+      this.materials.obsidian
+    );
+    archStone.position.set(0, 3.35, 0);
+
+    const archTrim = new THREE.Mesh(
+      this.trackGeo(new THREE.TorusGeometry(1.62, 0.08, 8, 28, Math.PI)),
+      this.materials.goldGlow
+    );
+    archTrim.position.set(0, 3.35, 0.24);
+
+    const keystone = new THREE.Mesh(
+      this.trackGeo(new THREE.OctahedronGeometry(0.42, 0)),
+      this.materials.crimsonGlow
+    );
+    keystone.position.set(0, 5.05, 0.14);
+
+    // Vórtice interior del portal
+    const vortexMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        map: this.alchemySealTex,
+        color: 0xff6b1a,
+        transparent: true,
+        opacity: 0.9,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    const vortexDisc = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(3.2, 4.4)), vortexMat);
+    vortexDisc.position.set(0, 2.35, 0);
+
+    const darkCoreMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x16071c,
+        transparent: true,
+        opacity: 0.88,
+        side: THREE.DoubleSide,
+      })
+    );
+    const darkCore = new THREE.Mesh(this.trackGeo(new THREE.CircleGeometry(1.45, 24)), darkCoreMat);
+    darkCore.scale.set(1.0, 1.45, 1);
+    darkCore.position.set(0, 2.25, -0.04);
+
+    // Corona de 12 lenguas de fuego místico lamiendo todo el arco del portal
+    const flames: THREE.Mesh[] = [];
+    const flameGeo = this.trackGeo(new THREE.PlaneGeometry(1.15, 2.05));
+    const fireColors = [0xff6b1a, 0xff3b1f, 0xfde68a, 0xa855f7];
+    for (let f = 0; f < 12; f++) {
+      const fMat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          map: this.flameWispTex,
+          color: fireColors[f % fireColors.length],
+          transparent: true,
+          opacity: 0.88,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      const fm = new THREE.Mesh(flameGeo, fMat);
+      const ang = (Math.PI * f) / 11;
+      const fx = Math.cos(ang) * 1.85;
+      const fy = f === 0 || f === 11 ? 1.2 : 2.8 + Math.sin(ang) * 2.15;
+      fm.position.set(fx, fy, (f % 2 === 0 ? 1 : -1) * 0.22);
+      fm.rotation.y = (f % 3 - 1) * 0.35;
+      flames.push(fm);
+      grp.add(fm);
+    }
+
+    // Sello ardiente en el suelo del portal
+    const floorRingMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        map: this.alchemySealTex,
+        color: 0xff6b1a,
+        transparent: true,
+        opacity: 0.78,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    const floorSeal = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(4.6, 4.6)), floorRingMat);
+    floorSeal.rotation.x = -Math.PI * 0.5;
+    floorSeal.position.y = 0.05;
+
+    const portalLight = new THREE.PointLight(0xff6b1a, 28, 16, 2);
+    portalLight.position.set(0, 2.6, 1.2);
+
+    grp.add(leftPillar, rightPillar, archStone, archTrim, keystone, darkCore, vortexDisc, floorSeal, portalLight);
+    grp.userData = { vortexDisc, keystone, flames, floorSeal, portalLight };
+    return grp;
+  }
+
+  private syncBossPortal(state: RenderState3D): void {
+    const portal = state.bossPortal;
+    if (!portal) {
+      this.bossPortalGroup.visible = false;
+      return;
+    }
+    this.bossPortalGroup.visible = true;
+    const t = state.elapsed;
+    const op = Math.max(0.05, portal.openProgress);
+    this.bossPortalGroup.position.set(portal.x * WORLD_SCALE, 0, portal.y * WORLD_SCALE);
+    this.bossPortalGroup.scale.set(op, op, op);
+
+    const ud = this.bossPortalGroup.userData;
+    (ud.vortexDisc as THREE.Mesh).rotation.z = t * 1.9;
+    (ud.keystone as THREE.Mesh).rotation.y = t * 3.0;
+    (ud.floorSeal as THREE.Mesh).rotation.z = -t * 1.1;
+    (ud.portalLight as THREE.PointLight).intensity = (24 + Math.sin(t * 16) * 5.5) * op;
+
+    const flames = ud.flames as THREE.Mesh[];
+    for (let i = 0; i < flames.length; i++) {
+      const s = 0.88 + Math.sin(t * 13 + i * 1.4) * 0.24;
+      flames[i].scale.set(s, 0.92 + Math.cos(t * 15 + i) * 0.28, 1);
+    }
+  }
+
+  private buildBossArenaRingGroup(): THREE.Group {
+    const grp = new THREE.Group();
+    const ring = new THREE.Mesh(
+      this.trackGeo(new THREE.RingGeometry(0.975, 1.0, 64)),
+      this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0xe11d48,
+          transparent: true,
+          opacity: 0.72,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      )
+    );
+    ring.rotation.x = -Math.PI * 0.5;
+    ring.position.y = 0.06;
+
+    const outerGlow = new THREE.Mesh(
+      this.trackGeo(new THREE.RingGeometry(0.94, 1.02, 64)),
+      this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0xf59e0b,
+          transparent: true,
+          opacity: 0.28,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      )
+    );
+    outerGlow.rotation.x = -Math.PI * 0.5;
+    outerGlow.position.y = 0.05;
+
+    grp.add(ring, outerGlow);
+    return grp;
+  }
+
+  private syncBossArena(state: RenderState3D): void {
+    const arena = state.bossArena;
+    if (!arena || !arena.active) {
+      this.bossArenaRingGroup.visible = false;
+      return;
+    }
+    this.bossArenaRingGroup.visible = true;
+    const r = arena.radius * WORLD_SCALE;
+    this.bossArenaRingGroup.position.set(arena.centerX * WORLD_SCALE, 0, arena.centerY * WORLD_SCALE);
+    this.bossArenaRingGroup.scale.set(r, 1, r);
+    this.bossArenaRingGroup.rotation.y = state.elapsed * 0.12;
   }
 
   private syncUltimates(state: RenderState3D, px: number, pz: number): void {
@@ -1215,17 +1745,50 @@ export class VfxPools3D {
         })
       );
 
-      // Guadaña dorada esculpida orientada horizontalmente para hacer el swipe sagrado
+      // Guadaña dorada esculpida orientada en plano vertical-diagonal para impactar con el FILO hacia abajo
       const scytheBody = this.buildSacredScytheAssembly(bladeMat, edgeMat, false);
-      scytheBody.rotation.z = -Math.PI * 0.5;
-      scytheBody.position.set(0.6, 0, 0);
+      // Invertir la hoja para que el filo creciente apunte hacia abajo al caer y tajar
+      scytheBody.rotation.set(0, 0, Math.PI);
+      scytheBody.position.set(0, 1.35, 0);
       pivot.add(scytheBody);
 
+      // Estela dorada vertical/diagonal que deja la hoja al caer y tajar
+      const trailMat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          map: this.trailStreakTex,
+          color: 0xffd770,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      const streakPlane = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(8.5, 1.6)), trailMat);
+      streakPlane.rotation.z = -Math.PI * 0.44;
+      streakPlane.position.set(-0.6, 3.6, 0);
+
+      // Arco cortante dorado vertical-inclinado al morder el suelo
       const swipePlane = new THREE.Mesh(this.sacredScytheGeos.swipeArc, swipeMat);
-      swipePlane.rotation.x = -Math.PI * 0.5;
-      swipePlane.position.y = -0.05;
-      grp.add(pivot, swipePlane);
-      grp.userData = { pivot, bladeMat, edgeMat, swipeMat };
+      swipePlane.rotation.set(0.32, 0, -Math.PI * 0.35);
+      swipePlane.position.set(0.2, 1.4, 0);
+
+      // Haz de luz dorado fino que marca en el suelo dónde caerá el filo
+      const beaconMat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0xfde68a,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      const beacon = new THREE.Mesh(this.sacredScytheGeos.beacon, beaconMat);
+      beacon.position.y = 7.0;
+
+      grp.add(pivot, streakPlane, swipePlane, beacon);
+      grp.userData = { pivot, bladeMat, edgeMat, swipeMat, trailMat, beaconMat };
       this.scene.add(grp);
       return grp;
     });
@@ -1236,41 +1799,49 @@ export class VfxPools3D {
       const bladeMat = grp.userData.bladeMat as THREE.MeshStandardMaterial;
       const edgeMat = grp.userData.edgeMat as THREE.MeshBasicMaterial;
       const swipeMat = grp.userData.swipeMat as THREE.MeshBasicMaterial;
+      const trailMat = grp.userData.trailMat as THREE.MeshBasicMaterial;
+      const beaconMat = grp.userData.beaconMat as THREE.MeshBasicMaterial;
       const p = hs.progress;
 
       grp.position.set(hs.x * WORLD_SCALE, 0, hs.y * WORLD_SCALE);
       grp.rotation.y = -hs.angle;
 
       if (p < 0.34) {
-        // Descenso celeste desde el cielo hacia el enemigo
+        // Picada en diagonal con el filo dorado hacia abajo + estela luminosa cayendo del cielo
         const diveT = p / 0.34;
-        const easeIn = diveT * diveT;
-        pivot.position.set(0, 12.5 * (1 - easeIn) + 1.15, 0);
-        pivot.rotation.set(0.35 * (1 - easeIn), -1.35, 0.28 * (1 - easeIn));
-        pivot.scale.setScalar(1.15 + easeIn * 0.35);
-        bladeMat.opacity = Math.min(1, diveT * 2.2);
-        edgeMat.opacity = Math.min(0.95, diveT * 2.2);
+        const easeIn = diveT * diveT * diveT;
+        pivot.position.set(-1.6 * (1 - easeIn), 12.8 * (1 - easeIn) + 0.9, 0);
+        pivot.rotation.set(0, 0, 0.55 - easeIn * 0.65);
+        pivot.scale.setScalar(1.25 + easeIn * 0.45);
+        bladeMat.opacity = Math.min(1, diveT * 2.4);
+        edgeMat.opacity = Math.min(0.98, diveT * 2.4);
+        trailMat.opacity = Math.sin(diveT * Math.PI) * 0.82;
         swipeMat.opacity = 0;
-      } else if (p < 0.74) {
-        // Swipe sagrado veloz de 155° barriendo a los enemigos
-        const swipeT = (p - 0.34) / 0.4;
-        const easeOut = 1 - Math.pow(1 - swipeT, 3);
-        pivot.position.set(0, 1.15, 0);
-        pivot.rotation.set(0, -1.35 + easeOut * 2.75, 0);
-        pivot.scale.setScalar(1.55);
+        beaconMat.opacity = Math.sin(diveT * Math.PI) * 0.45;
+      } else if (p < 0.72) {
+        // Tajo vertical-diagonal mordiendo el suelo y barriendo enemigos hacia adelante con estela dorada
+        const cleaveT = (p - 0.34) / 0.38;
+        const easeOut = 1 - Math.pow(1 - cleaveT, 3);
+        pivot.position.set(easeOut * 1.45, 0.9 - Math.sin(cleaveT * Math.PI) * 0.35, 0);
+        pivot.rotation.set(0, 0, -0.1 - easeOut * 1.35);
+        pivot.scale.setScalar(1.7);
         bladeMat.opacity = 1;
-        edgeMat.opacity = 0.95;
-        swipeMat.opacity = Math.sin(swipeT * Math.PI) * 0.88;
+        edgeMat.opacity = 0.98;
+        trailMat.opacity = Math.max(0, (1 - cleaveT * 1.5) * 0.72);
+        swipeMat.opacity = Math.sin(cleaveT * Math.PI) * 0.92;
+        beaconMat.opacity = Math.max(0, (1 - cleaveT * 3) * 0.28);
       } else {
-        // Desvanecimiento dorado ascendente
-        const fadeT = (p - 0.74) / 0.26;
+        // Desvanecimiento dorado tras clavar el filo
+        const fadeT = (p - 0.72) / 0.28;
         const fade = 1 - fadeT;
-        pivot.position.set(0, 1.15 + fadeT * 2.2, 0);
-        pivot.rotation.set(0, 1.4 + fadeT * 0.3, 0);
-        pivot.scale.setScalar(1.55 * (1 - fadeT * 0.2));
+        pivot.position.set(1.45 + fadeT * 0.4, 0.9 + fadeT * 1.1, 0);
+        pivot.rotation.set(0, 0, -1.45 - fadeT * 0.15);
+        pivot.scale.setScalar(1.7 * (1 - fadeT * 0.18));
         bladeMat.opacity = fade;
         edgeMat.opacity = fade * 0.9;
-        swipeMat.opacity = fade * 0.3;
+        trailMat.opacity = 0;
+        swipeMat.opacity = fade * 0.32;
+        beaconMat.opacity = 0;
       }
     });
   }
@@ -1499,8 +2070,9 @@ export class VfxPools3D {
     const filigree = this.trackGeo(new THREE.TubeGeometry(filigreeCurve, 22, 0.032, 8, false));
     const halo = this.trackGeo(new THREE.TorusGeometry(0.68, 0.035, 10, 28));
     const swipeArc = this.trackGeo(new THREE.PlaneGeometry(8.2, 8.2));
+    const beacon = this.trackGeo(new THREE.CylinderGeometry(0.12, 0.26, 14, 8, 1, true));
 
-    return { shaft, collar, crossbar, pommel, blade, filigree, halo, swipeArc };
+    return { shaft, collar, crossbar, pommel, blade, filigree, halo, swipeArc, beacon };
   }
 
   private buildSacredScytheAssembly(

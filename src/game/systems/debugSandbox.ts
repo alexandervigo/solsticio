@@ -204,4 +204,13 @@ export class DebugSandbox {
     this.hooks.emitHud();
     this.hooks.onToast('✦ ALTAR DE CENIZA DESPERTADO ✦');
   }
+
+  public spawnRitualPillarsInFront(onSpawn: () => void): void {
+    this.world.director.ritualSpawned = false;
+    this.world.director.bossSpawned = false;
+    this.world.bossArena = null;
+    this.world.bossIntro = null;
+    onSpawn();
+    this.hooks.emitHud();
+  }
 }

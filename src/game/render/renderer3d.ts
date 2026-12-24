@@ -13,12 +13,13 @@ import { createAlchemySealTexture, createGlowTexture } from './proceduralAssets3
 import { WORLD_SCALE, type RenderState3D } from './types';
 import { VfxPools3D } from './vfxPools3d';
 
-/** Post-proceso cinematográfico ligero: viñeteado gótico + etalonaje cálido/frío en espacio lineal */
+/** Post-proceso cinematográfico ligero: viñeteado gótico + etalonaje + aberración cromática en Impact Frame */
 const GothicGradeShader = {
   uniforms: {
     tDiffuse: { value: null },
     uVignetteDarkness: { value: 0.38 },
     uVignetteOffset: { value: 1.05 },
+    uChromatic: { value: 0.0 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -31,11 +32,19 @@ const GothicGradeShader = {
     uniform sampler2D tDiffuse;
     uniform float uVignetteDarkness;
     uniform float uVignetteOffset;
+    uniform float uChromatic;
     varying vec2 vUv;
 
     void main() {
       vec4 texel = texture2D(tDiffuse, vUv);
       vec3 col = texel.rgb;
+
+      // Aberración cromática radial únicamente durante el Impact Frame de Ultimate
+      if (uChromatic > 0.0005) {
+        vec2 dir = (vUv - 0.5) * uChromatic;
+        col.r = texture2D(tDiffuse, vUv + dir).r;
+        col.b = texture2D(tDiffuse, vUv - dir).b;
+      }
 
       // Sutil contraste gótico + tinte frío en sombras profundas y cálido en altas luces
       float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
@@ -66,6 +75,7 @@ export class Renderer3D {
   private readonly alchemySealTex: THREE.CanvasTexture;
 
   private readonly floorMesh: THREE.Mesh;
+  private readonly hemiLight: THREE.HemisphereLight;
   private readonly sunLight: THREE.DirectionalLight;
   private readonly rimLight: THREE.DirectionalLight;
   private readonly heroLight: THREE.PointLight;
@@ -88,8 +98,13 @@ export class Renderer3D {
 
   private camX = 0;
   private camZ = 0;
+  private currentFov = 38;
+  private prevUltDetonated = false;
+  private chromaticPulse = 0;
   private lastRenderTime = 0;
   private readonly tmpVec = new THREE.Vector3();
+  private readonly baseFogColor = new THREE.Color(0x090a0f);
+  private readonly domainFogColor = new THREE.Color();
 
   constructor(container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -120,7 +135,8 @@ export class Renderer3D {
     this.camera.lookAt(0, 0.75, 0);
 
     // Iluminación cinematográfica gótica (luz lunar fría + contra cálido de bronce + antorchas físicas)
-    this.scene.add(new THREE.HemisphereLight(0x7c92c4, 0x16121b, 0.72));
+    this.hemiLight = new THREE.HemisphereLight(0x7c92c4, 0x16121b, 0.72);
+    this.scene.add(this.hemiLight);
 
     this.sunLight = new THREE.DirectionalLight(0xdde8ff, 1.55);
     this.sunLight.position.set(10, 22, 12);
@@ -304,25 +320,202 @@ export class Renderer3D {
     pz: number,
     dt: number
   ): void {
+    // Cinemática multi-ángulo de presentación del Jefe Final (3 planos distintos + transición)
+    const intro = state.bossIntro;
+    if (intro && intro.active) {
+      const bx = intro.bossX * WORLD_SCALE;
+      const bz = intro.bossY * WORLD_SCALE;
+      const hx = intro.playerX * WORLD_SCALE;
+      const hz = intro.playerY * WORLD_SCALE;
+      const el = intro.elapsed;
+
+      let targetX = bx;
+      let targetY = 3.2;
+      let targetZ = bz;
+      let posX = bx;
+      let posY = 3.4;
+      let posZ = bz + 6.5;
+      let introFov = 32;
+
+      if (el < 1.5) {
+        // Ángulo 1: Plano contrapicado frontal cercano elevándose hacia la corona del Arconte
+        const t = el / 1.5;
+        const ease = t * t * (3 - 2 * t);
+        posX = bx + Math.sin(ease * 0.4) * 1.4;
+        posY = 1.9 + ease * 1.8;
+        posZ = bz + 6.2 - ease * 0.9;
+        targetX = bx;
+        targetY = 2.4 + ease * 1.3;
+        targetZ = bz;
+        introFov = 30;
+      } else if (el < 3.1) {
+        // Ángulo 2: Paneo orbital heroico 120° mostrando las 6 alas seráficas y el halo del eclipse
+        const t = (el - 1.5) / 1.6;
+        const ease = t * t * (3 - 2 * t);
+        const ang = -0.85 + ease * 2.15;
+        const rad = 7.4 + ease * 1.2;
+        posX = bx + Math.sin(ang) * rad;
+        posY = 4.4 + Math.sin(ease * Math.PI) * 1.3;
+        posZ = bz + Math.cos(ang) * rad;
+        targetX = bx;
+        targetY = 2.9;
+        targetZ = bz;
+        introFov = 33;
+      } else if (el < 4.3) {
+        // Ángulo 3: Plano de duelo épico detrás del hombro del héroe mirando al gigante Arconte
+        const t = (el - 3.1) / 1.2;
+        const ease = t * t * (3 - 2 * t);
+        posX = hx + 2.1 - ease * 1.2;
+        posY = 2.7 + ease * 1.1;
+        posZ = hz + 4.4 - ease * 0.6;
+        targetX = bx;
+        targetY = 2.6;
+        targetZ = bz;
+        introFov = 35;
+      } else {
+        // Transición suave (4.3s -> 4.8s) a la cámara táctica de combate del Jefe
+        const t = Math.min(1, (el - 4.3) / 0.5);
+        const ease = 1 - Math.pow(1 - t, 3);
+        const startX = hx + 0.9;
+        const startY = 3.8;
+        const startZ = hz + 3.8;
+        const endX = px;
+        const endY = 15.2;
+        const endZ = pz + 12.8;
+        posX = startX + (endX - startX) * ease;
+        posY = startY + (endY - startY) * ease;
+        posZ = startZ + (endZ - startZ) * ease;
+        targetX = bx + (px - bx) * ease;
+        targetY = 2.6 + (0.78 - 2.6) * ease;
+        targetZ = bz + (pz - bz) * ease;
+        introFov = 35 + (40 - 35) * ease;
+      }
+
+      const sx = state.shakeX * WORLD_SCALE * 1.1;
+      const sz = state.shakeY * WORLD_SCALE * 1.1;
+      this.camera.position.set(posX + sx, posY, posZ + sz);
+      this.camera.lookAt(targetX, targetY, targetZ);
+      this.camX = px;
+      this.camZ = pz;
+
+      this.currentFov += (introFov - this.currentFov) * (1 - Math.exp(-10 * dt));
+      if (Math.abs(this.camera.fov - this.currentFov) > 0.03) {
+        this.camera.fov = this.currentFov;
+        this.camera.updateProjectionMatrix();
+      }
+
+      // Atmósfera dramática carmesí-obsidiana del Eclipse durante la intro
+      this.hemiLight.intensity = 0.42;
+      this.sunLight.intensity = 1.15;
+      this.rimLight.intensity = 1.85;
+      if (this.scene.fog instanceof THREE.FogExp2) {
+        this.domainFogColor.setHex(0x1b070c);
+        this.scene.fog.color.copy(this.domainFogColor);
+        this.scene.fog.density = 0.028;
+      }
+      this.heroLight.position.set(bx, 4.4, bz + 1.2);
+      this.heroLight.color.setHex(0xff8c32);
+      this.heroLight.intensity = 34;
+
+      this.floorMesh.position.set(bx, 0, bz);
+      const uOff = bx / (90 / 14);
+      const vOff = -bz / (90 / 14);
+      this.floorPbr.map.offset.set(uOff, vOff);
+      this.floorPbr.normalMap.offset.set(uOff, vOff);
+      this.floorPbr.roughnessMap.offset.set(uOff, vOff);
+      const snapX = Math.round(bx / 24) * 24;
+      const snapZ = Math.round(bz / 24) * 24;
+      this.cathedral.root.position.set(snapX, 0, snapZ);
+      this.cathedral.update(state.elapsed);
+      return;
+    }
+
     const ult = state.ultimate;
     let zoomFactor = 0;
     let widePullback = 0;
+    let orbitAngle = 0;
+    let targetFov = 38;
+    let domainDim = 0;
+
     if (ult) {
+      // Disparar pulso de aberración cromática exactamente al detonar
+      if (ult.detonated && !this.prevUltDetonated) {
+        this.chromaticPulse = 1.0;
+      }
+      this.prevUltDetonated = ult.detonated;
+
       if (!ult.detonated) {
-        // Acercamiento moderado durante la carga (permite ver a Vaelen + su hoz creciendo arriba)
-        const chargeZoom = Math.sin(Math.min(1, ult.progress / 0.28) * Math.PI * 0.5);
-        zoomFactor = chargeZoom * (ult.characterId === 'vaelen' ? 0.52 : 0.72);
+        // 1) Cámara heroica: acercamiento + órbita suave de ~28° + cierre de lente (FOV 38 -> 31) + oscurecimiento de dominio
+        const chargeT = Math.min(1, ult.progress / 0.3);
+        const smoothCharge = Math.sin(chargeT * Math.PI * 0.5);
+        zoomFactor = smoothCharge * (ult.characterId === 'vaelen' ? 0.56 : 0.72);
+        orbitAngle = smoothCharge * (ult.characterId === 'lyra' ? -0.46 : 0.48);
+        targetFov = 38 - smoothCharge * 6.5;
+        domainDim = smoothCharge;
       } else if (ult.characterId === 'vaelen') {
-        // Al detonar, aleja la cámara rápido y abre un poco el plano para disfrutar toda la lluvia de guadañas doradas
+        // 2) Detonación de Vaelen: FOV kick gran angular + pullback amplio para ver la lluvia de 8 guadañas doradas
         const postT = Math.min(1, Math.max(0, (ult.progress - 0.36) / 0.14));
-        const settleT = ult.progress > 0.8 ? Math.min(1, (ult.progress - 0.8) / 0.2) : 0;
-        zoomFactor = 0.52 * (1 - postT);
+        const settleT = ult.progress > 0.78 ? Math.min(1, (ult.progress - 0.78) / 0.22) : 0;
+        const kick = Math.exp(-Math.max(0, ult.progress - 0.36) * 14);
+        zoomFactor = 0.56 * (1 - postT);
+        orbitAngle = 0.48 * (1 - postT);
         widePullback = Math.sin(postT * Math.PI * 0.5) * (1 - settleT);
+        targetFov = 38 + kick * 7.5 + widePullback * 2.5;
+        domainDim = (1 - postT) * 0.65;
       } else {
-        const postT = Math.min(1, Math.max(0, (ult.progress - 0.42) / 0.18));
+        // 2) Detonación de Lyra / Kael: latigazo de FOV + retorno rápido a plano abierto
+        const detAt = ult.characterId === 'lyra' ? 0.43 : 0.38;
+        const postT = Math.min(1, Math.max(0, (ult.progress - detAt) / 0.16));
+        const kick = Math.exp(-Math.max(0, ult.progress - detAt) * 13);
         zoomFactor = 0.72 * (1 - postT);
+        orbitAngle = (ult.characterId === 'lyra' ? -0.46 : 0.48) * (1 - postT);
+        targetFov = 38 + kick * 8.0;
+        domainDim = (1 - postT) * 0.75;
+      }
+    } else {
+      this.prevUltDetonated = false;
+    }
+
+    // Decaimiento suave de aberración cromática en el shader de post-procesado
+    if (this.chromaticPulse > 0.001) {
+      this.chromaticPulse = Math.max(0, this.chromaticPulse - dt * 5.2);
+    }
+    this.gradePass.uniforms.uChromatic.value = this.chromaticPulse * 0.014;
+
+    // Actualizar FOV solo si cambia significativamente
+    const fovBlend = 1 - Math.exp(-14 * dt);
+    this.currentFov += (targetFov - this.currentFov) * fovBlend;
+    if (Math.abs(this.camera.fov - this.currentFov) > 0.03) {
+      this.camera.fov = this.currentFov;
+      this.camera.updateProjectionMatrix();
+    }
+
+    const inBossArena = Boolean(state.bossArena?.active);
+    if (inBossArena && !ult) {
+      targetFov = 40;
+    }
+
+    // Oscurecimiento dramático de "Dominio" en la catedral durante la carga
+    this.hemiLight.intensity = (inBossArena ? 0.54 : 0.72) * (1 - domainDim * 0.72);
+    this.sunLight.intensity = (inBossArena ? 1.32 : 1.55) * (1 - domainDim * 0.74);
+    this.rimLight.intensity = (inBossArena ? 1.55 : 1.15) * (1 - domainDim * 0.35);
+    if (this.scene.fog instanceof THREE.FogExp2) {
+      if (domainDim > 0.01 && ult) {
+        const domainHex =
+          ult.characterId === 'lyra' ? 0x051c16 : ult.characterId === 'kael' ? 0x22070c : 0x1d1307;
+        this.domainFogColor.setHex(domainHex);
+        this.scene.fog.color.copy(this.baseFogColor).lerp(this.domainFogColor, domainDim * 0.85);
+        this.scene.fog.density = 0.025 + domainDim * 0.016;
+      } else if (inBossArena) {
+        this.domainFogColor.setHex(0x16070c);
+        this.scene.fog.color.copy(this.domainFogColor);
+        this.scene.fog.density = 0.026;
+      } else {
+        this.scene.fog.color.copy(this.baseFogColor);
+        this.scene.fog.density = 0.025;
       }
     }
+
     const lookAhead = ult && !ult.detonated ? 0 : state.player.isMoving ? 0.95 : 0.25;
     const targetCamX = px + state.player.facingX * lookAhead;
     const targetCamZ = pz + state.player.facingY * lookAhead;
@@ -332,10 +525,13 @@ export class Renderer3D {
 
     const sx = state.shakeX * WORLD_SCALE * 1.3;
     const sz = state.shakeY * WORLD_SCALE * 1.3;
-    const camY = 13.8 - zoomFactor * 6.8 + widePullback * 2.6;
-    const camZOff = 11.6 - zoomFactor * 5.2 + widePullback * 2.1;
-    this.camera.position.set(this.camX + sx, camY, this.camZ + camZOff + sz);
-    this.camera.lookAt(this.camX + sx * 0.5, 0.78 + zoomFactor * 0.55, this.camZ + sz * 0.5);
+    const bossZoomOut = inBossArena && !ult ? 1.4 : 0;
+    const camY = 13.8 + bossZoomOut - zoomFactor * 7.6 + widePullback * 2.6;
+    const camRadius = 11.6 + bossZoomOut * 0.85 - zoomFactor * 5.0 + widePullback * 2.1;
+    const camOffX = Math.sin(orbitAngle) * camRadius;
+    const camOffZ = Math.cos(orbitAngle) * camRadius;
+    this.camera.position.set(this.camX + camOffX + sx, camY, this.camZ + camOffZ + sz);
+    this.camera.lookAt(this.camX + sx * 0.5, 0.78 + zoomFactor * 0.95, this.camZ + sz * 0.5);
 
     this.floorMesh.position.set(px, 0, pz);
     const uOff = px / (90 / 14);

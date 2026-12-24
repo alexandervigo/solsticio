@@ -4,6 +4,7 @@ import type {
   AlchemySeal,
   Altar,
   ArcaneBeam,
+  BossPortal,
   Brazier,
   DashStreak,
   Enemy,
@@ -15,6 +16,7 @@ import type {
   Particle,
   Pickup,
   Projectile,
+  RitualPillar,
   Shockwave,
   SlashEffect,
   TelegraphZone,
@@ -87,7 +89,25 @@ export interface DirectorState {
   altarSpawnTimer: number;
   nextMiniBossTime: number;
   bossSpawned: boolean;
+  ritualSpawned: boolean;
   waveAnnounced: number;
+}
+
+export interface BossArenaState {
+  active: boolean;
+  centerX: number;
+  centerY: number;
+  radius: number;
+}
+
+export interface BossIntroState {
+  active: boolean;
+  elapsed: number;
+  duration: number;
+  bossX: number;
+  bossY: number;
+  playerX: number;
+  playerY: number;
 }
 
 export interface WorldState {
@@ -123,6 +143,10 @@ export interface WorldState {
   fireZones: FireZone[];
   telegraphs: TelegraphZone[];
   altars: Altar[];
+  ritualPillars: RitualPillar[];
+  bossPortal: BossPortal | null;
+  bossArena: BossArenaState | null;
+  bossIntro: BossIntroState | null;
   thrownFlasks: ThrownFlask[];
   shockwaves: Shockwave[];
   bolts: LightningBolt[];
@@ -205,6 +229,7 @@ export function createWorldState(reducedMotion = false): WorldState {
       altarSpawnTimer: 55,
       nextMiniBossTime: 110,
       bossSpawned: false,
+      ritualSpawned: false,
       waveAnnounced: 0,
     },
     weaponLevels: new Map(),
@@ -219,6 +244,10 @@ export function createWorldState(reducedMotion = false): WorldState {
     fireZones: [],
     telegraphs: [],
     altars: [],
+    ritualPillars: [],
+    bossPortal: null,
+    bossArena: null,
+    bossIntro: null,
     thrownFlasks: [],
     shockwaves: [],
     bolts: [],
@@ -298,6 +327,10 @@ export function resetWorldForRun(
   world.fireZones.length = 0;
   world.telegraphs.length = 0;
   world.altars.length = 0;
+  world.ritualPillars.length = 0;
+  world.bossPortal = null;
+  world.bossArena = null;
+  world.bossIntro = null;
   world.thrownFlasks.length = 0;
   world.shockwaves.length = 0;
   world.bolts.length = 0;
@@ -318,6 +351,7 @@ export function resetWorldForRun(
     altarSpawnTimer: 55,
     nextMiniBossTime: 110,
     bossSpawned: false,
+    ritualSpawned: false,
     waveAnnounced: 0,
   };
 

@@ -32,6 +32,10 @@ export class RenderStateBuilder {
     ultimate: null,
     telegraphs: [],
     altars: [],
+    ritualPillars: [],
+    bossPortal: null,
+    bossArena: null,
+    bossIntro: null,
     orbs: [],
     thrownFlasks: [],
     beams: [],
@@ -110,6 +114,64 @@ export class RenderStateBuilder {
         progress: a.progress,
       });
     }
+
+    s.ritualPillars.length = 0;
+    if (world.ritualPillars.length > 0) {
+      let cx = 0;
+      let cy = 0;
+      for (const rp of world.ritualPillars) {
+        cx += rp.x;
+        cy += rp.y;
+      }
+      cx /= world.ritualPillars.length;
+      cy /= world.ritualPillars.length;
+      const pxTarget = world.bossPortal ? world.bossPortal.x : cx;
+      const pyTarget = world.bossPortal ? world.bossPortal.y : cy;
+      for (const rp of world.ritualPillars) {
+        s.ritualPillars.push({
+          id: rp.id,
+          x: rp.x,
+          y: rp.y,
+          radius: rp.radius,
+          progress: rp.progress,
+          ignited: rp.ignited,
+          portalX: pxTarget,
+          portalY: pyTarget,
+        });
+      }
+    }
+
+    s.bossPortal = world.bossPortal
+      ? {
+          x: world.bossPortal.x,
+          y: world.bossPortal.y,
+          radius: world.bossPortal.radius,
+          openProgress: world.bossPortal.openProgress,
+        }
+      : null;
+
+    s.bossArena = world.bossArena
+      ? {
+          active: world.bossArena.active,
+          centerX: world.bossArena.centerX,
+          centerY: world.bossArena.centerY,
+          radius: world.bossArena.radius,
+        }
+      : null;
+
+    s.bossIntro =
+      world.bossIntro && world.bossIntro.active
+        ? {
+            active: true,
+            progress: Math.min(1, world.bossIntro.elapsed / world.bossIntro.duration),
+            elapsed: world.bossIntro.elapsed,
+            duration: world.bossIntro.duration,
+            bossX: world.bossIntro.bossX,
+            bossY: world.bossIntro.bossY,
+            playerX: world.bossIntro.playerX,
+            playerY: world.bossIntro.playerY,
+          }
+        : null;
 
     // Orbs
     s.orbs.length = 0;

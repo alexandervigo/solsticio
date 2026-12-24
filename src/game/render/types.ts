@@ -1,4 +1,4 @@
-import type { EnemyKind } from '../core/entities';
+import type { EnemyKind, RitualPillarColor } from '../core/entities';
 import type { CharacterId, PerformanceTier } from '../types';
 
 export const WORLD_SCALE = 0.025; // 40px = 1 unidad 3D
@@ -31,6 +31,38 @@ export interface RenderState3D {
   } | null;
   telegraphs: Array<{ x: number; y: number; radius: number; progress: number }>;
   altars: Array<{ x: number; y: number; radius: number; progress: number }>;
+  ritualPillars: Array<{
+    id: RitualPillarColor;
+    x: number;
+    y: number;
+    radius: number;
+    progress: number;
+    ignited: boolean;
+    portalX: number;
+    portalY: number;
+  }>;
+  bossPortal: {
+    x: number;
+    y: number;
+    radius: number;
+    openProgress: number;
+  } | null;
+  bossArena: {
+    active: boolean;
+    centerX: number;
+    centerY: number;
+    radius: number;
+  } | null;
+  bossIntro: {
+    active: boolean;
+    progress: number;
+    elapsed: number;
+    duration: number;
+    bossX: number;
+    bossY: number;
+    playerX: number;
+    playerY: number;
+  } | null;
   orbs: Array<{ x: number; y: number; evolved: boolean }>;
   thrownFlasks: Array<{ x: number; y: number; height: number; progress: number }>;
   beams: Array<{

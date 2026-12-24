@@ -10,7 +10,7 @@ export default defineConfig({
     port: 5173,
     strictPort: false,
     watch: {
-      ignored: ['**/public/audio/**'],
+      ignored: ['**/public/audio/**', '**/*.crdownload', '**/*.tmp'],
     },
   },
 });
