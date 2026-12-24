@@ -145,6 +145,8 @@ export class GameEngine {
 
     this.onResizeBound = () => this.resize();
     window.addEventListener('resize', this.onResizeBound);
+    window.addEventListener('orientationchange', this.onResizeBound);
+    window.visualViewport?.addEventListener('resize', this.onResizeBound);
 
     this.resize();
     this.renderAttractBackdrop();
@@ -195,8 +197,9 @@ export class GameEngine {
   }
 
   private resize(): void {
-    const w = Math.max(320, Math.floor(window.innerWidth));
-    const h = Math.max(320, Math.floor(window.innerHeight));
+    const vv = window.visualViewport;
+    const w = Math.max(320, Math.floor(vv ? vv.width : window.innerWidth));
+    const h = Math.max(320, Math.floor(vv ? vv.height : window.innerHeight));
     this.world.viewportWidth = w;
     this.world.viewportHeight = h;
 
@@ -376,6 +379,12 @@ export class GameEngine {
     if (triggerPlayerUltimate(this.world, this.combatContext, this.ultHooks)) {
       this.emitHud();
     }
+  }
+
+  public triggerDodge(): void {
+    if (!this.world.running || this.world.paused) return;
+    const move = this.input.getMoveVector();
+    triggerPlayerDodge(this.world, this.sound, move.x, move.y);
   }
 
   public stopRun(): void {
@@ -598,5 +607,7 @@ export class GameEngine {
       this.renderer3d = null;
     }
     window.removeEventListener('resize', this.onResizeBound);
+    window.removeEventListener('orientationchange', this.onResizeBound);
+    window.visualViewport?.removeEventListener('resize', this.onResizeBound);
   }
 }

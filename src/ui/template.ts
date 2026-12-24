@@ -60,7 +60,12 @@ export function buildAppShellHtml(): string {
               <div class="boss-bar__fill" id="boss-hp-fill"></div>
             </div>
           </div>
-          <div class="slot-dock" id="hud-slots" aria-label="Armas y reliquias equipadas"></div>
+          <div class="hud-bottom-row">
+            <div class="slot-dock" id="hud-slots" aria-label="Armas y reliquias equipadas"></div>
+            <button type="button" class="touch-dodge-btn" id="btn-hud-dodge" aria-label="Esquivar">
+              <span>ESQ</span>
+            </button>
+          </div>
         </div>
 
         <!-- Indicador direccional de Jefe fuera de pantalla -->

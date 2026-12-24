@@ -201,11 +201,13 @@ export class Renderer3D {
     this.entitySync = new EntitySync3D(this.scene, this.materials);
     this.vfxPools = new VfxPools3D(this.scene, this.materials, this.glowTex, this.alchemySealTex);
 
-    // Post-procesado HDR con MSAA 4× en WebGL2 + Bloom selectivo + Etalonaje gótico
+    // Post-procesado HDR: MSAA 4× en desktop WebGL2; en pantallas táctiles/iOS usar render directo o FBO nítido 2× para evitar blur en Safari
+    const isCoarseTouch =
+      typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
     const isWebGL2 = this.renderer.capabilities.isWebGL2;
     this.composerTarget = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
-      type: THREE.HalfFloatType,
-      samples: isWebGL2 ? 4 : 0,
+      type: isCoarseTouch ? THREE.UnsignedByteType : THREE.HalfFloatType,
+      samples: isWebGL2 && !isCoarseTouch ? 4 : 0,
     });
     this.composer = new EffectComposer(this.renderer, this.composerTarget);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
@@ -275,8 +277,9 @@ export class Renderer3D {
     this.lastHeight = height;
     this.lastTier = tier;
 
+    // En pantallas Retina (iOS/móvil) usar 2.0 entero en calidad alta para máxima nitidez sin blur fraccional
     const maxDpr =
-      this.graphicsQuality === 'low' ? 1 : this.graphicsQuality === 'medium' ? 1.35 : 1.75;
+      this.graphicsQuality === 'low' ? 1 : this.graphicsQuality === 'medium' ? 1.5 : 2;
     const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(width, height, false);
@@ -292,8 +295,8 @@ export class Renderer3D {
     this.tmpVec.set(wx2d * WORLD_SCALE, height3d, wy2d * WORLD_SCALE);
     this.tmpVec.project(this.camera);
     return {
-      x: (this.tmpVec.x * 0.5 + 0.5) * window.innerWidth,
-      y: (-this.tmpVec.y * 0.5 + 0.5) * window.innerHeight,
+      x: (this.tmpVec.x * 0.5 + 0.5) * this.lastWidth,
+      y: (-this.tmpVec.y * 0.5 + 0.5) * this.lastHeight,
     };
   }
 
@@ -431,10 +434,15 @@ export class Renderer3D {
     }
 
     const ult = state.ultimate;
+    const isPhonePortrait = this.lastWidth < 680 && this.lastHeight > this.lastWidth;
+    const isPhoneLandscape = this.lastHeight < 540 && this.lastWidth >= this.lastHeight;
+    const baseFov = isPhonePortrait ? 49 : isPhoneLandscape ? 45 : 38;
+    const mobileZoomOut = isPhonePortrait ? 5.6 : isPhoneLandscape ? 4.4 : 0;
+
     let zoomFactor = 0;
     let widePullback = 0;
     let orbitAngle = 0;
-    let targetFov = 38;
+    let targetFov = baseFov;
     let domainDim = 0;
 
     if (ult) {
@@ -492,7 +500,7 @@ export class Renderer3D {
 
     const inBossArena = Boolean(state.bossArena?.active);
     if (inBossArena && !ult) {
-      targetFov = 40;
+      targetFov = baseFov + 2;
     }
 
     // Oscurecimiento dramático de "Dominio" en la catedral durante la carga
@@ -526,8 +534,8 @@ export class Renderer3D {
     const sx = state.shakeX * WORLD_SCALE * 1.3;
     const sz = state.shakeY * WORLD_SCALE * 1.3;
     const bossZoomOut = inBossArena && !ult ? 1.4 : 0;
-    const camY = 13.8 + bossZoomOut - zoomFactor * 7.6 + widePullback * 2.6;
-    const camRadius = 11.6 + bossZoomOut * 0.85 - zoomFactor * 5.0 + widePullback * 2.1;
+    const camY = 13.8 + mobileZoomOut + bossZoomOut - zoomFactor * 7.6 + widePullback * 2.6;
+    const camRadius = 11.6 + mobileZoomOut * 0.84 + bossZoomOut * 0.85 - zoomFactor * 5.0 + widePullback * 2.1;
     const camOffX = Math.sin(orbitAngle) * camRadius;
     const camOffZ = Math.cos(orbitAngle) * camRadius;
     this.camera.position.set(this.camX + camOffX + sx, camY, this.camZ + camOffZ + sz);

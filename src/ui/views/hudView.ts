@@ -8,6 +8,7 @@ export interface HudViewCallbacks {
   onToggleMute: () => void;
   onTogglePause: () => void;
   onTriggerUltimate: () => void;
+  onTriggerDodge: () => void;
 }
 
 export class HudView {
@@ -72,6 +73,15 @@ export class HudView {
     this.btnMute.addEventListener('click', () => callbacks.onToggleMute());
     root.querySelector('#btn-hud-pause')!.addEventListener('click', () => callbacks.onTogglePause());
     this.hudUltBtn.addEventListener('click', () => callbacks.onTriggerUltimate());
+    root.querySelector('#btn-hud-dodge')?.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      callbacks.onTriggerDodge();
+    }, { passive: false });
+    root.querySelector('#btn-hud-dodge')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      callbacks.onTriggerDodge();
+    });
   }
 
   public setVisible(visible: boolean): void {

@@ -34,7 +34,7 @@ export class Renderer2D {
   }
 
   public resize(width: number, height: number, tier: PerformanceTier): void {
-    const maxDpr = tier === 0 ? 1 : tier === 1 ? 1.25 : 1.75;
+    const maxDpr = tier === 0 ? 1 : tier === 1 ? 1.5 : 2;
     const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     this.canvas.width = Math.floor(width * dpr);
     this.canvas.height = Math.floor(height * dpr);
@@ -464,24 +464,28 @@ export class Renderer2D {
   private drawTouchJoystick(touch: TouchJoystickState, overlayStyle: boolean): void {
     if (!touch.active) return;
     const ctx = this.ctx;
+    const compact = window.innerHeight < 540 || window.innerWidth < 760;
+    const outerR = compact ? 34 : 42;
+    const knobR = compact ? 13 : 16;
+    const maxTravel = compact ? 26 : 34;
     ctx.save();
-    ctx.strokeStyle = overlayStyle ? 'rgba(200, 155, 84, 0.5)' : 'rgba(245, 158, 11, 0.45)';
-    ctx.fillStyle = overlayStyle ? 'rgba(17, 17, 21, 0.5)' : 'rgba(23, 25, 30, 0.45)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = overlayStyle ? 'rgba(200, 155, 84, 0.58)' : 'rgba(245, 158, 11, 0.45)';
+    ctx.fillStyle = overlayStyle ? 'rgba(14, 14, 18, 0.46)' : 'rgba(23, 25, 30, 0.45)';
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.arc(touch.originX, touch.originY, 44, 0, Math.PI * 2);
+    ctx.arc(touch.originX, touch.originY, outerR, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
     const dx = touch.currX - touch.originX;
     const dy = touch.currY - touch.originY;
     const d = Math.hypot(dx, dy);
-    const clamped = Math.min(34, d);
+    const clamped = Math.min(maxTravel, d);
     const kx = d > 0 ? touch.originX + (dx / d) * clamped : touch.originX;
     const ky = d > 0 ? touch.originY + (dy / d) * clamped : touch.originY;
-    ctx.fillStyle = overlayStyle ? '#C89B54' : '#F59E0B';
+    ctx.fillStyle = overlayStyle ? 'rgba(230, 190, 112, 0.88)' : '#F59E0B';
     ctx.beginPath();
-    ctx.arc(kx, ky, 16, 0, Math.PI * 2);
+    ctx.arc(kx, ky, knobR, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }

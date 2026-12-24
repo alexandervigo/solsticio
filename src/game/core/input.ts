@@ -134,23 +134,36 @@ export class InputController {
     if (!this.callbacks.isActive()) return;
     e.preventDefault();
     if (this.touchActive || e.changedTouches.length === 0) return;
-    const t = e.changedTouches[0];
-    this.touchActive = true;
-    this.touchId = t.identifier;
-    this.touchOriginX = t.clientX;
-    this.touchOriginY = t.clientY;
-    this.touchCurrX = t.clientX;
-    this.touchCurrY = t.clientY;
+    const rect = this.canvas.getBoundingClientRect();
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      const lx = t.clientX - rect.left;
+      const ly = t.clientY - rect.top;
+      // Restringir el joystick virtual a la mitad izquierda de la pantalla (evita que aparezca a la derecha)
+      if (lx > rect.width * 0.56) continue;
+      // Limitar el origen dentro de un margen seguro para que el anillo nunca se corte en los bordes
+      const pad = 52;
+      const clampedX = Math.max(pad, Math.min(rect.width * 0.52, lx));
+      const clampedY = Math.max(pad + 56, Math.min(rect.height - pad, ly));
+      this.touchActive = true;
+      this.touchId = t.identifier;
+      this.touchOriginX = clampedX;
+      this.touchOriginY = clampedY;
+      this.touchCurrX = lx;
+      this.touchCurrY = ly;
+      return;
+    }
   }
 
   private handleTouchMove(e: TouchEvent): void {
     if (!this.touchActive) return;
     e.preventDefault();
+    const rect = this.canvas.getBoundingClientRect();
     for (let i = 0; i < e.changedTouches.length; i++) {
       const t = e.changedTouches[i];
       if (t.identifier === this.touchId) {
-        this.touchCurrX = t.clientX;
-        this.touchCurrY = t.clientY;
+        this.touchCurrX = t.clientX - rect.left;
+        this.touchCurrY = t.clientY - rect.top;
       }
     }
   }

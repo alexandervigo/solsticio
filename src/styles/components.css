@@ -3872,3 +3872,220 @@ body {
     transform: translateX(-50%);
   }
 }
+
+/* ==========================================================================
+   Optimización Móvil / iOS (Safe Areas, Touch Native, HUD Compacto Landscape)
+   ========================================================================== */
+html,
+body {
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.game-canvas,
+.game-canvas-3d {
+  touch-action: none;
+}
+
+.hud-bottom-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.touch-dodge-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: rgba(14, 14, 19, 0.78);
+  border: 1.5px solid color-mix(in srgb, var(--hud-accent, #c89b54) 75%, #e6dfd3);
+  color: var(--hud-accent-bright, #f6d38b);
+  font-family: var(--font-display);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  pointer-events: auto;
+  touch-action: manipulation;
+  user-select: none;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65);
+  transition: transform 90ms var(--ease-out), background-color 120ms var(--ease-out);
+}
+
+.touch-dodge-btn:active {
+  transform: scale(0.92);
+  background: color-mix(in srgb, var(--hud-accent, #c89b54) 32%, rgba(14, 14, 19, 0.9));
+}
+
+@media (pointer: coarse) {
+  .touch-dodge-btn {
+    display: inline-flex;
+  }
+}
+
+/* HUD compacto para iOS / teléfonos en horizontal (altura < 540px) y vertical (< 768px) */
+@media (max-height: 540px), (max-width: 767px) {
+  .hud-top {
+    padding: 6px max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px)) !important;
+    gap: 6px;
+  }
+
+  .hud-bottom {
+    padding: 0 max(12px, env(safe-area-inset-right, 0px)) max(8px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)) !important;
+    gap: 6px;
+  }
+
+  .ds-vitality {
+    max-width: 146px;
+    gap: 3px;
+  }
+
+  .ds-hp-frame {
+    height: 6px;
+  }
+
+  .ds-stamina-frame {
+    height: 3px;
+  }
+
+  .ds-ult-frame {
+    min-height: 19px;
+    height: 19px;
+  }
+
+  .ds-ult-label {
+    font-size: 0.54rem;
+    letter-spacing: 0.12em;
+  }
+
+  .ds-vitality-meta {
+    font-size: 0.58rem;
+    gap: 6px;
+  }
+
+  .hud-timer {
+    font-size: 0.88rem;
+    padding: 1px 10px 3px;
+  }
+
+  .hud-right {
+    gap: 6px;
+  }
+
+  .hud-stat {
+    font-size: 0.66rem;
+    gap: 3px;
+  }
+
+  .hud-fps {
+    display: none !important;
+  }
+
+  .hud-right .ds-btn {
+    min-height: 28px;
+    min-width: 28px;
+    padding: 3px 8px;
+    font-size: 0.58rem;
+    letter-spacing: 0.1em;
+  }
+
+  .slot {
+    width: 28px;
+    height: 28px;
+  }
+
+  .slot__lvl {
+    font-size: 0.52rem;
+  }
+
+  .boss-bar {
+    width: min(360px, 84%);
+  }
+
+  .boss-bar__label {
+    font-size: 0.66rem;
+    margin-bottom: 3px;
+  }
+
+  .boss-bar__track {
+    height: 7px;
+  }
+
+  .toast {
+    top: 42px;
+    font-size: 0.68rem;
+    padding: 5px 14px;
+    letter-spacing: 0.14em;
+  }
+}
+
+/* Ajuste compacto del selector de personaje en teléfonos en horizontal (ej. iPhone landscape) */
+@media (max-height: 540px) and (min-width: 560px) {
+  .start-stage {
+    padding: 8px max(16px, env(safe-area-inset-right, 0px)) 8px max(16px, env(safe-area-inset-left, 0px));
+  }
+
+  .title-hero--compact {
+    margin-bottom: 6px;
+    gap: 2px;
+  }
+
+  .title-display--compact {
+    font-size: 1.08rem;
+  }
+
+  .ribbon-tabs-wrap {
+    margin: 2px 0;
+  }
+
+  .ribbon-tab {
+    min-width: 112px;
+    min-height: 28px;
+    padding: 3px 14px;
+    font-size: 0.66rem;
+  }
+
+  .metaphor-triptych {
+    height: clamp(190px, calc(100dvh - 154px), 320px);
+    gap: 8px;
+  }
+
+  .archetype-col {
+    min-height: 180px;
+    padding: 10px;
+  }
+
+  .archetype-col__name {
+    font-size: 1.02rem;
+  }
+
+  .archetype-col__title {
+    font-size: 0.82rem;
+  }
+
+  .archetype-col__weapon {
+    font-size: 0.58rem;
+    margin-top: 4px;
+    padding-top: 4px;
+  }
+
+  .start-footer {
+    margin-top: 6px;
+    padding-top: 6px;
+  }
+
+  .ds-btn--parchment {
+    min-height: 36px;
+    padding: 6px 24px;
+    font-size: 0.72rem;
+  }
+
+  .controls-kbd {
+    display: none;
+  }
+}

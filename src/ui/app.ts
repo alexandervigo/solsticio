@@ -148,6 +148,7 @@ export function mountApp(root: HTMLElement): () => void {
     onToggleMute: () => toggleMute(),
     onTogglePause: () => togglePause(),
     onTriggerUltimate: () => engine.triggerUltimate(),
+    onTriggerDodge: () => engine.triggerDodge(),
   });
 
   const levelUpView = new LevelUpView(
