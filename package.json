@@ -1,0 +1,26 @@
+{
+  "name": "solsticio-de-ceniza",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Solsticio de Ceniza — Roguelike web estilo Vampire Survivors en Canvas 2D + Web Audio API",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource/cinzel": "^5.2.5",
+    "@fontsource/eb-garamond": "^5.3.1",
+    "@fontsource/inter": "^5.2.5",
+    "@fontsource/jetbrains-mono": "^5.2.5",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "sharp": "^0.35.6",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.2"
+  }
+}

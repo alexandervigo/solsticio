@@ -1,0 +1,30 @@
+# DESIGN_BRIEF — Solsticio *(by inception estudio)*
+
+## 1. Identidad del Proyecto
+- **Nombre oficial:** **Solsticio** (*by inception estudio*)
+- **Género:** Roguelike de supervivencia (*bullet-heaven* estilo *Vampire Survivors*) con estética gótico-alquímica inspirada en *Dark Souls III*.
+- **Plataforma:** Web (Vite + TypeScript + HTML5 Canvas 2D + Web Audio API), 100% jugable en escritorio (teclado) y móvil/tablet (táctil), sin GPU dedicada obligatoria.
+
+## 2. Relevamiento de Fases Reales de Producción de Videojuegos
+Para evitar iteraciones desordenadas, el desarrollo de **Solsticio** sigue el pipeline real de producción de un estudio indie:
+
+1. **Fase 1 — Pre-producción & GDD (Completada):**
+   - Definición del núcleo jugable (*core loop*), 3 arquetipos, 6 armas + 3 evoluciones, 6 reliquias pasivas, oleadas, mini-jefes, Jefe Final (*Arconte del Solsticio*) y Modo Infinito.
+   - Dirección de arte gótico-alquímica (*Ash & Cinder*, tipografía serif `Cinzel` + `EB Garamond`, sigilos SVG monocromos).
+2. **Fase 2 — Vertical Slice / Prototipo Jugable (Completada):**
+   - Motor Canvas 2D a 60+ FPS, física de colisiones, spawn director, sistema de XP/level-up, guardado local (`localStorage`), degradación sin GPU (Tier 0/1/2).
+3. **Fase 3 — Producción de Arte, Personajes y Entorno (En curso — Upgrade v2):**
+   - Reemplazo de matrices pixel-art diminutas por **ilustraciones dark-fantasy de alta resolución (`256×256` WebP con transparencia real)** pintadas en un estilo unificado estilo *Dark Souls III* / *Hades*, renderizadas a **escala heroica legible (`76–150 px`)** con animación orgánica de respiración/paso (*bobbing + squash & stretch*), sombras proyectadas y destellos de impacto.
+   - Retratos reales de cada héroe integrados en las cartas de selección del menú.
+4. **Fase 4 — Diseño Sonoro Real (Pendiente / Siguiente iteración):**
+   - Reemplazo del sintetizador procedural actual por **samples reales grabados (CC0 / foley)** de corte de acero, impactos metálicos/orgánicos, magia arcana, campanas de catedral y música ambiental orquestal oscura.
+5. **Fase 5 — Game Feel, Balanceo y Contenido (Siguiente):**
+   - Ajuste fino de curvas de dificultad, *hit-stop*, telegrafiado de ataques de jefe, más escenarios/biomas y progresión meta ampliada.
+6. **Fase 6 — QA, Optimización y Release:**
+   - Pruebas cross-browser/móvil, auditoría de rendimiento sin GPU, empaquetado final y despliegue (itch.io / Vercel / web).
+
+## 3. Dirección de Arte y Sistema de Diseño
+- **Paleta:** Hollín `#0A0A0C`, Obsidiana `#111115`, Pergamino `#E6DFD3`, Ceniza `#9C9488`, Bronce/Brasa `#C89B54`, Sangre Seca `#8F2426`, Jade Espectral `#5B9A8B`.
+- **Tipografías:** `Cinzel` (títulos, botones, HUD) + `EB Garamond` (descripciones y lore), autoalojadas WOFF2.
+- **Tokens y Componentes:** `src/styles/tokens.css`, `src/styles/components.css`, `src/ui/icons.ts`.
+- **Assets de Personajes:** `public/sprites/*.webp` (`vaelen`, `lyra`, `kael`, `wisp`, `acolyte`, `golem`, `cultist`, `boss`).

@@ -1,0 +1,13 @@
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  build: {
+    sourcemap: false,
+    target: 'es2022',
+    assetsInlineLimit: 4096,
+  },
+  server: {
+    port: 5173,
+    strictPort: false,
+  },
+});

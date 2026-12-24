@@ -1,0 +1,56 @@
+import type { MetaUpgradeId, SaveData } from './types';
+
+const STORAGE_KEY = 'solsticio_ceniza_save_v1';
+
+const DEFAULT_SAVE: SaveData = {
+  gold: 0,
+  bestTime: 0,
+  bestKills: 0,
+  victories: 0,
+  metaLevels: {
+    vitality: 0,
+    might: 0,
+    swiftness: 0,
+    greed: 0,
+  },
+  muted: false,
+  lightMode: false,
+};
+
+export function loadSave(): SaveData {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return structuredClone(DEFAULT_SAVE);
+    const parsed = JSON.parse(raw) as Partial<SaveData>;
+    const meta: Record<MetaUpgradeId, number> = {
+      vitality: clampInt(parsed.metaLevels?.vitality, 0, 5),
+      might: clampInt(parsed.metaLevels?.might, 0, 5),
+      swiftness: clampInt(parsed.metaLevels?.swiftness, 0, 5),
+      greed: clampInt(parsed.metaLevels?.greed, 0, 5),
+    };
+    return {
+      gold: Math.max(0, Math.floor(Number(parsed.gold) || 0)),
+      bestTime: Math.max(0, Number(parsed.bestTime) || 0),
+      bestKills: Math.max(0, Math.floor(Number(parsed.bestKills) || 0)),
+      victories: Math.max(0, Math.floor(Number(parsed.victories) || 0)),
+      metaLevels: meta,
+      muted: Boolean(parsed.muted),
+      lightMode: Boolean(parsed.lightMode),
+    };
+  } catch {
+    return structuredClone(DEFAULT_SAVE);
+  }
+}
+
+export function persistSave(data: SaveData): void {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // Ignore quota or privacy mode errors gracefully
+  }
+}
+
+function clampInt(val: unknown, min: number, max: number): number {
+  const n = Math.floor(Number(val) || 0);
+  return Math.max(min, Math.min(max, n));
+}

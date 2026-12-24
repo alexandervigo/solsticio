@@ -1,0 +1,95 @@
+/* ==========================================================================
+   SOLSTICIO DE CENIZA — Design Tokens (Estética Gótico-Alquímica / DS3)
+   Paleta Ash & Cinder · Contraste verificado WCAG 2.2 AA
+   ========================================================================== */
+
+:root {
+  /* Superficies (60%) — Hollín y Obsidiana Ahumada */
+  --color-bg: #0a0a0c;
+  --color-surface: #111115;
+  --color-surface-elevated: #17171c;
+  --color-surface-veil: rgba(10, 10, 12, 0.86);
+  --color-surface-veil-deep: rgba(8, 8, 10, 0.94);
+
+  /* Lectura y Estructura (30%) — Pergamino Hueso y Ceniza */
+  --color-text: #e6dfd3;
+  --color-text-muted: #9c9488;
+  --color-text-faint: #6f685f;
+  --color-hairline: rgba(200, 155, 84, 0.22);
+  --color-hairline-strong: rgba(200, 155, 84, 0.55);
+  --color-border-iron: rgba(230, 223, 211, 0.12);
+
+  /* Acentos Funcionales (10%) — Brasa Envejecida, Sangre Seca, Jade Espectral */
+  --color-accent: #c89b54;
+  --color-accent-hover: #e4b86e;
+  --color-accent-wash: rgba(200, 155, 84, 0.13);
+  --color-accent-contrast: #0a0a0c;
+
+  --color-crimson: #8f2426;
+  --color-crimson-bright: #c43e3e;
+  --color-crimson-text: #d96b6b;
+
+  --color-jade: #5b9a8b;
+  --color-jade-bright: #7cb8a9;
+
+  /* Estados */
+  --color-focus: #e4b86e;
+
+  /* Tipografía 100% Serif Autoalojada (WOFF2) */
+  --font-display: 'Cinzel', Georgia, 'Times New Roman', serif;
+  --font-body: 'EB Garamond', Georgia, 'Times New Roman', serif;
+
+  /* Escala modular */
+  --text-xs: 0.78rem;
+  --text-sm: 0.95rem;
+  --text-base: 1.08rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5rem;
+  --text-display: clamp(1.75rem, 4.2vw, 3.1rem);
+
+  --leading-tight: 1.12;
+  --leading-snug: 1.3;
+  --leading-normal: 1.5;
+
+  /* Espaciado (múltiplos de 4/8 px) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* Radios sobrios góticos (cero píldoras SaaS) */
+  --radius-sharp: 2px;
+  --radius-subtle: 4px;
+
+  /* Sombras profundas */
+  --shadow-panel: 0 24px 64px rgba(0, 0, 0, 0.82);
+  --shadow-subtle: 0 8px 24px rgba(0, 0, 0, 0.55);
+
+  /* Motion (Emil Kowalski custom curves — <300ms UI, interruptible) */
+  --duration-press: 140ms;
+  --duration-fast: 170ms;
+  --duration-base: 240ms;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-standard: cubic-bezier(0.23, 1, 0.32, 1);
+
+  /* Z-index cerrado */
+  --z-base: 0;
+  --z-raised: 10;
+  --z-hud: 100;
+  --z-overlay: 200;
+  --z-modal: 300;
+  --z-toast: 400;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+  }
+}
