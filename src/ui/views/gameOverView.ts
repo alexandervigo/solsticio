@@ -18,6 +18,8 @@ export class GameOverView {
   private readonly breakdownEl: HTMLElement;
   private readonly btnEndless: HTMLButtonElement;
   private readonly btnRetry: HTMLButtonElement;
+  private openRafId: number | null = null;
+  private isOpen = false;
 
   constructor(root: HTMLElement, callbacks: GameOverViewCallbacks) {
     this.screenEl = root.querySelector<HTMLElement>('#screen-gameover')!;
@@ -98,13 +100,25 @@ export class GameOverView {
 
     this.btnEndless.hidden = !summary.victory;
 
-    requestAnimationFrame(() => {
+    if (this.openRafId !== null) {
+      cancelAnimationFrame(this.openRafId);
+      this.openRafId = null;
+    }
+    this.isOpen = true;
+    this.openRafId = requestAnimationFrame(() => {
+      this.openRafId = null;
+      if (!this.isOpen) return;
       this.screenEl.dataset.open = 'true';
       this.btnRetry.focus();
     });
   }
 
   public close(): void {
+    this.isOpen = false;
+    if (this.openRafId !== null) {
+      cancelAnimationFrame(this.openRafId);
+      this.openRafId = null;
+    }
     this.screenEl.dataset.open = 'false';
   }
 }

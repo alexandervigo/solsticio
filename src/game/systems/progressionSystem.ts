@@ -122,7 +122,7 @@ export function applyUpgradeChoice(
     world.evolvedWeapons.add(wId);
     hooks.sound.playPickupSpecial();
     const def = WEAPONS[wId];
-    hooks.onToast(`EVOLUCIÓN: ${def.evolvedName ?? def.name}`);
+    hooks.onToast(`EVOLUCIÓN: ${def?.evolvedName ?? def?.name ?? choice.title}`);
   } else if (choice.kind === 'weapon') {
     const wId = choice.id as WeaponId;
     const prev = world.weaponLevels.get(wId) ?? 0;
@@ -130,7 +130,7 @@ export function applyUpgradeChoice(
     world.weaponLevels.set(wId, next);
     if (prev === 0) world.weaponTimers.set(wId, 0.2);
     const def = WEAPONS[wId];
-    if (next >= def.maxLevel) {
+    if (def && next >= def.maxLevel) {
       hooks.onToast(`★ ${def.name.toUpperCase()} AL NIVEL MÁXIMO ★`);
     }
   } else if (choice.kind === 'passive') {
@@ -143,7 +143,7 @@ export function applyUpgradeChoice(
       world.player.hp = Math.min(world.player.maxHp, world.player.hp + 25);
     }
     const def = PASSIVES[pId];
-    if (next >= def.maxLevel) {
+    if (def && next >= def.maxLevel) {
       hooks.onToast(`★ ${def.name.toUpperCase()} AL NIVEL MÁXIMO ★`);
     }
   } else if (choice.kind === 'heal') {

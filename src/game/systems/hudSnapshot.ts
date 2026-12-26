@@ -5,7 +5,8 @@ import type { HudSnapshot } from '../types';
 
 export function buildHudSnapshot(
   world: WorldState,
-  projector?: ScreenProjector
+  projector?: ScreenProjector,
+  pendingUpgrades = 0
 ): HudSnapshot {
   const p = world.player;
   const boss = world.enemies.find((e) => e.kind === 'boss' || e.kind === 'miniboss') ?? null;
@@ -28,6 +29,7 @@ export function buildHudSnapshot(
     gold: world.runGold,
     fps: world.currentFps,
     tier: world.tier,
+    pendingUpgrades,
     weapons: Array.from(world.weaponLevels.entries()).map(([id, level]) => {
       const evolved = world.evolvedWeapons.has(id);
       const def = WEAPONS[id];

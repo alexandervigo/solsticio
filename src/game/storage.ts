@@ -20,6 +20,7 @@ const DEFAULT_SAVE: SaveData = {
   musicVolume: 0.45,
   sfxVolume: 0.75,
   graphicsQuality: 'high',
+  tutorialSeen: false,
 };
 
 export function loadSave(): SaveData {
@@ -51,6 +52,7 @@ export function loadSave(): SaveData {
       musicVolume: clampFloat(parsed.musicVolume, 0, 1, 0.45),
       sfxVolume: clampFloat(parsed.sfxVolume, 0, 1, 0.75),
       graphicsQuality: parseGraphicsQuality(parsed.graphicsQuality),
+      tutorialSeen: Boolean(parsed.tutorialSeen),
     };
   } catch {
     return structuredClone(DEFAULT_SAVE);

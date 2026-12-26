@@ -18,8 +18,9 @@ import { PauseView } from './views/pauseView';
 import { StartView } from './views/startView';
 import { StudioDrawerView } from './views/studioDrawerView';
 import { TitleView } from './views/titleView';
+import { TutorialView } from './views/tutorialView';
 
-type ActiveModal = 'none' | 'title' | 'start' | 'levelup' | 'pause' | 'gameover';
+type ActiveModal = 'none' | 'title' | 'start' | 'tutorial' | 'levelup' | 'pause' | 'gameover';
 
 export function mountApp(root: HTMLElement): () => void {
   const save: SaveData = loadSave();
@@ -126,10 +127,10 @@ export function mountApp(root: HTMLElement): () => void {
       sound.playPickupSpecial();
       startView.render(save);
     },
-    onPlay: () => startRun(),
+    onPlay: () => startRun(false),
     onStartStudio: () => {
       if (!selectedChar) selectedChar = 'vaelen';
-      startRun();
+      startRun(true);
       engine.setGodMode(true);
       studioView.syncGodButton(true);
       studioView.toggle(true, lastHudSnap);
@@ -149,16 +150,34 @@ export function mountApp(root: HTMLElement): () => void {
     onTogglePause: () => togglePause(),
     onTriggerUltimate: () => engine.triggerUltimate(),
     onTriggerDodge: () => engine.triggerDodge(),
+    onReopenUpgrades: () => {
+      if (activeModal !== 'none') return;
+      sound.playUiClick();
+      engine.reopenDeferredUpgrade();
+    },
+  });
+
+  const tutorialView = new TutorialView(root, () => {
+    save.tutorialSeen = true;
+    persistSave(save);
+    activeModal = 'none';
+    sound.playUiClick();
+    engine.setPaused(false);
   });
 
   const levelUpView = new LevelUpView(
     root,
     () => {
-      activeModal = 'none';
       sound.playUiClick();
     },
     (choice) => {
+      activeModal = 'none';
       engine.applyUpgrade(choice);
+    },
+    () => {
+      activeModal = 'none';
+      sound.playUiClick();
+      engine.hideUpgradeModal();
     }
   );
 
@@ -353,7 +372,7 @@ export function mountApp(root: HTMLElement): () => void {
     }, 2600);
   }
 
-  function startRun(): void {
+  function startRun(skipTutorial = false): void {
     const heroId: CharacterId = selectedChar ?? 'vaelen';
     selectedChar = heroId;
     activeModal = 'none';
@@ -362,11 +381,18 @@ export function mountApp(root: HTMLElement): () => void {
     startView.setVisible(false);
     gameOverView.close();
     pauseView.close();
+    tutorialView.close();
     levelUpView.closeImmediate();
     hudView.setCharacter(heroId);
     hudView.setVisible(true);
     syncAllMuteButtons();
     engine.startRun(heroId, save);
+
+    if (!skipTutorial && !save.tutorialSeen) {
+      engine.setPaused(true);
+      activeModal = 'tutorial';
+      tutorialView.open(heroId);
+    }
   }
 
   function handleHudUpdate(snap: HudSnapshot): void {
@@ -384,7 +410,7 @@ export function mountApp(root: HTMLElement): () => void {
 
   function togglePause(): void {
     if (!engine.isRunning()) return;
-    if (activeModal === 'levelup' || activeModal === 'gameover') return;
+    if (activeModal === 'levelup' || activeModal === 'gameover' || activeModal === 'tutorial') return;
 
     if (pauseResumeTimer !== null) {
       window.clearTimeout(pauseResumeTimer);
@@ -409,6 +435,9 @@ export function mountApp(root: HTMLElement): () => void {
   }
 
   function openGameOver(summary: RunSummary): void {
+    levelUpView.closeImmediate();
+    pauseView.close();
+    tutorialView.close();
     activeModal = 'gameover';
     studioView.toggle(false);
     save.gold += summary.goldEarned;
@@ -428,6 +457,7 @@ export function mountApp(root: HTMLElement): () => void {
     hudView.setVisible(false);
     pauseView.close();
     gameOverView.close();
+    tutorialView.close();
     levelUpView.closeImmediate();
     activeModal = 'start';
     startView.render(save);
@@ -442,10 +472,38 @@ export function mountApp(root: HTMLElement): () => void {
       titleView.triggerEnter();
       return;
     }
+    if (activeModal === 'tutorial') {
+      if (e.repeat) return;
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
+        e.preventDefault();
+        tutorialView.confirm();
+      }
+      return;
+    }
     if (activeModal === 'levelup') {
-      if (e.key === '1') levelUpView.pick(0);
-      else if (e.key === '2') levelUpView.pick(1);
-      else if (e.key === '3') levelUpView.pick(2);
+      if (e.repeat) return;
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        levelUpView.hide();
+        return;
+      }
+      if (e.key === '1' || e.code === 'Digit1' || e.code === 'Numpad1') {
+        e.preventDefault();
+        levelUpView.pick(0);
+      } else if (e.key === '2' || e.code === 'Digit2' || e.code === 'Numpad2') {
+        e.preventDefault();
+        levelUpView.pick(1);
+      } else if (e.key === '3' || e.code === 'Digit3' || e.code === 'Numpad3') {
+        e.preventDefault();
+        levelUpView.pick(2);
+      }
+      return;
+    }
+    if (activeModal === 'none' && e.key === 'Tab' && engine.isRunning() && engine.hasDeferredUpgrade()) {
+      if (e.repeat) return;
+      e.preventDefault();
+      sound.playUiClick();
+      engine.reopenDeferredUpgrade();
     }
   };
   window.addEventListener('keydown', onWindowKeyDown);

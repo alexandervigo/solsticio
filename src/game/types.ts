@@ -145,6 +145,7 @@ export interface SaveData {
   musicVolume: number; // 0..1
   sfxVolume: number; // 0..1
   graphicsQuality: GraphicsQuality;
+  tutorialSeen: boolean;
 }
 
 export interface HudSnapshot {
@@ -162,6 +163,7 @@ export interface HudSnapshot {
   gold: number;
   fps: number;
   tier: PerformanceTier;
+  pendingUpgrades: number;
   weapons: Array<{ id: WeaponId; icon: string; name: string; level: number; maxLevel: number; evolved: boolean }>;
   passives: Array<{ id: PassiveId; icon: string; name: string; level: number; maxLevel: number }>;
   altar: {

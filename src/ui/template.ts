@@ -29,7 +29,21 @@ export function buildAppShellHtml(): string {
               </div>
             </div>
 
-            <div class="hud-timer tabular" id="hud-timer" aria-live="off">00:00</div>
+            <div class="hud-center-stack">
+              <div class="hud-timer tabular" id="hud-timer" aria-live="off">00:00</div>
+              <button
+                type="button"
+                class="hud-pending-upgrade"
+                id="btn-hud-pending-upgrade"
+                hidden
+                aria-label="Abrir mejoras pendientes"
+                title="Reabrir selector de mejoras [Tab]"
+              >
+                <span class="hud-pending-upgrade__star" aria-hidden="true">✦</span>
+                <span id="hud-pending-upgrade-label">Mejora lista (1)</span>
+                <kbd class="hud-pending-upgrade__kbd">TAB</kbd>
+              </button>
+            </div>
 
             <div class="hud-right">
               <span class="hud-stat tabular" title="Enemigos abatidos">
@@ -414,7 +428,51 @@ export function buildAppShellHtml(): string {
             <div class="levelup-sub" id="levelup-badge">✦ Elige una mejora ✦</div>
           </header>
           <div class="levelup-grid" id="upgrade-grid"></div>
-          <div class="levelup-hints">Clic o teclas [1] [2] [3] para confirmar</div>
+          <div class="levelup-actions">
+            <button type="button" class="ds-btn levelup-hide-btn" id="btn-levelup-hide">
+              ✦ Ocultar y seguir combatiendo <kbd>TAB</kbd>
+            </button>
+          </div>
+          <div class="levelup-hints">Clic o teclas [1] [2] [3] para confirmar · [TAB] para ocultar</div>
+        </div>
+      </div>
+
+      <!-- Cartel Tutorial de Primera Expedición -->
+      <div id="screen-tutorial" class="tutorial-stage" data-open="false" data-char="vaelen" role="dialog" aria-modal="true" aria-labelledby="tutorial-title">
+        <div class="tutorial-panel">
+          <div class="title-crest">${renderIcon('eclipse', 28)}</div>
+          <div class="eyebrow" id="tutorial-eyebrow">✦ Primera Vigilia ✦</div>
+          <h2 id="tutorial-title" class="tutorial-title">Guía de Expedición</h2>
+          <p class="tutorial-lead">Sobreviví a las oleadas del Eclipse, recolectá almas para forjar tu arsenal y encendé los pilares rituales.</p>
+
+          <div class="tutorial-grid">
+            <div class="tutorial-item">
+              <div class="tutorial-item__keys"><kbd>WASD</kbd> <span>o Joystick</span></div>
+              <div class="tutorial-item__title">Movimiento</div>
+              <p class="tutorial-item__desc">Desplazate por la catedral. Tus armas atacan automáticamente al ritmo de combate.</p>
+            </div>
+            <div class="tutorial-item">
+              <div class="tutorial-item__keys"><kbd>ESPACIO</kbd> <span>o ESQ</span></div>
+              <div class="tutorial-item__title">Esquive</div>
+              <p class="tutorial-item__desc">Rueda con invulnerabilidad breve para cruzar proyectiles y salir de encierros.</p>
+            </div>
+            <div class="tutorial-item">
+              <div class="tutorial-item__keys"><kbd>Q</kbd> <span>o ULT al 100%</span></div>
+              <div class="tutorial-item__title">Perihelio (Ultimate)</div>
+              <p class="tutorial-item__desc">Abatí enemigos para cargar la barra y desatá el poder definitivo de tu arquetipo.</p>
+            </div>
+            <div class="tutorial-item">
+              <div class="tutorial-item__keys"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> · <kbd>TAB</kbd></div>
+              <div class="tutorial-item__title">Subidas de Nivel</div>
+              <p class="tutorial-item__desc">Elegí una mejora o pulsá <strong>Ocultar</strong> para seguir moviéndote y reabrirla luego sin perder niveles.</p>
+            </div>
+          </div>
+
+          <div class="tutorial-cta">
+            <span class="ds-btn--parchment-wrap">
+              <button type="button" class="ds-btn--parchment" id="btn-tutorial-start">✦ Comenzar Vigilia ✦</button>
+            </span>
+          </div>
         </div>
       </div>
 

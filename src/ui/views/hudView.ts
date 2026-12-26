@@ -9,6 +9,7 @@ export interface HudViewCallbacks {
   onTogglePause: () => void;
   onTriggerUltimate: () => void;
   onTriggerDodge: () => void;
+  onReopenUpgrades: () => void;
 }
 
 export class HudView {
@@ -39,6 +40,8 @@ export class HudView {
   private readonly altarIndicatorDist: HTMLElement;
   private readonly btnMute: HTMLButtonElement;
   private readonly lowHpVeil: HTMLElement;
+  private readonly btnPendingUpgrade: HTMLButtonElement;
+  private readonly pendingUpgradeLabel: HTMLElement;
 
   private lastSlotsSignature = '';
 
@@ -70,6 +73,8 @@ export class HudView {
     this.altarIndicatorDist = root.querySelector<HTMLElement>('#altar-indicator-dist')!;
     this.btnMute = root.querySelector<HTMLButtonElement>('#btn-hud-mute')!;
     this.lowHpVeil = root.querySelector<HTMLElement>('#low-hp-veil')!;
+    this.btnPendingUpgrade = root.querySelector<HTMLButtonElement>('#btn-hud-pending-upgrade')!;
+    this.pendingUpgradeLabel = root.querySelector<HTMLElement>('#hud-pending-upgrade-label')!;
 
     root.querySelector('#btn-hud-studio')!.addEventListener('click', () => callbacks.onToggleStudio());
     this.btnMute.addEventListener('click', () => callbacks.onToggleMute());
@@ -93,6 +98,15 @@ export class HudView {
       e.stopPropagation();
       callbacks.onTriggerDodge();
     });
+    this.btnPendingUpgrade.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      callbacks.onReopenUpgrades();
+    }, { passive: false });
+    this.btnPendingUpgrade.addEventListener('click', (e) => {
+      e.stopPropagation();
+      callbacks.onReopenUpgrades();
+    });
   }
 
   public setVisible(visible: boolean): void {
@@ -101,6 +115,7 @@ export class HudView {
       this.lastSlotsSignature = '';
       this.lowHpVeil.style.setProperty('--low-hp', '0');
       this.lowHpVeil.dataset.critical = 'false';
+      this.btnPendingUpgrade.hidden = true;
     }
   }
 
@@ -123,6 +138,16 @@ export class HudView {
     this.hudGold.textContent = String(snap.gold);
     this.hudTimer.textContent = formatTime(snap.elapsed);
     this.hudFps.textContent = `${snap.fps} FPS`;
+
+    if (snap.pendingUpgrades > 0) {
+      this.btnPendingUpgrade.hidden = false;
+      this.pendingUpgradeLabel.textContent =
+        snap.pendingUpgrades === 1
+          ? 'Mejora lista (1)'
+          : `Mejoras listas (${snap.pendingUpgrades})`;
+    } else {
+      this.btnPendingUpgrade.hidden = true;
+    }
 
     const hpPct = Math.max(0, Math.min(100, (snap.hp / Math.max(1, snap.maxHp)) * 100));
     this.hudHpFill.style.width = `${hpPct}%`;

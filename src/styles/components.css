@@ -707,13 +707,299 @@ body {
   color: var(--card-accent);
 }
 
-.levelup-hints {
+.levelup-actions {
   margin-top: var(--space-5);
+  display: flex;
+  justify-content: center;
+}
+
+.levelup-hide-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 20px;
+  background: rgba(17, 17, 21, 0.88);
+  border: 1px solid var(--color-hairline-strong);
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: 0.74rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out),
+    transform var(--duration-press) var(--ease-out);
+}
+
+.levelup-hide-btn:hover {
+  border-color: var(--color-accent-hover);
+  background: rgba(200, 155, 84, 0.14);
+}
+
+.levelup-hide-btn:active {
+  transform: scale(0.97);
+}
+
+.levelup-hide-btn kbd {
+  padding: 1px 6px;
+  border: 1px solid rgba(230, 223, 211, 0.3);
+  border-radius: var(--radius-sharp);
+  background: rgba(10, 10, 12, 0.75);
+  font-family: var(--font-display);
+  font-size: 0.64rem;
+  letter-spacing: 0.1em;
+  color: var(--color-accent-hover);
+}
+
+.levelup-hints {
+  margin-top: var(--space-3);
   font-family: var(--font-display);
   font-size: 0.74rem;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: #9c9488;
+}
+
+/* ==========================================================================
+   BOTÓN HUD DE MEJORAS PENDIENTES (REABRIR SELECTOR OCULTO)
+   ========================================================================== */
+.hud-center-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.hud-pending-upgrade {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 14px;
+  background: linear-gradient(180deg, rgba(23, 23, 28, 0.94), rgba(10, 10, 12, 0.96));
+  border: 1px solid var(--hud-accent, var(--color-accent));
+  border-radius: var(--radius-sharp);
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow:
+    0 6px 20px rgba(0, 0, 0, 0.72),
+    0 0 18px rgba(200, 155, 84, 0.24);
+  animation: pendingUpgradePulse 2.1s var(--ease-in-out) infinite;
+  transition:
+    transform var(--duration-press) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out);
+}
+
+.hud-pending-upgrade[hidden] {
+  display: none !important;
+}
+
+.hud-pending-upgrade:hover {
+  border-color: var(--color-accent-hover);
+  background: rgba(34, 28, 22, 0.96);
+  transform: translateY(-1px);
+}
+
+.hud-pending-upgrade:active {
+  transform: scale(0.96);
+}
+
+.hud-pending-upgrade:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.hud-pending-upgrade__star {
+  color: var(--hud-accent, var(--color-accent-hover));
+  font-size: 0.8rem;
+}
+
+.hud-pending-upgrade__kbd {
+  padding: 1px 5px;
+  border: 1px solid rgba(230, 223, 211, 0.28);
+  border-radius: var(--radius-sharp);
+  background: rgba(10, 10, 12, 0.78);
+  font-family: var(--font-display);
+  font-size: 0.6rem;
+  letter-spacing: 0.1em;
+  color: var(--color-accent-hover);
+}
+
+@keyframes pendingUpgradePulse {
+  0%,
+  100% {
+    box-shadow:
+      0 6px 20px rgba(0, 0, 0, 0.72),
+      0 0 12px rgba(200, 155, 84, 0.22);
+  }
+  50% {
+    box-shadow:
+      0 6px 22px rgba(0, 0, 0, 0.78),
+      0 0 24px rgba(228, 184, 110, 0.48);
+  }
+}
+
+/* ==========================================================================
+   CARTEL TUTORIAL DE PRIMERA EXPEDICIÓN (Ash & Cinder)
+   ========================================================================== */
+.tutorial-stage {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-5);
+  overflow-y: auto;
+  background:
+    radial-gradient(circle at 50% 34%, rgba(200, 155, 84, 0.12), transparent 58%),
+    rgba(8, 8, 12, 0.88);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 200ms var(--ease-out),
+    visibility 0ms linear 200ms;
+}
+
+.tutorial-stage[data-open='true'] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    opacity 260ms var(--ease-out),
+    visibility 0ms linear 0ms;
+}
+
+.tutorial-panel {
+  width: min(100%, 720px);
+  padding: var(--space-6) var(--space-6) var(--space-6);
+  background: linear-gradient(180deg, rgba(20, 20, 25, 0.97), rgba(11, 11, 14, 0.98));
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: var(--radius-subtle);
+  box-shadow: var(--shadow-panel);
+  text-align: center;
+  transform: translateY(14px) scale(0.98);
+  opacity: 0;
+  transition:
+    transform 240ms var(--ease-out),
+    opacity 220ms var(--ease-out);
+}
+
+.tutorial-stage[data-open='true'] .tutorial-panel {
+  transform: translateY(0) scale(1);
+  opacity: 1;
+}
+
+.tutorial-title {
+  margin: 6px 0 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 3.2vw, 2.2rem);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-text);
+}
+
+.tutorial-lead {
+  margin: var(--space-2) auto var(--space-5);
+  max-width: 56ch;
+  font-family: var(--font-body);
+  font-size: 1.05rem;
+  font-style: italic;
+  line-height: 1.4;
+  color: var(--color-text-muted);
+}
+
+.tutorial-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  text-align: left;
+  margin-bottom: var(--space-5);
+}
+
+.tutorial-item {
+  padding: var(--space-3) var(--space-4);
+  background: rgba(10, 10, 12, 0.72);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-sharp);
+}
+
+.tutorial-item__keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 6px;
+  font-family: var(--font-display);
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.tutorial-item__keys kbd {
+  padding: 2px 7px;
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: var(--radius-sharp);
+  background: rgba(200, 155, 84, 0.12);
+  font-family: var(--font-display);
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--color-accent-hover);
+}
+
+.tutorial-item__title {
+  font-family: var(--font-display);
+  font-size: 0.88rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-text);
+}
+
+.tutorial-item__desc {
+  margin: 4px 0 0;
+  font-family: var(--font-body);
+  font-size: 0.96rem;
+  line-height: 1.38;
+  color: var(--color-text-muted);
+}
+
+.tutorial-item__desc strong {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.tutorial-cta {
+  display: flex;
+  justify-content: center;
+}
+
+@media (max-width: 640px) {
+  .tutorial-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-pending-upgrade {
+    animation: none;
+  }
+  .tutorial-stage,
+  .tutorial-panel {
+    transition: none;
+    transform: none;
+  }
 }
 
 /* ==========================================================================
@@ -2466,10 +2752,11 @@ body {
    ========================================================================== */
 .toast {
   position: fixed;
-  top: 72px;
+  top: 108px;
   left: 50%;
   transform: translateX(-50%);
   z-index: var(--z-toast);
+  pointer-events: none;
   padding: var(--space-2) var(--space-8);
   background: linear-gradient(
     90deg,
@@ -4476,5 +4763,65 @@ body {
     padding: 5px 16px;
     font-size: 0.62rem;
     letter-spacing: 0.14em;
+  }
+
+  .levelup-actions {
+    margin-top: 6px;
+  }
+
+  .levelup-hide-btn {
+    min-height: 28px;
+    padding: 4px 12px;
+    font-size: 0.56rem;
+  }
+
+  .levelup-hide-btn kbd,
+  .hud-pending-upgrade__kbd {
+    display: none;
+  }
+
+  .hud-pending-upgrade {
+    padding: 4px 10px;
+    font-size: 0.56rem;
+    letter-spacing: 0.1em;
+  }
+
+  .tutorial-panel {
+    padding: 12px 16px;
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
+  }
+
+  .tutorial-title {
+    font-size: 1.15rem;
+  }
+
+  .tutorial-lead {
+    margin: 4px auto 8px;
+    font-size: 0.84rem;
+  }
+
+  .tutorial-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+
+  .tutorial-item {
+    padding: 6px 8px;
+  }
+
+  .tutorial-item__keys {
+    margin-bottom: 3px;
+    font-size: 0.52rem;
+  }
+
+  .tutorial-item__title {
+    font-size: 0.68rem;
+  }
+
+  .tutorial-item__desc {
+    font-size: 0.76rem;
+    line-height: 1.24;
   }
 }

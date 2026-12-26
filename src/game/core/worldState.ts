@@ -174,6 +174,7 @@ const EMPTY_SAVE: SaveData = {
   musicVolume: 0.45,
   sfxVolume: 0.75,
   graphicsQuality: 'high',
+  tutorialSeen: false,
 };
 
 export function createWorldState(reducedMotion = false): WorldState {

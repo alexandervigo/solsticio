@@ -15,6 +15,8 @@ export class PauseView {
   private readonly summaryEl: HTMLElement;
   private readonly btnResume: HTMLButtonElement;
   private readonly btnMute: HTMLButtonElement;
+  private openRafId: number | null = null;
+  private isOpen = false;
 
   constructor(root: HTMLElement, callbacks: PauseViewCallbacks) {
     this.screenEl = root.querySelector<HTMLElement>('#screen-pause')!;
@@ -33,6 +35,11 @@ export class PauseView {
   }
 
   public open(charId: CharacterId, snap: HudSnapshot | null): void {
+    if (this.openRafId !== null) {
+      cancelAnimationFrame(this.openRafId);
+      this.openRafId = null;
+    }
+    this.isOpen = true;
     const heroName = CHARACTER_MAP[charId].name;
     this.summaryEl.innerHTML = `
       <span>Héroe <strong>${heroName}</strong></span>
@@ -40,13 +47,20 @@ export class PauseView {
       <span>NV <strong>${snap?.level ?? 1}</strong></span>
       <span>Bajas <strong>${snap?.kills ?? 0}</strong></span>
     `;
-    requestAnimationFrame(() => {
+    this.openRafId = requestAnimationFrame(() => {
+      this.openRafId = null;
+      if (!this.isOpen) return;
       this.screenEl.dataset.open = 'true';
       this.btnResume.focus();
     });
   }
 
   public close(): void {
+    this.isOpen = false;
+    if (this.openRafId !== null) {
+      cancelAnimationFrame(this.openRafId);
+      this.openRafId = null;
+    }
     this.screenEl.dataset.open = 'false';
   }
 }

@@ -90,6 +90,10 @@ export class GameEngine {
   private lastFrameTime = 0;
   private fpsSamples: number[] = [];
   private hudThrottle = 0;
+  private upgradeModalOpen = false;
+  private activeUpgrade: { choices: UpgradeChoice[]; reason: 'level' | 'chest' } | null = null;
+  private deferredUpgrade: { choices: UpgradeChoice[]; reason: 'level' | 'chest' } | null = null;
+  private pendingUpgrades: Array<'level' | 'chest'> = [];
 
   private readonly onResizeBound: () => void;
 
@@ -222,6 +226,10 @@ export class GameEngine {
   public startRun(characterId: CharacterId, save: SaveData): void {
     this.setGraphicsQuality(save.graphicsQuality);
     resetWorldForRun(this.world, characterId, save);
+    this.upgradeModalOpen = false;
+    this.activeUpgrade = null;
+    this.deferredUpgrade = null;
+    this.pendingUpgrades.length = 0;
     this.input.clear();
     this.fpsSamples.length = 0;
     this.hudThrottle = 0;
@@ -393,6 +401,10 @@ export class GameEngine {
   public stopRun(): void {
     this.world.running = false;
     this.world.paused = false;
+    this.upgradeModalOpen = false;
+    this.activeUpgrade = null;
+    this.deferredUpgrade = null;
+    this.pendingUpgrades.length = 0;
     this.input.clear();
     this.sound.stopMusic();
     if (this.renderer3d) {
@@ -406,13 +418,65 @@ export class GameEngine {
   }
 
   public applyUpgrade(choice: UpgradeChoice): void {
-    applyUpgradeChoice(this.world, choice, {
-      sound: this.sound,
-      onToast: (msg) => this.callbacks.onToast(msg),
-    });
+    try {
+      applyUpgradeChoice(this.world, choice, {
+        sound: this.sound,
+        onToast: (msg) => this.callbacks.onToast(msg),
+      });
+    } finally {
+      this.upgradeModalOpen = false;
+      this.activeUpgrade = null;
+    }
+
+    if (!this.world.running) return;
+
+    // Si había otra mejora en cola o el jugador acumuló XP para otro nivel, abrirla limpiamente
+    if (this.pendingUpgrades.length > 0) {
+      const nextReason = this.pendingUpgrades.shift()!;
+      this.triggerUpgradeModal(nextReason);
+      return;
+    }
+
+    const p = this.world.player;
+    if (p.xp >= p.xpNext) {
+      p.xp -= p.xpNext;
+      p.level++;
+      p.xpNext = Math.round(8 + p.level * 6 + Math.pow(p.level, 1.38) * 1.4);
+      this.triggerUpgradeModal('level');
+      return;
+    }
+
     this.world.paused = false;
     this.lastFrameTime = performance.now();
     this.emitHud();
+  }
+
+  public hideUpgradeModal(): void {
+    if (!this.world.running || !this.upgradeModalOpen || !this.activeUpgrade) return;
+    this.deferredUpgrade = this.activeUpgrade;
+    this.activeUpgrade = null;
+    this.upgradeModalOpen = false;
+    this.world.paused = false;
+    this.lastFrameTime = performance.now();
+    this.emitHud();
+    this.callbacks.onToast('MEJORA GUARDADA · PULSA [TAB] O EL BOTÓN SUPERIOR PARA ABRIRLA');
+  }
+
+  public hasDeferredUpgrade(): boolean {
+    return this.deferredUpgrade !== null;
+  }
+
+  public reopenDeferredUpgrade(): boolean {
+    if (!this.world.running || this.upgradeModalOpen || !this.deferredUpgrade) return false;
+    const saved = this.deferredUpgrade;
+    this.deferredUpgrade = null;
+    this.activeUpgrade = saved;
+    this.upgradeModalOpen = true;
+    this.world.paused = true;
+    this.input.clear();
+    this.emitHud();
+    this.callbacks.onLevelUp(saved.choices, saved.reason);
+    return true;
   }
 
   private loop(now: number): void {
@@ -511,16 +575,41 @@ export class GameEngine {
   }
 
   private triggerUpgradeModal(reason: 'level' | 'chest'): void {
+    if (!this.world.running) return;
+    if (this.upgradeModalOpen || this.deferredUpgrade !== null) {
+      this.pendingUpgrades.push(reason);
+      if (this.deferredUpgrade !== null) {
+        try {
+          this.sound.playLevelUp();
+        } catch {
+          // No interrumpir si falla el audio
+        }
+        const total = 1 + this.pendingUpgrades.length;
+        this.callbacks.onToast(`✦ SUBIDA DE NIVEL ACUMULADA (${total}) · [TAB] PARA ABRIR ✦`);
+        this.emitHud();
+      }
+      return;
+    }
+    this.upgradeModalOpen = true;
     this.world.paused = true;
     this.input.clear();
-    this.sound.playLevelUp();
+    try {
+      this.sound.playLevelUp();
+    } catch {
+      // No bloquear la subida de nivel si el contexto de audio falla
+    }
     const choices = rollUpgradeChoices(this.world);
+    this.activeUpgrade = { choices, reason };
     this.emitHud();
     this.callbacks.onLevelUp(choices, reason);
   }
 
   private finishRun(victory: boolean): void {
     if (this.world.paused) return;
+    this.upgradeModalOpen = false;
+    this.activeUpgrade = null;
+    this.deferredUpgrade = null;
+    this.pendingUpgrades.length = 0;
     this.world.paused = true;
     this.input.clear();
     this.sound.setBossMusic(false);
@@ -568,7 +657,8 @@ export class GameEngine {
     const projector = this.renderer3d
       ? (x: number, y: number, h?: number) => this.renderer3d!.projectToScreen(x, y, h)
       : undefined;
-    this.callbacks.onHudUpdate(buildHudSnapshot(this.world, projector));
+    const deferredCount = this.deferredUpgrade ? 1 + this.pendingUpgrades.length : 0;
+    this.callbacks.onHudUpdate(buildHudSnapshot(this.world, projector, deferredCount));
   }
 
   private render(): void {
