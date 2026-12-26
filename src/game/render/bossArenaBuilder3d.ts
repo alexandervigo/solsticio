@@ -559,6 +559,115 @@ export function buildChaoticBossArena(
   chaosSparks.frustumCulled = false;
   root.add(chaosSparks);
 
+  // =========================================================================
+  // TRONO GÓTICO DEL ARCONTE DEL SOLSTICIO (Obsidiana forjada + Bronce + Halo)
+  // Posicionado al norte (z = -4.25) mirando hacia el sur (+Z) hacia el héroe
+  // =========================================================================
+  const throneGroup = new THREE.Group();
+  throneGroup.position.set(0, 0, -4.25);
+
+  const throneObsidianMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x26242d,
+      roughness: 0.48,
+      metalness: 0.45,
+    })
+  );
+  const throneBronzeMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xc89b54,
+      roughness: 0.34,
+      metalness: 0.72,
+      emissive: 0x3b2408,
+      emissiveIntensity: 0.32,
+    })
+  );
+  const throneGlowMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xf6d38b,
+      transparent: true,
+      opacity: 0.62,
+      side: THREE.DoubleSide,
+    })
+  );
+
+  // Estrado escalonado de obsidiana (2 peldaños bajos para que el Arconte descienda al caminar)
+  const dais1 = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(2.65, 2.95, 0.2, 8)), throneObsidianMat);
+  dais1.position.set(0, 0.1, 0.25);
+  dais1.receiveShadow = true;
+  throneGroup.add(dais1);
+
+  const dais2 = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(2.05, 2.3, 0.18, 8)), throneObsidianMat);
+  dais2.position.set(0, 0.28, 0.05);
+  dais2.receiveShadow = true;
+  throneGroup.add(dais2);
+
+  // Asiento monolítico + base
+  const seatBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.25, 1.05, 1.55)), throneObsidianMat);
+  seatBase.position.set(0, 0.88, -0.2);
+  seatBase.castShadow = true;
+  seatBase.receiveShadow = true;
+  throneGroup.add(seatBase);
+
+  const seatTrim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.35, 0.1, 1.65)), throneBronzeMat);
+  seatTrim.position.set(0, 1.42, -0.2);
+  throneGroup.add(seatTrim);
+
+  // Apoyabrazos monumentales (izquierdo y derecho)
+  const armGeo = trackGeo(new THREE.BoxGeometry(0.42, 1.05, 1.72));
+  const armTrimGeo = trackGeo(new THREE.BoxGeometry(0.48, 0.1, 1.8));
+  const armCapGeo = trackGeo(new THREE.OctahedronGeometry(0.24, 0));
+  for (const side of [-1, 1]) {
+    const arm = new THREE.Mesh(armGeo, throneObsidianMat);
+    arm.position.set(side * 1.18, 1.62, -0.12);
+    arm.castShadow = true;
+    throneGroup.add(arm);
+
+    const trim = new THREE.Mesh(armTrimGeo, throneBronzeMat);
+    trim.position.set(side * 1.18, 2.16, -0.12);
+    throneGroup.add(trim);
+
+    const cap = new THREE.Mesh(armCapGeo, throneBronzeMat);
+    cap.position.set(side * 1.18, 2.26, 0.74);
+    throneGroup.add(cap);
+  }
+
+  // Respaldo gótico altísimo con agujas y filigrana de bronce
+  const backMain = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.2, 4.3, 0.42)), throneObsidianMat);
+  backMain.position.set(0, 3.25, -0.88);
+  backMain.castShadow = true;
+  throneGroup.add(backMain);
+
+  const spireGeo = trackGeo(new THREE.ConeGeometry(0.24, 1.85, 4));
+  const spireSpecs: Array<[number, number, number]> = [
+    [0, 6.15, 1.32],
+    [-0.78, 5.75, 1.05],
+    [0.78, 5.75, 1.05],
+    [-1.22, 5.15, 0.85],
+    [1.22, 5.15, 0.85],
+  ];
+  for (const [sx, sy, sc] of spireSpecs) {
+    const spire = new THREE.Mesh(spireGeo, sx === 0 ? throneBronzeMat : throneObsidianMat);
+    spire.position.set(sx, sy, -0.88);
+    spire.scale.set(sc, sc, sc);
+    spire.rotation.y = Math.PI * 0.25;
+    throneGroup.add(spire);
+  }
+
+  // Columnas laterales del respaldo + aro de Eclipse detrás de la corona
+  const pillarGeo = trackGeo(new THREE.CylinderGeometry(0.14, 0.18, 4.6, 6));
+  for (const side of [-1, 1]) {
+    const p = new THREE.Mesh(pillarGeo, throneBronzeMat);
+    p.position.set(side * 1.12, 3.3, -0.78);
+    throneGroup.add(p);
+  }
+
+  const throneHalo = new THREE.Mesh(trackGeo(new THREE.RingGeometry(1.15, 1.32, 36)), throneGlowMat);
+  throneHalo.position.set(0, 4.35, -0.62);
+  throneGroup.add(throneHalo);
+
+  root.add(throneGroup);
+
   const dummy = new THREE.Object3D();
 
   const update = (elapsed: number, centerX: number, centerZ: number, radius: number) => {

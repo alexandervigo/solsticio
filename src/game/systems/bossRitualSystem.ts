@@ -3,9 +3,41 @@ import type { WorldState } from '../core/worldState';
 import { spawnParticles, triggerShake, type CombatContext } from './combatSystem';
 import { spawnEnemy } from './waveDirector';
 
+export interface BossDialogueCue {
+  start: number;
+  end: number;
+  text: string;
+}
+
+export const BOSS_INTRO_DURATION = 44.8;
+
+export const BOSS_INTRO_CUES: BossDialogueCue[] = [
+  {
+    start: 0.35,
+    end: 4.7,
+    text: '«Has llegado hasta aquí, pecador.»',
+  },
+  {
+    start: 5.0,
+    end: 20.9,
+    text: '«Crees que el Eclipse es una plaga que debes extinguir... pero cada ceniza en esta catedral sostiene un pacto anterior a tu sangre.»',
+  },
+  {
+    start: 21.25,
+    end: 33.45,
+    text: '«Si quiebras el Solsticio, no traerás el alba: despertarás aquello que la sombra mantenía dormido.»',
+  },
+  {
+    start: 33.85,
+    end: 44.2,
+    text: '«Aún puedes dar media vuelta... o cargar con el peso de interferir en un orden que te supera.»',
+  },
+];
+
 export interface BossRitualHooks {
   onToast: (message: string) => void;
   onBossIntroStart?: (bossName: string, bossTitle: string) => void;
+  onBossIntroDialogue?: (text: string | null) => void;
   onBossIntroEnd?: () => void;
 }
 
@@ -144,82 +176,220 @@ export function enterBossZone(
     radius: 560,
   };
 
-  // Posicionar al héroe al sur mirando al norte hacia el Arconte
+  // Posicionar al héroe estático al sur mirando al norte hacia el trono del Arconte
   p.x = centerX;
-  p.y = centerY + 205;
+  p.y = centerY + 195;
   p.vx = 0;
   p.vy = 0;
   p.facingX = 0;
   p.facingY = -1;
+  p.attackAnimTimer = 0;
+  p.spinAnimTimer = 0;
+  p.dodgeTimer = 0;
   p.invulnTimer = Math.max(p.invulnTimer, 5.4);
 
-  const bossX = centerX;
-  const bossY = centerY - 105;
+  // El Arconte comienza sentado en el Trono de Obsidiana (norte de la arena)
+  const throneBossX = centerX;
+  const throneBossY = centerY - 160;
   const minutes = world.elapsed / 60;
-  const boss = spawnEnemy(world, 'boss', minutes, { x: bossX, y: bossY });
+  const boss = spawnEnemy(world, 'boss', minutes, { x: throneBossX, y: throneBossY });
   boss.bossPhase = 1;
   boss.bossPattern = 'idle';
   boss.bossPatternTimer = 1.4;
   boss.bossPatternStep = 0;
   boss.bossDashing = false;
+  boss.bossAnimKind = 'intro_throne_rise';
+  boss.bossAnimDuration = 1;
+  boss.bossAnimTimer = 0.9999;
 
-  // Activar música nueva boss1.mp3 + cuerno + ondas de entrada
-  combat.sound.playBossHorn();
+  // Limpiar cualquier shake previo para que la cámara empiece 100% estable
+  world.shakeTime = 0;
+  world.shakeMag = 0;
+
+  // Activar música boss1.mp3 (con ducking para la voz) + monólogo del Arconte
+  combat.sound.playBossIntroVoice();
   combat.sound.setBossMusic(true);
-  triggerShake(world, 0.45, 9);
 
-  world.shockwaves.push({
-    x: bossX,
-    y: bossY,
-    radius: 20,
-    maxRadius: 340,
-    life: 0.9,
-    maxLife: 0.9,
-    color: '#F6D38B',
-  });
-  spawnParticles(world, bossX, bossY, '#F6D38B', 28);
-  spawnParticles(world, bossX, bossY, '#F5F2EB', 22);
-
-  // Cinemática multi-ángulo de 4.8 segundos
+  // Cinemática en 4 actos sincronizada con el monólogo completo (omisible con Espacio/botón)
   world.bossIntro = {
     active: true,
     elapsed: 0,
-    duration: 4.8,
-    bossX,
-    bossY,
+    duration: BOSS_INTRO_DURATION,
+    bossX: throneBossX,
+    bossY: throneBossY,
     playerX: p.x,
     playerY: p.y,
   };
 
   hooks.onBossIntroStart?.('ARCONTE DEL SOLSTICIO', 'Soberano del Último Eclipse');
+  hooks.onBossIntroDialogue?.(null);
+}
+
+/** Permite omitir la cinemática del Jefe Final inmediatamente. */
+export function skipBossIntro(
+  world: WorldState,
+  combat: CombatContext,
+  hooks: BossRitualHooks
+): boolean {
+  const intro = world.bossIntro;
+  if (!intro || !intro.active) return false;
+  intro.active = false;
+  intro.elapsed = intro.duration;
+  const boss = world.enemies.find((e) => e.kind === 'boss');
+  if (boss && world.bossArena) {
+    boss.x = world.bossArena.centerX;
+    boss.y = world.bossArena.centerY - 45;
+    boss.bossAnimKind = 'none';
+    boss.bossAnimTimer = 0;
+    boss.bossAnimDuration = 0;
+  }
+  world.shakeTime = 0;
+  combat.sound.stopBossIntroVoice();
+  hooks.onBossIntroDialogue?.(null);
+  hooks.onBossIntroEnd?.();
+  hooks.onToast('✦ ¡EL COMBATE COMIENZA! ✦');
+  return true;
 }
 
 /** Avanza la cinemática de introducción del Jefe Final; devuelve true mientras está activa. */
-export function stepBossIntro(world: WorldState, dt: number, hooks: BossRitualHooks): boolean {
+export function stepBossIntro(
+  world: WorldState,
+  dt: number,
+  combat: CombatContext,
+  hooks: BossRitualHooks
+): boolean {
   const intro = world.bossIntro;
   if (!intro || !intro.active) return false;
 
+  const prevElapsed = intro.elapsed;
   intro.elapsed += dt;
+  const el = intro.elapsed;
+
+  // Decrementar camera shake durante la cinemática para que NUNCA quede temblando permanentemente
+  if (world.shakeTime > 0) {
+    world.shakeTime = Math.max(0, world.shakeTime - dt);
+  }
+
+  // Mantener al héroe completamente estático durante la cinemática
+  world.player.vx = 0;
+  world.player.vy = 0;
   world.player.invulnTimer = Math.max(world.player.invulnTimer, 0.6);
 
-  // Partículas épicas alrededor del jefe durante su presentación
-  if (Math.random() < dt * 18) {
+  // Coreografía en 4 actos del Arconte del Solsticio
+  const boss = world.enemies.find((e) => e.kind === 'boss');
+  if (boss && world.bossArena) {
+    const startY = world.bossArena.centerY - 160;
+    const endY = world.bossArena.centerY - 45;
+
+    if (el < 13.0) {
+      // Acto 1: Sentado en el trono y levantándose lentamente
+      boss.x = world.bossArena.centerX;
+      boss.y = startY;
+      const p = Math.min(1, el / 13.0);
+      boss.bossAnimKind = 'intro_throne_rise';
+      boss.bossAnimDuration = 1;
+      boss.bossAnimTimer = Math.max(0.0001, 1 - p);
+    } else if (el < 22.5) {
+      // Acto 2: Erguido frente al trono mirando hacia nuestro héroe (cámara por encima del hombro)
+      boss.x = world.bossArena.centerX;
+      boss.y = startY;
+      const p = Math.min(1, (el - 13.0) / 9.5);
+      boss.bossAnimKind = 'intro_shoulder_gaze';
+      boss.bossAnimDuration = 1;
+      boss.bossAnimTimer = Math.max(0.0001, 1 - p);
+    } else if (el < 36.5) {
+      // Acto 3: Avanza lentamente caminando y arrastrando el hacha por el piso (con chispas)
+      const p = Math.min(1, (el - 22.5) / 14.0);
+      const smooth = p * p * (3 - 2 * p);
+      boss.x = world.bossArena.centerX;
+      boss.y = startY + (endY - startY) * smooth;
+      boss.bossAnimKind = 'intro_walk_drag';
+      boss.bossAnimDuration = 1;
+      boss.bossAnimTimer = Math.max(0.0001, 1 - p);
+
+      // Chispas metálicas del filo del hacha arrastrándose sobre la obsidiana
+      if (Math.random() < dt * 24) {
+        world.particles.push({
+          x: boss.x - 42 + (Math.random() - 0.5) * 14,
+          y: boss.y - 26 + (Math.random() - 0.5) * 14,
+          vx: (Math.random() - 0.5) * 55,
+          vy: -35 - Math.random() * 55,
+          size: 2.0 + Math.random() * 2.2,
+          color: Math.random() < 0.65 ? '#FDE68A' : '#F59E0B',
+          life: 0.35 + Math.random() * 0.25,
+          maxLife: 0.6,
+        });
+      }
+    } else {
+      // Acto 4: Se detiene, empuña el hacha con ambas manos y desata explosión de poder + leve camera shake
+      boss.x = world.bossArena.centerX;
+      boss.y = endY;
+      const p = Math.min(1, (el - 36.5) / (intro.duration - 36.5));
+      boss.bossAnimKind = 'intro_axe_empower';
+      boss.bossAnimDuration = 1;
+      boss.bossAnimTimer = Math.max(0.0001, 1 - p);
+
+      // Momento épico al empuñar el hacha (t = 39.8s): ondas solares, chispas y leve camera shake
+      if (prevElapsed < 39.8 && el >= 39.8) {
+        combat.sound.playBossHorn();
+        triggerShake(world, 0.55, 3.2);
+        world.shockwaves.push({
+          x: boss.x,
+          y: boss.y,
+          radius: 18,
+          maxRadius: 360,
+          life: 1.05,
+          maxLife: 1.05,
+          color: '#FDE68A',
+        });
+        world.shockwaves.push({
+          x: boss.x,
+          y: boss.y,
+          radius: 10,
+          maxRadius: 240,
+          life: 0.85,
+          maxLife: 0.85,
+          color: '#F5F2EB',
+        });
+        spawnParticles(world, boss.x, boss.y, '#FDE68A', 36);
+        spawnParticles(world, boss.x, boss.y, '#F5F2EB', 24);
+      }
+    }
+
+    intro.bossX = boss.x;
+    intro.bossY = boss.y;
+  }
+
+  // Subtítulo activo sincronizado con la voz
+  const cue = BOSS_INTRO_CUES.find((c) => el >= c.start && el <= c.end);
+  hooks.onBossIntroDialogue?.(cue ? cue.text : null);
+
+  // Brasas atmosféricas sutiles alrededor del Arconte
+  if (Math.random() < dt * 10) {
     const ang = Math.random() * Math.PI * 2;
-    const rad = 35 + Math.random() * 90;
+    const rad = 35 + Math.random() * 85;
     world.particles.push({
       x: intro.bossX + Math.cos(ang) * rad,
       y: intro.bossY + Math.sin(ang) * rad,
-      vx: Math.cos(ang) * 28,
-      vy: Math.sin(ang) * 28,
-      size: 2.6 + Math.random() * 2.4,
+      vx: Math.cos(ang) * 18,
+      vy: Math.sin(ang) * 18,
+      size: 2.2 + Math.random() * 2.0,
       color: Math.random() < 0.55 ? '#F6D38B' : '#F5F2EB',
       life: 0.55,
       maxLife: 0.55,
     });
   }
 
-  if (intro.elapsed >= intro.duration) {
+  if (el >= intro.duration) {
     intro.active = false;
+    if (boss) {
+      boss.bossAnimKind = 'none';
+      boss.bossAnimTimer = 0;
+      boss.bossAnimDuration = 0;
+    }
+    world.shakeTime = 0;
+    combat.sound.stopBossIntroVoice();
+    hooks.onBossIntroDialogue?.(null);
     hooks.onBossIntroEnd?.();
     hooks.onToast('✦ ¡EL COMBATE COMIENZA! ✦');
     return false;

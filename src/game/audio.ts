@@ -22,13 +22,17 @@ export class SoundEngine {
   // Soundtrack de menú (HTMLAudioElement único: inmune a doble reproducción y pérdida de gesto de usuario)
   private menuAudio: HTMLAudioElement | null = null;
   private wantMenuMusic = false;
+  private menuAutoplayBlocked = false;
   private menuFadeRaf: number | null = null;
   // Soundtrack de Jefe Final (/audio/music/boss1.mp3) en HTMLAudioElement dedicado para reproducción instantánea
   private bossAudio: HTMLAudioElement | null = null;
   private bossFadeRaf: number | null = null;
-  // Voces de Ultimate decodificadas directamente en Web Audio API (0ms latencia, 100% fiables)
+  // Voces de Ultimate y del Jefe decodificadas directamente en Web Audio API (0ms latencia, 100% fiables)
   private ultVoiceBuffers = new Map<'vaelen' | 'lyra' | 'kael', AudioBuffer>();
   private ultVoiceLoading = new Set<'vaelen' | 'lyra' | 'kael'>();
+  private bossIntroVoiceBuffer: AudioBuffer | null = null;
+  private bossIntroVoiceLoading = false;
+  private bossDialogueDuck = false;
   private activeVoiceSource: AudioBufferSourceNode | null = null;
 
   // Howler.js: soundtrack externo de combate/jefe y banco de SFX reales
@@ -110,7 +114,8 @@ export class SoundEngine {
     }
     if (this.bossAudio && !this.bossAudio.paused && this.bossMusicActive) {
       this.cancelBossFade();
-      this.bossAudio.volume = Math.min(1, this.musicVolume * 1.12);
+      const scale = this.bossDialogueDuck ? 0.24 : 1.12;
+      this.bossAudio.volume = Math.min(1, this.musicVolume * scale);
     }
     if (this.bossMusicHowl && this.bossMusicHowl.playing() && this.bossMusicActive) {
       this.bossMusicHowl.volume(Math.min(1, this.musicVolume * 1.1));
@@ -195,6 +200,27 @@ export class SoundEngine {
     (['vaelen', 'lyra', 'kael'] as const).forEach((hero) => {
       void this.loadUltimateVoiceBuffer(hero);
     });
+    void this.loadBossIntroVoiceBuffer();
+  }
+
+  private async loadBossIntroVoiceBuffer(): Promise<AudioBuffer | null> {
+    if (this.bossIntroVoiceBuffer) return this.bossIntroVoiceBuffer;
+    if (!this.ctx || this.bossIntroVoiceLoading) return null;
+    this.bossIntroVoiceLoading = true;
+    try {
+      const res = await fetch('/audio/sfx/boss_intro_voice.wav?v=1', { cache: 'no-store' });
+      const ct = res.headers.get('content-type') ?? '';
+      if (!res.ok || ct.includes('text/html')) return null;
+      const arr = await res.arrayBuffer();
+      if (!this.ctx) return null;
+      const decoded = await this.ctx.decodeAudioData(arr);
+      this.bossIntroVoiceBuffer = decoded;
+      return decoded;
+    } catch {
+      return null;
+    } finally {
+      this.bossIntroVoiceLoading = false;
+    }
   }
 
   private async loadUltimateVoiceBuffer(hero: 'vaelen' | 'lyra' | 'kael'): Promise<AudioBuffer | null> {
@@ -326,7 +352,8 @@ export class SoundEngine {
 
     audio.muted = this.muted;
     if (!audio.paused) {
-      // Ya está sonando: asegurar que llegue al volumen objetivo si venía de un fade-out
+      this.menuAutoplayBlocked = false;
+      // Ya está sonando: asegurar que llegue al volumen objetivo si venía de un fade-out o estaba silenciado por autoplay
       if (audio.volume < this.musicVolume - 0.02) {
         this.fadeMenuVolume(this.musicVolume, 600);
       }
@@ -338,6 +365,7 @@ export class SoundEngine {
     if (playPromise && typeof playPromise.then === 'function') {
       playPromise
         .then(() => {
+          this.menuAutoplayBlocked = false;
           if (!this.wantMenuMusic) {
             audio.pause();
             audio.currentTime = 0;
@@ -346,12 +374,23 @@ export class SoundEngine {
           this.fadeMenuVolume(this.musicVolume, 1000);
         })
         .catch(() => {
-          // Autoplay bloqueado por el navegador hasta el primer gesto del usuario;
-          // se reintentará automáticamente en el primer pointerdown o keydown.
+          // El navegador bloqueó el autoplay con sonido: iniciar en silencio para tener el track listo a 0ms
+          // y desmutear automáticamente en cuanto ocurra cualquier gesto del usuario.
+          this.menuAutoplayBlocked = true;
+          if (!this.wantMenuMusic || !this.menuAudio) return;
+          this.menuAudio.muted = true;
+          void this.menuAudio.play().catch(() => {
+            // Se reintentará en el primer gesto del usuario
+          });
         });
     } else {
+      this.menuAutoplayBlocked = false;
       this.fadeMenuVolume(this.musicVolume, 1000);
     }
+  }
+
+  public isMenuAutoplayBlocked(): boolean {
+    return this.menuAutoplayBlocked;
   }
 
   public stopMenuMusic(): void {
@@ -439,7 +478,7 @@ export class SoundEngine {
         this.bossAudio.currentTime = 0;
         this.bossAudio.volume = 0;
         const p = this.bossAudio.play();
-        const targetVol = Math.min(1, this.musicVolume * 1.12);
+        const targetVol = Math.min(1, this.musicVolume * (this.bossDialogueDuck ? 0.24 : 1.12));
         if (p && typeof p.then === 'function') {
           p.then(() => {
             if (!this.bossMusicActive && this.bossAudio) {
@@ -947,6 +986,36 @@ export class SoundEngine {
     };
     this.activeVoiceSource = src;
     src.start(0);
+  }
+
+  public playBossIntroVoice(): void {
+    this.bossDialogueDuck = true;
+    if (this.bossAudio && this.bossMusicActive) {
+      this.fadeBossVolume(Math.min(1, this.musicVolume * 0.24), 420);
+    }
+    if (this.muted || this.sfxVolume <= 0.001 || !this.ctx) return;
+    if (this.bossIntroVoiceBuffer) {
+      this.playVoiceBufferNow(this.bossIntroVoiceBuffer);
+      return;
+    }
+    void this.loadBossIntroVoiceBuffer().then((buf) => {
+      if (buf && this.bossDialogueDuck) this.playVoiceBufferNow(buf);
+    });
+  }
+
+  public stopBossIntroVoice(): void {
+    this.bossDialogueDuck = false;
+    if (this.activeVoiceSource) {
+      try {
+        this.activeVoiceSource.stop();
+      } catch {
+        // ignore
+      }
+      this.activeVoiceSource = null;
+    }
+    if (this.bossAudio && this.bossMusicActive && !this.bossAudio.paused) {
+      this.fadeBossVolume(Math.min(1, this.musicVolume * 1.12), 900);
+    }
   }
 
   private playUltimateVoice(charId: 'vaelen' | 'lyra' | 'kael'): boolean {

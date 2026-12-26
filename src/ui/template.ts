@@ -161,6 +161,15 @@ export function buildAppShellHtml(): string {
         <div class="boss-intro-banner__rule"></div>
       </div>
 
+      <!-- Subtítulo Litúrgico Cinematográfico del Monólogo del Jefe (Alternativa A) -->
+      <div id="boss-intro-dialogue" class="boss-intro-dialogue" data-open="false" aria-live="polite">
+        <div class="boss-intro-dialogue__speaker" id="boss-intro-speaker">ARCONTE DEL SOLSTICIO</div>
+        <p class="boss-intro-dialogue__line" id="boss-intro-dialogue-text" data-visible="false"></p>
+      </div>
+      <button type="button" id="btn-boss-intro-skip" class="boss-intro-skip" hidden aria-label="Omitir cinemática del jefe">
+        Omitir <kbd>ESPACIO</kbd>
+      </button>
+
       <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
       <!-- Panel Flotante: Campo de Pruebas (Studio Sandbox en vivo) -->
@@ -293,10 +302,6 @@ export function buildAppShellHtml(): string {
             <span class="title-stage__byline">✦ by inception estudio ✦</span>
             <span class="title-stage__rule-line title-stage__rule-line--right"></span>
           </div>
-
-          <p class="title-stage__tagline">
-            Cuando el último sol se apaga, solo la ceniza recuerda el camino.
-          </p>
 
           <button type="button" class="title-enter-btn" id="btn-title-enter">
             <span class="title-enter-btn__line" aria-hidden="true"></span>

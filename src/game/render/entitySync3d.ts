@@ -132,18 +132,19 @@ export class EntitySync3D {
     while (diff < -Math.PI) diff += Math.PI * 2;
     this.heroAngle += diff * (1 - Math.exp(-15 * dt));
 
+    const inBossIntro = Boolean(state.bossIntro?.active);
     this.heroRig.root.position.set(px, 0, pz);
     this.heroRig.root.rotation.y = this.heroAngle;
     animateRig(this.heroRig, {
       time: state.elapsed,
-      walkPhase: state.player.walkPhase,
-      isMoving: state.player.isMoving,
-      attackProgress: state.player.attackProgress,
-      spinProgress: state.player.spinProgress,
-      dodgeProgress: state.player.dodgeProgress,
-      ultProgress: state.player.ultProgress,
+      walkPhase: inBossIntro ? 0 : state.player.walkPhase,
+      isMoving: inBossIntro ? false : state.player.isMoving,
+      attackProgress: inBossIntro ? 0 : state.player.attackProgress,
+      spinProgress: inBossIntro ? 0 : state.player.spinProgress,
+      dodgeProgress: inBossIntro ? 0 : state.player.dodgeProgress,
+      ultProgress: inBossIntro ? 0 : state.player.ultProgress,
       characterId: state.player.characterId,
-      hitFlash: state.player.hurtFlash,
+      hitFlash: inBossIntro ? false : state.player.hurtFlash,
       flashMat: this.materials.hitFlash,
       dt,
     });
@@ -166,15 +167,18 @@ export class EntitySync3D {
       const ex = e.x * WORLD_SCALE;
       const ez = e.y * WORLD_SCALE;
       entry.rig.root.position.set(ex, 0, ez);
-      if (e.kind === 'boss' && (e.bossDashing || e.bossAnimKind === 'dash_charge') && e.bossDashDirX !== undefined && e.bossDashDirY !== undefined) {
+      const inIntroBoss = e.kind === 'boss' && Boolean(state.bossIntro?.active);
+      if (inIntroBoss) {
+        entry.rig.root.rotation.y = 0; // Mirando directo hacia el sur (+Z) donde está el héroe
+      } else if (e.kind === 'boss' && (e.bossDashing || e.bossAnimKind === 'dash_charge') && e.bossDashDirX !== undefined && e.bossDashDirY !== undefined) {
         entry.rig.root.rotation.y = Math.atan2(e.bossDashDirX, e.bossDashDirY);
       } else {
         entry.rig.root.rotation.y = Math.atan2(px - ex, pz - ez);
       }
       animateRig(entry.rig, {
         time: state.elapsed,
-        walkPhase: state.elapsed * 7.5 + e.id * 1.7,
-        isMoving: true,
+        walkPhase: inIntroBoss ? 0 : state.elapsed * 7.5 + e.id * 1.7,
+        isMoving: inIntroBoss ? e.bossAnimKind === 'intro_walk_drag' : true,
         attackProgress: 0,
         hitFlash: e.hitFlash,
         flashMat: this.materials.hitFlash,

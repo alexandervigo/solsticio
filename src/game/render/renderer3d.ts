@@ -350,7 +350,7 @@ export class Renderer3D {
       );
     }
 
-    // Cinemática multi-ángulo de presentación del Jefe Final (3 planos distintos + transición)
+    // Cinemática de 4 actos del Jefe Final: Trono -> Hombro al héroe -> Caminata arrastrando hacha -> Empuñadura épica
     const intro = state.bossIntro;
     if (intro && intro.active) {
       const bx = intro.bossX * WORLD_SCALE;
@@ -358,57 +358,69 @@ export class Renderer3D {
       const hx = intro.playerX * WORLD_SCALE;
       const hz = intro.playerY * WORLD_SCALE;
       const el = intro.elapsed;
+      const dur = Math.max(10, intro.duration);
+      const transDur = 1.4;
+      const transStart = dur - transDur;
 
       let targetX = bx;
-      let targetY = 3.2;
+      let targetY = 2.6;
       let targetZ = bz;
       let posX = bx;
-      let posY = 3.4;
-      let posZ = bz + 6.5;
-      let introFov = 32;
+      let posY = 2.8;
+      let posZ = bz + 8.4;
+      let introFov = 36;
 
-      if (el < 1.5) {
-        // Ángulo 1: Contrapicado dramático estilo Vladitor mirando hacia arriba al coloso y sus cuernos sobre el cielo caótico
-        const t = el / 1.5;
+      if (el < 13.0) {
+        // Acto 1: Plano frontal monumental del Arconte sentado en el trono y levantándose lentamente (cuerpo entero + agujas)
+        const t = el / 13.0;
         const ease = t * t * (3 - 2 * t);
-        posX = bx - 1.2 + ease * 2.1;
-        posY = 1.35 + ease * 1.15;
-        posZ = bz + 5.8 - ease * 0.6;
+        posX = bx + 3.2 - ease * 1.4;
+        posY = 3.2 + ease * 1.1;
+        posZ = bz + 14.8 - ease * 0.9;
         targetX = bx;
-        targetY = 3.35 + ease * 0.95;
-        targetZ = bz;
-        introFov = 34;
-      } else if (el < 3.1) {
-        // Ángulo 2: Paneo orbital heroico 120° mostrando el Hacha de Batalla completa y la dimensión caótica de monolitos flotantes
-        const t = (el - 1.5) / 1.6;
+        targetY = 3.1 + ease * 0.7;
+        targetZ = bz - 0.3;
+        introFov = 44;
+      } else if (el < 22.5) {
+        // Acto 2: Cámara detrás del hombro del Arconte (despejando el trono) mirando hacia nuestro héroe estático
+        const t = (el - 13.0) / 9.5;
         const ease = t * t * (3 - 2 * t);
-        const ang = -0.85 + ease * 2.15;
-        const rad = 11.4 + ease * 1.4;
-        posX = bx + Math.sin(ang) * rad;
-        posY = 5.0 + Math.sin(ease * Math.PI) * 1.4;
-        posZ = bz + Math.cos(ang) * rad;
-        targetX = bx;
-        targetY = 3.7;
-        targetZ = bz;
-        introFov = 42;
-      } else if (el < 4.3) {
-        // Ángulo 3: Plano de duelo épico detrás del hombro del héroe mirando al gigante Vladitor
-        const t = (el - 3.1) / 1.2;
+        posX = bx + 3.4 - ease * 0.45;
+        posY = 5.25 - ease * 0.25;
+        posZ = bz - 5.6 + ease * 0.6;
+        targetX = hx;
+        targetY = 1.35;
+        targetZ = hz;
+        introFov = 44;
+      } else if (el < 36.5) {
+        // Acto 3: Seguimiento lateral-frontal amplio mientras avanza lentamente arrastrando el hacha con chispas
+        const t = (el - 22.5) / 14.0;
         const ease = t * t * (3 - 2 * t);
-        posX = hx + 2.1 - ease * 1.2;
-        posY = 2.7 + ease * 1.1;
-        posZ = hz + 4.4 - ease * 0.6;
+        posX = bx + 6.8 - ease * 2.0;
+        posY = 3.0 + ease * 0.45;
+        posZ = bz + 10.6 - ease * 0.8;
+        targetX = bx - 0.2;
+        targetY = 2.85;
+        targetZ = bz + 0.3;
+        introFov = 44;
+      } else if (el < transStart) {
+        // Acto 4: Contrapicado heroico amplio mientras empuña el hacha y desata el efecto especial + leve shake
+        const t = (el - 36.5) / Math.max(0.1, transStart - 36.5);
+        const ease = t * t * (3 - 2 * t);
+        posX = bx - 2.6 + ease * 1.0;
+        posY = 3.15 + ease * 0.55;
+        posZ = bz + 12.2 + ease * 1.0;
         targetX = bx;
-        targetY = 2.8;
+        targetY = 3.25 + ease * 0.2;
         targetZ = bz;
-        introFov = 37;
+        introFov = 44 + ease * 4;
       } else {
-        // Transición suave (4.3s -> 4.8s) a la cámara táctica de combate del Jefe
-        const t = Math.min(1, (el - 4.3) / 0.5);
+        // Transición suave final a la cámara táctica de combate del Jefe
+        const t = Math.min(1, (el - transStart) / transDur);
         const ease = 1 - Math.pow(1 - t, 3);
-        const startX = hx + 0.9;
-        const startY = 3.8;
-        const startZ = hz + 3.8;
+        const startX = bx - 1.6;
+        const startY = 3.7;
+        const startZ = bz + 13.2;
         const endX = px;
         const endY = 15.2;
         const endZ = pz + 12.8;
@@ -416,13 +428,13 @@ export class Renderer3D {
         posY = startY + (endY - startY) * ease;
         posZ = startZ + (endZ - startZ) * ease;
         targetX = bx + (px - bx) * ease;
-        targetY = 2.8 + (0.78 - 2.8) * ease;
+        targetY = 3.45 + (0.78 - 3.45) * ease;
         targetZ = bz + (pz - bz) * ease;
-        introFov = 37 + (40 - 37) * ease;
+        introFov = 48 + (40 - 48) * ease;
       }
 
-      const sx = state.shakeX * WORLD_SCALE * 1.1;
-      const sz = state.shakeY * WORLD_SCALE * 1.1;
+      const sx = state.shakeX * WORLD_SCALE * 0.9;
+      const sz = state.shakeY * WORLD_SCALE * 0.9;
       this.camera.position.set(posX + sx, posY, posZ + sz);
       this.camera.lookAt(targetX, targetY, targetZ);
       this.camX = px;

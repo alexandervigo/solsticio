@@ -54,11 +54,12 @@ async function main() {
   const style =
     process.argv[5] ||
     'Commanding, intense dark-fantasy sorceress voice with epic cinematic gravity and power. Crisp studio English diction, slow deliberate cadence with resonant emphasis on power and sun, zero background noise.';
+  const language = process.argv[6] || 'English';
 
   const model = process.env.GEMINI_TTS_MODEL || 'gemini-2.5-flash-preview-tts';
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-  const prompt = `Speak the exact following line in English following these direction notes (do not add any extra words).\nStyle: ${style}\nLine: ${text}`;
+  const prompt = `Speak the exact following line in ${language} following these direction notes (do not add any extra words).\nStyle: ${style}\nLine: ${text}`;
 
   console.log(`Generando "${text}" con voz ${voiceName} (${model})...`);
   const res = await fetch(url, {

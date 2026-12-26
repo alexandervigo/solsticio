@@ -3865,6 +3865,7 @@ body {
 
 /* Prompt limpio sin caja ni autofoco intrusivo */
 .title-enter-btn {
+  margin-top: var(--space-5);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -4082,30 +4083,150 @@ body {
 .boss-intro-banner {
   position: fixed;
   left: 50%;
-  bottom: 13vh;
-  transform: translateX(-50%) translateY(18px);
+  top: 10vh;
+  transform: translateX(-50%) translateY(-14px);
   z-index: calc(var(--z-modal) + 1);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
   width: min(86vw, 760px);
-  padding: 18px 28px;
+  padding: 16px 28px;
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(10, 9, 13, 0.82) 18%,
-    rgba(10, 9, 13, 0.9) 50%,
-    rgba(10, 9, 13, 0.82) 82%,
+    rgba(10, 9, 13, 0.8) 18%,
+    rgba(10, 9, 13, 0.88) 50%,
+    rgba(10, 9, 13, 0.8) 82%,
     transparent 100%
   );
   transition:
     opacity 460ms var(--ease-out),
     transform 520ms var(--ease-out),
     visibility 0ms linear 460ms;
+}
+
+/* Subtítulo Litúrgico Cinematográfico del Monólogo del Jefe (Alternativa A) */
+.boss-intro-dialogue {
+  position: fixed;
+  left: 50%;
+  bottom: clamp(24px, 7.5vh, 64px);
+  transform: translateX(-50%);
+  z-index: calc(var(--z-modal) + 2);
+  width: min(90vw, 780px);
+  padding: 14px 28px 16px;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(8, 8, 12, 0.78) 16%,
+    rgba(8, 8, 12, 0.88) 50%,
+    rgba(8, 8, 12, 0.78) 84%,
+    transparent 100%
+  );
+  border-top: 1px solid rgba(200, 155, 84, 0.24);
+  border-bottom: 1px solid rgba(200, 155, 84, 0.24);
+  transition:
+    opacity 380ms var(--ease-out),
+    visibility 0ms linear 380ms;
+}
+
+.boss-intro-dialogue[data-open='true'] {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity 440ms var(--ease-out),
+    visibility 0ms linear 0ms;
+}
+
+.boss-intro-dialogue__speaker {
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: var(--color-accent-hover);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.96);
+  margin-bottom: 6px;
+}
+
+.boss-intro-dialogue__line {
+  margin: 0 auto;
+  max-width: 54ch;
+  min-height: 2.8em;
+  font-family: var(--font-body);
+  font-size: clamp(1.08rem, 1.9vw, 1.42rem);
+  font-style: italic;
+  line-height: 1.42;
+  color: var(--color-text);
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.98);
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity 420ms var(--ease-out),
+    transform 420ms var(--ease-out);
+}
+
+.boss-intro-dialogue__line[data-visible='true'] {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.boss-intro-skip {
+  position: fixed;
+  right: max(18px, env(safe-area-inset-right, 0px));
+  bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  z-index: calc(var(--z-modal) + 3);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 14px;
+  background: rgba(12, 12, 16, 0.82);
+  border: 1px solid rgba(200, 155, 84, 0.36);
+  border-radius: var(--radius-sharp);
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: 0.68rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out);
+}
+
+.boss-intro-skip[hidden] {
+  display: none !important;
+}
+
+.boss-intro-skip:hover {
+  color: var(--color-text);
+  border-color: var(--color-accent-hover);
+  background: rgba(24, 22, 20, 0.92);
+}
+
+.boss-intro-skip kbd {
+  padding: 1px 5px;
+  border: 1px solid rgba(230, 223, 211, 0.28);
+  border-radius: var(--radius-sharp);
+  font-family: var(--font-display);
+  font-size: 0.6rem;
+  color: var(--color-accent-hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boss-intro-dialogue,
+  .boss-intro-dialogue__line {
+    transition: opacity 120ms linear;
+    transform: none;
+  }
 }
 
 .boss-intro-banner[data-open='true'] {

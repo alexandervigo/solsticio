@@ -11,6 +11,10 @@ export type BossAttackPattern = 'idle' | 'spiral_barrage' | 'ash_slams' | 'eclip
 
 export type BossAnimKind =
   | 'none'
+  | 'intro_throne_rise'
+  | 'intro_shoulder_gaze'
+  | 'intro_walk_drag'
+  | 'intro_axe_empower'
   | 'spiral_cast'
   | 'axe_slam'
   | 'dash_charge'

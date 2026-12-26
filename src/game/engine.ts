@@ -9,6 +9,7 @@ import type { Renderer3D } from './renderer3d';
 import type { CombatContext } from './systems/combatSystem';
 import {
   enterBossZone,
+  skipBossIntro,
   spawnOpenBossPortal,
   spawnRitualPillars,
   stepBossIntro,
@@ -61,6 +62,7 @@ export interface EngineCallbacks {
   onUltimate?: (charId: CharacterId, callout: string, subtitle: string) => void;
   onUltimateImpact?: (charId: CharacterId) => void;
   onBossIntroStart?: (bossName: string, bossTitle: string) => void;
+  onBossIntroDialogue?: (text: string | null) => void;
   onBossIntroEnd?: () => void;
 }
 
@@ -126,6 +128,7 @@ export class GameEngine {
     this.ritualHooks = {
       onToast: (msg) => this.callbacks.onToast(msg),
       onBossIntroStart: (name, title) => this.callbacks.onBossIntroStart?.(name, title),
+      onBossIntroDialogue: (text) => this.callbacks.onBossIntroDialogue?.(text),
       onBossIntroEnd: () => this.callbacks.onBossIntroEnd?.(),
     };
 
@@ -398,6 +401,14 @@ export class GameEngine {
     triggerPlayerDodge(this.world, this.sound, move.x, move.y);
   }
 
+  public isBossIntroActive(): boolean {
+    return Boolean(this.world.bossIntro?.active);
+  }
+
+  public skipBossIntro(): boolean {
+    return skipBossIntro(this.world, this.combatContext, this.ritualHooks);
+  }
+
   public stopRun(): void {
     this.world.running = false;
     this.world.paused = false;
@@ -406,6 +417,7 @@ export class GameEngine {
     this.deferredUpgrade = null;
     this.pendingUpgrades.length = 0;
     this.input.clear();
+    this.sound.stopBossIntroVoice();
     this.sound.stopMusic();
     if (this.renderer3d) {
       this.renderer3d.setVisible(false);
@@ -504,7 +516,7 @@ export class GameEngine {
 
   private update(dt: number): void {
     // Si la cinemática de presentación del Jefe Final está activa, congelar combate y avanzar cámara + VFX
-    if (stepBossIntro(this.world, dt, this.ritualHooks)) {
+    if (stepBossIntro(this.world, dt, this.combatContext, this.ritualHooks)) {
       this.world.elapsed += dt;
       updateEffects(this.world, dt);
       this.hudThrottle += dt;
@@ -612,6 +624,7 @@ export class GameEngine {
     this.pendingUpgrades.length = 0;
     this.world.paused = true;
     this.input.clear();
+    this.sound.stopBossIntroVoice();
     this.sound.setBossMusic(false);
     const char = CHARACTER_MAP[this.world.player.characterId];
     const isNewRecord = this.world.elapsed > this.world.saveSnapshot.bestTime;

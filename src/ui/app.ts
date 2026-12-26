@@ -48,8 +48,42 @@ export function mountApp(root: HTMLElement): () => void {
   const bossIntroBanner = root.querySelector<HTMLElement>('#boss-intro-banner')!;
   const bossIntroTitle = root.querySelector<HTMLElement>('#boss-intro-title')!;
   const bossIntroEyebrow = root.querySelector<HTMLElement>('#boss-intro-eyebrow')!;
+  const bossIntroDialogue = root.querySelector<HTMLElement>('#boss-intro-dialogue')!;
+  const bossIntroSpeaker = root.querySelector<HTMLElement>('#boss-intro-speaker')!;
+  const bossIntroDialogueText = root.querySelector<HTMLElement>('#boss-intro-dialogue-text')!;
+  const btnBossIntroSkip = root.querySelector<HTMLButtonElement>('#btn-boss-intro-skip')!;
   let ultBannerTimer: number | null = null;
   let ultImpactTimer: number | null = null;
+  let bossDialogueSwapTimer: number | null = null;
+  let bossBannerHideTimer: number | null = null;
+  let lastBossDialogue: string | null = null;
+
+  function setBossDialogueText(text: string | null): void {
+    if (text === lastBossDialogue) return;
+    lastBossDialogue = text;
+    if (bossDialogueSwapTimer !== null) {
+      window.clearTimeout(bossDialogueSwapTimer);
+      bossDialogueSwapTimer = null;
+    }
+    if (!text) {
+      bossIntroDialogueText.dataset.visible = 'false';
+      return;
+    }
+    const wasVisible = bossIntroDialogueText.dataset.visible === 'true';
+    if (wasVisible) {
+      bossIntroDialogueText.dataset.visible = 'false';
+      bossDialogueSwapTimer = window.setTimeout(() => {
+        bossDialogueSwapTimer = null;
+        bossIntroDialogueText.textContent = text;
+        void bossIntroDialogueText.offsetWidth;
+        bossIntroDialogueText.dataset.visible = 'true';
+      }, 220);
+    } else {
+      bossIntroDialogueText.textContent = text;
+      void bossIntroDialogueText.offsetWidth;
+      bossIntroDialogueText.dataset.visible = 'true';
+    }
+  }
 
   const engine = new GameEngine(canvas, sound, {
     onHudUpdate: (snap) => handleHudUpdate(snap),
@@ -82,14 +116,38 @@ export function mountApp(root: HTMLElement): () => void {
       }, 240);
     },
     onBossIntroStart: (bossName, bossTitle) => {
+      hudView.setVisible(false);
+      studioView.toggle(false);
       ultLetterbox.dataset.open = 'true';
       bossIntroTitle.textContent = bossName;
       bossIntroEyebrow.textContent = `✦ ${bossTitle.toUpperCase()} ✦`;
+      bossIntroSpeaker.textContent = bossName;
       bossIntroBanner.dataset.open = 'true';
+      bossIntroDialogue.dataset.open = 'true';
+      btnBossIntroSkip.hidden = false;
+      setBossDialogueText(null);
+      if (bossBannerHideTimer !== null) window.clearTimeout(bossBannerHideTimer);
+      bossBannerHideTimer = window.setTimeout(() => {
+        bossBannerHideTimer = null;
+        bossIntroBanner.dataset.open = 'false';
+      }, 4800);
+    },
+    onBossIntroDialogue: (text) => {
+      setBossDialogueText(text);
     },
     onBossIntroEnd: () => {
+      if (bossBannerHideTimer !== null) {
+        window.clearTimeout(bossBannerHideTimer);
+        bossBannerHideTimer = null;
+      }
       ultLetterbox.dataset.open = 'false';
       bossIntroBanner.dataset.open = 'false';
+      bossIntroDialogue.dataset.open = 'false';
+      btnBossIntroSkip.hidden = true;
+      setBossDialogueText(null);
+      if (engine.isRunning() && activeModal !== 'gameover') {
+        hudView.setVisible(true);
+      }
     },
   });
 
@@ -465,11 +523,25 @@ export function mountApp(root: HTMLElement): () => void {
     sound.startMenuMusic();
   }
 
+  btnBossIntroSkip.addEventListener('click', () => {
+    sound.playUiClick();
+    engine.skipBossIntro();
+  });
+
   const onWindowKeyDown = (e: KeyboardEvent): void => {
     if (activeModal === 'title') {
       if (e.metaKey || e.ctrlKey || e.altKey || e.key === 'Shift' || e.key === 'Tab') return;
       e.preventDefault();
       titleView.triggerEnter();
+      return;
+    }
+    if (activeModal === 'none' && engine.isBossIntroActive()) {
+      if (e.repeat) return;
+      if (e.key === ' ' || e.code === 'Space' || e.key === 'Enter') {
+        e.preventDefault();
+        sound.playUiClick();
+        engine.skipBossIntro();
+      }
       return;
     }
     if (activeModal === 'tutorial') {
@@ -508,14 +580,23 @@ export function mountApp(root: HTMLElement): () => void {
   };
   window.addEventListener('keydown', onWindowKeyDown);
 
-  // Desbloquear música de menú en la primera interacción del usuario en portada o selector
-  const onFirstPointerDown = (): void => {
+  // Desbloquear música de menú automáticamente en cuanto el navegador permita audio o al primer gesto
+  const onFirstUserGesture = (): void => {
+    sound.unlock();
     if (activeModal === 'title' || activeModal === 'start') {
-      sound.unlock();
       sound.startMenuMusic();
     }
+    if (!sound.isMenuAutoplayBlocked()) {
+      window.removeEventListener('pointerdown', onFirstUserGesture, true);
+      window.removeEventListener('touchstart', onFirstUserGesture, true);
+      window.removeEventListener('keydown', onFirstUserGesture, true);
+      window.removeEventListener('click', onFirstUserGesture, true);
+    }
   };
-  window.addEventListener('pointerdown', onFirstPointerDown, { once: true });
+  window.addEventListener('pointerdown', onFirstUserGesture, true);
+  window.addEventListener('touchstart', onFirstUserGesture, true);
+  window.addEventListener('keydown', onFirstUserGesture, true);
+  window.addEventListener('click', onFirstUserGesture, true);
 
   syncAllMuteButtons();
   syncVolumeUI();
@@ -532,12 +613,17 @@ export function mountApp(root: HTMLElement): () => void {
   return () => {
     window.clearTimeout(preloadTimer);
     window.removeEventListener('keydown', onWindowKeyDown);
-    window.removeEventListener('pointerdown', onFirstPointerDown);
+    window.removeEventListener('pointerdown', onFirstUserGesture, true);
+    window.removeEventListener('touchstart', onFirstUserGesture, true);
+    window.removeEventListener('keydown', onFirstUserGesture, true);
+    window.removeEventListener('click', onFirstUserGesture, true);
     titleView.dispose();
     if (toastTimeout !== null) window.clearTimeout(toastTimeout);
     if (pauseResumeTimer !== null) window.clearTimeout(pauseResumeTimer);
     if (ultBannerTimer !== null) window.clearTimeout(ultBannerTimer);
     if (ultImpactTimer !== null) window.clearTimeout(ultImpactTimer);
+    if (bossDialogueSwapTimer !== null) window.clearTimeout(bossDialogueSwapTimer);
+    if (bossBannerHideTimer !== null) window.clearTimeout(bossBannerHideTimer);
     engine.dispose();
     sound.dispose();
   };
