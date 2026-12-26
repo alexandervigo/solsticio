@@ -9,6 +9,15 @@ export type EnemyKind =
 
 export type BossAttackPattern = 'idle' | 'spiral_barrage' | 'ash_slams' | 'eclipse_dash' | 'solar_cross';
 
+export type BossAnimKind =
+  | 'none'
+  | 'spiral_cast'
+  | 'axe_slam'
+  | 'dash_charge'
+  | 'dash_run'
+  | 'dash_cleave'
+  | 'solar_cross';
+
 export interface Enemy {
   id: number;
   kind: EnemyKind;
@@ -34,6 +43,9 @@ export interface Enemy {
   bossDashDirX?: number;
   bossDashDirY?: number;
   bossDashing?: boolean;
+  bossAnimKind?: BossAnimKind;
+  bossAnimTimer?: number;
+  bossAnimDuration?: number;
 }
 
 export interface Projectile {

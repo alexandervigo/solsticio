@@ -262,12 +262,22 @@ export class RenderStateBuilder {
 
     s.enemies.length = 0;
     for (const e of world.enemies) {
+      const animDur = e.bossAnimDuration ?? 0.5;
+      const animProg =
+        e.bossAnimTimer && e.bossAnimTimer > 0 && animDur > 0
+          ? Math.max(0, Math.min(1, 1 - e.bossAnimTimer / animDur))
+          : 0;
       s.enemies.push({
         id: e.id,
         kind: e.kind,
         x: e.x,
         y: e.y,
         hitFlash: e.hitFlash > 0,
+        bossAnimKind: e.bossAnimKind,
+        bossAnimProgress: animProg,
+        bossDashDirX: e.bossDashDirX,
+        bossDashDirY: e.bossDashDirY,
+        bossDashing: e.bossDashing,
       });
     }
 

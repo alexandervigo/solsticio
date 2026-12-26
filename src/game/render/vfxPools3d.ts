@@ -548,9 +548,9 @@ export class VfxPools3D {
         m.scale.setScalar(1.0);
         trail.visible = false;
         halo.visible = true;
-        hMat.color.setHex(0xff2b4a);
-        hMat.opacity = 0.88;
-        halo.scale.set(0.95, 0.95, 1);
+        hMat.color.set(p.color || '#ff2b4a');
+        hMat.opacity = 0.92;
+        halo.scale.set(1.05, 1.05, 1);
       } else if (p.visual === 'spear') {
         m.geometry = this.spearGeo;
         m.material = this.materials.goldGlow;
@@ -1012,15 +1012,20 @@ export class VfxPools3D {
       this.scene.add(grp);
       return grp;
     });
+    const inBossArena = Boolean(state.bossArena?.active);
     state.telegraphs.forEach((tg, i) => {
       const grp = this.telegraphPool[i];
       grp.position.set(tg.x * WORLD_SCALE, 0.06, tg.y * WORLD_SCALE);
       const r = tg.radius * WORLD_SCALE;
       grp.scale.set(r, 1, r);
+      const border = grp.children[0] as THREE.Mesh;
       const fill = grp.children[1] as THREE.Mesh;
       const p = Math.max(0.05, Math.min(1, tg.progress));
       fill.scale.set(p, p, 1);
-      (fill.material as THREE.MeshBasicMaterial).opacity = 0.22 + p * 0.42;
+      (border.material as THREE.MeshBasicMaterial).color.setHex(inBossArena ? 0xf5f2eb : 0xff2b4a);
+      const fMat = fill.material as THREE.MeshBasicMaterial;
+      fMat.color.setHex(inBossArena ? 0xf6b94c : 0xe11d48);
+      fMat.opacity = 0.22 + p * 0.44;
     });
   }
 
@@ -1551,7 +1556,7 @@ export class VfxPools3D {
       this.trackGeo(new THREE.RingGeometry(0.975, 1.0, 64)),
       this.trackMat(
         new THREE.MeshBasicMaterial({
-          color: 0xe11d48,
+          color: 0xf6d38b,
           transparent: true,
           opacity: 0.72,
           blending: THREE.AdditiveBlending,
@@ -1567,7 +1572,7 @@ export class VfxPools3D {
       this.trackGeo(new THREE.RingGeometry(0.94, 1.02, 64)),
       this.trackMat(
         new THREE.MeshBasicMaterial({
-          color: 0xf59e0b,
+          color: 0xf5f2eb,
           transparent: true,
           opacity: 0.28,
           blending: THREE.AdditiveBlending,

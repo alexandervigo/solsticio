@@ -88,6 +88,9 @@ function updateBossAI(
   if (prevPhase === 1 && e.hp <= e.maxHp * 0.5) {
     e.bossPhase = 2;
     e.speed *= 1.18;
+    e.bossAnimKind = 'solar_cross';
+    e.bossAnimDuration = 0.85;
+    e.bossAnimTimer = 0.85;
     combat.sound.playBossHorn();
     triggerShake(world, 0.4, 9);
     world.shockwaves.push({
@@ -97,10 +100,15 @@ function updateBossAI(
       maxRadius: 340,
       life: 0.75,
       maxLife: 0.75,
-      color: '#E11D48',
+      color: '#F5F2EB',
     });
-    spawnParticles(world, e.x, e.y, '#F59E0B', 28);
-    combat.onToast?.('✦ FASE II — FURIA DEL ÚLTIMO ECLIPSE ✦');
+    spawnParticles(world, e.x, e.y, '#F6D38B', 28);
+    combat.onToast?.('✦ FASE II — ECLIPSE DEL SOLSTICIO ✦');
+  }
+
+  if (e.bossAnimTimer && e.bossAnimTimer > 0) {
+    e.bossAnimTimer = Math.max(0, e.bossAnimTimer - dt);
+    if (e.bossAnimTimer <= 0) e.bossAnimKind = 'none';
   }
 
   const phase2 = (e.bossPhase ?? 1) === 2;
@@ -112,7 +120,7 @@ function updateBossAI(
     const dashSpeed = phase2 ? 490 : 420;
     e.x += (e.bossDashDirX ?? 1) * dashSpeed * dt;
     e.y += (e.bossDashDirY ?? 0) * dashSpeed * dt;
-    // Dejar estela de fuego al embestir
+    // Dejar estela solar dorada al embestir
     if (Math.random() < dt * 16) {
       world.fireZones.push({
         x: e.x,
@@ -122,11 +130,11 @@ function updateBossAI(
         life: 2.2,
         maxLife: 2.2,
         tickTimer: 0.35,
-        color: '#FF5A1F',
+        color: '#F6D38B',
       });
     }
   } else {
-    const speedFactor = pattern === 'idle' ? 1.0 : 0.42;
+    const speedFactor = pattern === 'idle' ? 1.0 : 0.34;
     e.x += ((dx / dist) * e.speed * speedFactor + e.vx) * dt;
     e.y += ((dy / dist) * e.speed * speedFactor + e.vy) * dt;
   }
@@ -149,7 +157,7 @@ function updateBossAI(
 
   if (pattern === 'idle') {
     // Elegir el siguiente patrón de ataque cíclicamente (evita repetir el mismo)
-    const nextIdx = (step % BOSS_PATTERNS.length);
+    const nextIdx = step % BOSS_PATTERNS.length;
     const nextPattern = BOSS_PATTERNS[nextIdx];
     e.bossPattern = nextPattern;
     e.bossPatternStep = 0;
@@ -159,10 +167,15 @@ function updateBossAI(
   }
 
   if (pattern === 'spiral_barrage') {
-    // Patrón 1: Corona de Solsticio (3 oleadas rotatorias de orbes)
+    // Patrón 1: Corona del Solsticio (barrido giratorio lanzando orbes de Oro Solar y Blanco Lunar)
     const waves = phase2 ? 4 : 3;
     const count = phase2 ? 12 : 9;
     const baseAng = Math.atan2(dy, dx) + step * 0.34;
+    const animDur = phase2 ? 0.42 : 0.54;
+    e.bossAnimKind = 'spiral_cast';
+    e.bossAnimDuration = animDur;
+    e.bossAnimTimer = animDur;
+
     for (let k = 0; k < count; k++) {
       const a = baseAng + (Math.PI * 2 * k) / count;
       world.projectiles.push({
@@ -175,7 +188,7 @@ function updateBossAI(
         pierce: 1,
         life: 3.6,
         maxLife: 3.6,
-        color: step % 2 === 0 ? '#F59E0B' : '#FB7185',
+        color: step % 2 === 0 ? '#F6D38B' : '#F5F2EB',
         fromEnemy: true,
         hitIds: new Set(),
       });
@@ -187,14 +200,19 @@ function updateBossAI(
       e.bossPatternStep = 1;
       e.bossPatternTimer = phase2 ? 1.25 : 1.7;
     } else {
-      e.bossPatternTimer = phase2 ? 0.42 : 0.56;
+      e.bossPatternTimer = animDur;
     }
     return;
   }
 
   if (pattern === 'ash_slams') {
-    // Patrón 2: Juicio de Ceniza (pilares telegrafiados prediciendo el movimiento del héroe)
+    // Patrón 2: Juicio del Solsticio (golpe vertical del Hacha de Batalla invocando pilares de luz)
     const slams = phase2 ? 5 : 3;
+    const animDur = phase2 ? 0.34 : 0.46;
+    e.bossAnimKind = 'axe_slam';
+    e.bossAnimDuration = animDur;
+    e.bossAnimTimer = animDur;
+
     world.telegraphs.push({
       x: px + world.player.vx * 0.28 + (Math.random() - 0.5) * 38,
       y: py + world.player.vy * 0.28 + (Math.random() - 0.5) * 38,
@@ -203,24 +221,30 @@ function updateBossAI(
       maxTimer: phase2 ? 0.78 : 0.92,
       damage: 28,
     });
+    combat.sound.playSlash(false);
     e.bossPatternStep = step + 1;
     if (e.bossPatternStep >= slams) {
       e.bossPattern = 'idle';
       e.bossPatternStep = 2;
       e.bossPatternTimer = phase2 ? 1.35 : 1.8;
     } else {
-      e.bossPatternTimer = phase2 ? 0.34 : 0.46;
+      e.bossPatternTimer = animDur;
     }
     return;
   }
 
   if (pattern === 'eclipse_dash') {
-    // Patrón 3: Embestida del Eclipse (carga telegrafiada -> dash veloz con fuego -> tajo final)
+    // Patrón 3: Embestida del Eclipse (carga agachada -> dash veloz con hacha -> tajo circular 360°)
     if (step === 0) {
       const ang = Math.atan2(dy, dx);
       e.bossDashDirX = Math.cos(ang);
       e.bossDashDirY = Math.sin(ang);
       e.bossDashing = false;
+      const chargeDur = phase2 ? 0.48 : 0.62;
+      e.bossAnimKind = 'dash_charge';
+      e.bossAnimDuration = chargeDur;
+      e.bossAnimTimer = chargeDur;
+
       world.shockwaves.push({
         x: e.x,
         y: e.y,
@@ -228,18 +252,24 @@ function updateBossAI(
         maxRadius: 150,
         life: 0.45,
         maxLife: 0.45,
-        color: '#E11D48',
+        color: '#F5F2EB',
       });
       combat.sound.playSlash(true);
       e.bossPatternStep = 1;
-      e.bossPatternTimer = phase2 ? 0.48 : 0.62;
+      e.bossPatternTimer = chargeDur;
     } else if (step === 1) {
       e.bossDashing = true;
+      e.bossAnimKind = 'dash_run';
+      e.bossAnimDuration = 0.54;
+      e.bossAnimTimer = 0.54;
       triggerShake(world, 0.2, 5.5);
       e.bossPatternStep = 2;
       e.bossPatternTimer = 0.54;
     } else {
       e.bossDashing = false;
+      e.bossAnimKind = 'dash_cleave';
+      e.bossAnimDuration = 0.55;
+      e.bossAnimTimer = 0.55;
       world.shockwaves.push({
         x: e.x,
         y: e.y,
@@ -247,7 +277,7 @@ function updateBossAI(
         maxRadius: 185,
         life: 0.48,
         maxLife: 0.48,
-        color: '#F59E0B',
+        color: '#F6D38B',
       });
       world.telegraphs.push({
         x: e.x,
@@ -266,9 +296,13 @@ function updateBossAI(
   }
 
   if (pattern === 'solar_cross') {
-    // Patrón 4: Cruz Solar (explosiones en cruz cardinal / octogonal + ráfaga radial)
+    // Patrón 4: Cruz del Solsticio (ascensión con brazos en cruz y hacha al cielo detonando la cruz solar)
     const arms = phase2 ? 8 : 4;
     const baseRot = step * (Math.PI / 4);
+    e.bossAnimKind = 'solar_cross';
+    e.bossAnimDuration = 0.92;
+    e.bossAnimTimer = 0.92;
+
     for (let k = 0; k < arms; k++) {
       const ang = baseRot + (Math.PI * 2 * k) / arms;
       for (let ring = 1; ring <= 2; ring++) {

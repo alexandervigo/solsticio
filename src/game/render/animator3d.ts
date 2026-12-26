@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { BossAnimKind } from '../core/entities';
 import type { CharacterId } from '../types';
 import type { Rig3D } from './materials3d';
 
@@ -14,6 +15,9 @@ export interface AnimateRigOptions {
   hitFlash: boolean;
   flashMat: THREE.Material;
   isFloating?: boolean;
+  isBoss?: boolean;
+  bossAnimKind?: BossAnimKind;
+  bossAnimProgress?: number;
   dt?: number;
   showWeaponVfx?: boolean;
 }
@@ -129,6 +133,9 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
     hitFlash,
     flashMat,
     isFloating,
+    isBoss,
+    bossAnimKind = 'none',
+    bossAnimProgress = 0,
     dt = 0.016,
     showWeaponVfx = false,
   } = opts;
@@ -641,6 +648,207 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
         rig.weaponPivot.rotation.z = -0.15;
       }
       if (rig.cape) rig.cape.rotation.x = 0.22 + Math.sin(time * 2.1) * 0.05;
+    }
+  } else if (isBoss) {
+    // Arconte del Solsticio — Animaciones 100% coherentes con cada patrón de ataque
+    const stride = Math.sin(walkPhase * 0.52);
+    const cosStride = Math.cos(walkPhase * 0.52);
+    const heave = Math.sin(time * 2.2);
+    const bp = clamp01(bossAnimProgress);
+
+    if (bossAnimKind === 'spiral_cast') {
+      // Corona del Solsticio: giro solar lanzando ráfagas de orbes con ambos brazos abiertos
+      const spin = easeInOutCubic(bp);
+      const lift = Math.sin(bp * Math.PI);
+      motionRoot.position.y = baseY + 0.12 + lift * 0.22;
+      motionRoot.rotation.y = spin * Math.PI * 2;
+      motionRoot.rotation.x = -0.08 * lift;
+      if (rig.torso) {
+        rig.torso.rotation.x = -0.14 * lift;
+        rig.torso.rotation.y = 0.25 * lift;
+      }
+      if (rig.leftArm) {
+        rig.leftArm.rotation.x = -1.35 * lift - 0.35;
+        rig.leftArm.rotation.z = -1.05 * lift - 0.2;
+      }
+      if (rig.leftForearm) rig.leftForearm.rotation.x = -0.35;
+      if (rig.rightArm) {
+        rig.rightArm.rotation.x = -0.95 * lift - 0.35;
+        rig.rightArm.rotation.z = 1.05 * lift + 0.25;
+      }
+      if (rig.rightForearm) rig.rightForearm.rotation.x = -0.45;
+      if (rig.weaponPivot) rig.weaponPivot.rotation.set(1.25, 0.3, -0.4);
+      if (rig.cape) rig.cape.rotation.x = 0.72 + lift * 0.45;
+      if (rig.halo) rig.halo.rotation.z = time * 6.5;
+    } else if (bossAnimKind === 'axe_slam') {
+      // Juicio del Solsticio: levanta el Hacha colosal sobre la cabeza y la estampa contra el suelo
+      let rArmX = -0.42;
+      let torsoX = 0.08;
+      let weapX = 0.72;
+      let yOff = 0;
+      if (bp < 0.36) {
+        const p = easeOutCubic(bp / 0.36);
+        rArmX = lerp(-0.42, -2.75, p);
+        torsoX = lerp(0.08, -0.28, p);
+        weapX = lerp(0.72, 0.25, p);
+        yOff = 0.18 * p;
+      } else if (bp < 0.68) {
+        const p = easeInOutCubic((bp - 0.36) / 0.32);
+        rArmX = lerp(-2.75, -0.12, p);
+        torsoX = lerp(-0.28, 0.46, p);
+        weapX = lerp(0.25, 1.55, p);
+        yOff = lerp(0.18, -0.12, p);
+      } else {
+        const p = easeOutCubic((bp - 0.68) / 0.32);
+        rArmX = lerp(-0.12, -0.42, p);
+        torsoX = lerp(0.46, 0.08, p);
+        weapX = lerp(1.55, 0.72, p);
+        yOff = lerp(-0.12, 0, p);
+      }
+      motionRoot.position.y = baseY + yOff;
+      if (rig.torso) {
+        rig.torso.rotation.x = torsoX;
+        rig.torso.rotation.y = -0.18 * Math.sin(bp * Math.PI);
+      }
+      if (rig.head) rig.head.rotation.x = -torsoX * 0.5;
+      if (rig.leftLeg) rig.leftLeg.rotation.x = -0.28;
+      if (rig.rightLeg) rig.rightLeg.rotation.x = 0.26;
+      if (rig.rightArm) {
+        rig.rightArm.rotation.x = rArmX;
+        rig.rightArm.rotation.z = 0.22;
+      }
+      if (rig.rightForearm) rig.rightForearm.rotation.x = -0.32;
+      if (rig.weaponPivot) rig.weaponPivot.rotation.set(weapX, 0.05, -0.12);
+      if (rig.leftArm) {
+        rig.leftArm.rotation.x = -0.85 * Math.sin(bp * Math.PI) - 0.25;
+        rig.leftArm.rotation.z = -0.45;
+      }
+      if (rig.cape) rig.cape.rotation.x = 0.4 + Math.sin(bp * Math.PI) * 0.65;
+    } else if (bossAnimKind === 'dash_charge') {
+      // Embestida del Eclipse (Carga): postura baja amenazante, cuernos al frente, hacha hacia atrás
+      const p = easeOutCubic(bp);
+      motionRoot.position.y = baseY - 0.18 * p;
+      motionRoot.rotation.x = 0.32 * p;
+      if (rig.torso) {
+        rig.torso.rotation.x = 0.26 * p;
+        rig.torso.rotation.y = -0.42 * p;
+      }
+      if (rig.head) rig.head.rotation.x = -0.35 * p;
+      if (rig.leftLeg) rig.leftLeg.rotation.x = -0.58 * p;
+      if (rig.leftShin) rig.leftShin.rotation.x = 0.72 * p;
+      if (rig.rightLeg) rig.rightLeg.rotation.x = 0.52 * p;
+      if (rig.rightArm) {
+        rig.rightArm.rotation.x = 0.72 * p;
+        rig.rightArm.rotation.z = 0.65 * p;
+      }
+      if (rig.weaponPivot) rig.weaponPivot.rotation.set(1.25 * p, -0.35 * p, -0.25);
+      if (rig.leftArm) {
+        rig.leftArm.rotation.x = -0.85 * p;
+        rig.leftArm.rotation.z = -0.25;
+      }
+      if (rig.cape) rig.cape.rotation.x = 0.95 * p;
+    } else if (bossAnimKind === 'dash_run') {
+      // Embestida del Eclipse (Carrera): carga imparable inclinado hacia adelante con el Hacha arrastrando
+      const rush = Math.sin(time * 22);
+      motionRoot.position.y = baseY - 0.1 + Math.abs(rush) * 0.06;
+      motionRoot.rotation.x = 0.44;
+      if (rig.torso) {
+        rig.torso.rotation.x = 0.22;
+        rig.torso.rotation.y = -0.32;
+      }
+      if (rig.head) rig.head.rotation.x = -0.45;
+      if (rig.leftLeg) rig.leftLeg.rotation.x = rush * 0.72;
+      if (rig.rightLeg) rig.rightLeg.rotation.x = -rush * 0.72;
+      if (rig.rightArm) {
+        rig.rightArm.rotation.x = 0.85;
+        rig.rightArm.rotation.z = 0.75;
+      }
+      if (rig.weaponPivot) rig.weaponPivot.rotation.set(1.38, -0.25, -0.35);
+      if (rig.leftArm) {
+        rig.leftArm.rotation.x = -0.95;
+        rig.leftArm.rotation.z = -0.35;
+      }
+      if (rig.cape) rig.cape.rotation.x = 1.32;
+    } else if (bossAnimKind === 'dash_cleave') {
+      // Embestida del Eclipse (Tajo final 360°): remate explosivo girando el Hacha horizontalmente
+      const spin = easeOutCubic(bp);
+      motionRoot.position.y = baseY - 0.06 * (1 - spin);
+      motionRoot.rotation.y = spin * Math.PI * 2;
+      if (rig.torso) {
+        rig.torso.rotation.x = 0.22 * (1 - spin * 0.5);
+        rig.torso.rotation.y = 0.45;
+      }
+      if (rig.rightArm) {
+        rig.rightArm.rotation.x = -1.35;
+        rig.rightArm.rotation.z = 1.15;
+      }
+      if (rig.rightForearm) rig.rightForearm.rotation.x = -0.22;
+      if (rig.weaponPivot) rig.weaponPivot.rotation.set(1.48, 0.35, -0.15);
+      if (rig.leftArm) {
+        rig.leftArm.rotation.x = -0.45;
+        rig.leftArm.rotation.z = -0.85;
+      }
+      if (rig.cape) rig.cape.rotation.x = 1.15 * (1 - spin * 0.4);
+    } else if (bossAnimKind === 'solar_cross') {
+      // Cruz del Solsticio: levita con los brazos abiertos en cruz y el Hacha erguida hacia el cielo
+      const arc = Math.sin(bp * Math.PI);
+      motionRoot.position.y = baseY + 0.62 * arc;
+      motionRoot.rotation.x = -0.16 * arc;
+      if (rig.torso) {
+        rig.torso.rotation.x = -0.18 * arc;
+      }
+      if (rig.head) rig.head.rotation.x = -0.22 * arc;
+      if (rig.leftLeg) rig.leftLeg.rotation.x = 0.24 * arc;
+      if (rig.rightLeg) rig.rightLeg.rotation.x = -0.16 * arc;
+      if (rig.rightArm) {
+        rig.rightArm.rotation.x = -2.35 * arc - 0.25;
+        rig.rightArm.rotation.z = 0.85 * arc + 0.25;
+      }
+      if (rig.rightForearm) rig.rightForearm.rotation.x = -0.25;
+      if (rig.weaponPivot) rig.weaponPivot.rotation.set(0.15, 0, -0.18);
+      if (rig.leftArm) {
+        rig.leftArm.rotation.x = -1.55 * arc - 0.25;
+        rig.leftArm.rotation.z = -1.15 * arc - 0.25;
+      }
+      if (rig.cape) rig.cape.rotation.x = 0.35 + 0.85 * arc;
+      if (rig.halo) rig.halo.rotation.z = time * 8.0;
+    } else {
+      // Marcha pesada de coloso del Solsticio
+      motionRoot.position.y = baseY + Math.abs(stride) * 0.075 + heave * 0.025;
+      motionRoot.rotation.x = 0.06;
+      motionRoot.rotation.z = -stride * 0.04;
+      if (rig.torso) {
+        rig.torso.rotation.x = 0.08 + heave * 0.03;
+        rig.torso.rotation.y = -0.14 + stride * 0.14;
+      }
+      if (rig.head) {
+        rig.head.rotation.x = -0.06 - heave * 0.02;
+        rig.head.rotation.y = 0.14 - stride * 0.1;
+      }
+      if (rig.leftLeg) rig.leftLeg.rotation.x = stride * 0.44;
+      if (rig.rightLeg) rig.rightLeg.rotation.x = -stride * 0.44;
+      if (rig.leftShin) rig.leftShin.rotation.x = 0.12 + Math.max(0, -cosStride) * 0.52;
+      if (rig.rightShin) rig.rightShin.rotation.x = 0.12 + Math.max(0, cosStride) * 0.52;
+      if (rig.rightArm) {
+        rig.rightArm.rotation.x = -0.42 + stride * 0.18 + heave * 0.06;
+        rig.rightArm.rotation.z = 0.34;
+      }
+      if (rig.rightForearm) {
+        rig.rightForearm.rotation.x = -0.64;
+      }
+      if (rig.weaponPivot) {
+        rig.weaponPivot.rotation.set(0.72, 0.12, -0.26);
+      }
+      if (rig.leftArm) {
+        rig.leftArm.rotation.x = -0.48 - stride * 0.16;
+        rig.leftArm.rotation.z = -0.32;
+      }
+      if (rig.leftForearm) {
+        rig.leftForearm.rotation.x = -0.78 + heave * 0.08;
+      }
+      if (rig.cape) {
+        rig.cape.rotation.x = 0.24 + Math.abs(stride) * 0.18 + Math.sin(time * 2.6) * 0.06;
+      }
     }
   } else {
     if (isFloating) {

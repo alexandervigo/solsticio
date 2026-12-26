@@ -5,6 +5,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import type { GraphicsQuality, PerformanceTier } from '../types';
+import { buildChaoticBossArena, type BossArenaScene3D } from './bossArenaBuilder3d';
 import { buildCathedralArchitecture, type CathedralScene3D } from './cathedralBuilder3d';
 import { EntitySync3D } from './entitySync3d';
 import { createCathedralEnvironment, createSharedMaterials } from './materials3d';
@@ -81,6 +82,8 @@ export class Renderer3D {
   private readonly heroLight: THREE.PointLight;
   private readonly brazierLights: THREE.PointLight[] = [];
   private readonly cathedral: CathedralScene3D;
+  private readonly bossArenaScene: BossArenaScene3D;
+  private readonly bossAuraLight: THREE.PointLight;
   private readonly emberPoints: THREE.Points;
   private readonly emberMeta: Array<{ vx: number; vy: number; vz: number; phase: number }> = [];
 
@@ -192,6 +195,15 @@ export class Renderer3D {
     // Arquitectura de Catedral Gótica instanciada (~14 draw calls en lugar de ~300)
     this.cathedral = buildCathedralArchitecture(this.materials, this.glowTex);
     this.scene.add(this.cathedral.root);
+
+    // Dimensión Caótica del Jefe Final (oculta fuera de la zona del jefe)
+    this.bossArenaScene = buildChaoticBossArena(this.materials, this.glowTex);
+    this.bossArenaScene.root.visible = false;
+    this.scene.add(this.bossArenaScene.root);
+
+    this.bossAuraLight = new THREE.PointLight(0xb026ff, 0, 26, 2);
+    this.bossAuraLight.position.set(0, -10, 0);
+    this.scene.add(this.bossAuraLight);
 
     // Brasas ambientales
     this.emberPoints = this.buildEmberPoints();
@@ -323,6 +335,21 @@ export class Renderer3D {
     pz: number,
     dt: number
   ): void {
+    const inBossArena = Boolean(state.bossArena?.active);
+
+    // Alternar entre la Catedral Gótica y la Dimensión Caótica del Jefe
+    this.cathedral.root.visible = !inBossArena;
+    this.floorMesh.visible = !inBossArena;
+    this.bossArenaScene.root.visible = inBossArena;
+    if (inBossArena && state.bossArena) {
+      this.bossArenaScene.update(
+        state.elapsed,
+        state.bossArena.centerX * WORLD_SCALE,
+        state.bossArena.centerY * WORLD_SCALE,
+        state.bossArena.radius * WORLD_SCALE
+      );
+    }
+
     // Cinemática multi-ángulo de presentación del Jefe Final (3 planos distintos + transición)
     const intro = state.bossIntro;
     if (intro && intro.active) {
@@ -341,40 +368,40 @@ export class Renderer3D {
       let introFov = 32;
 
       if (el < 1.5) {
-        // Ángulo 1: Plano contrapicado frontal cercano elevándose hacia la corona del Arconte
+        // Ángulo 1: Contrapicado dramático estilo Vladitor mirando hacia arriba al coloso y sus cuernos sobre el cielo caótico
         const t = el / 1.5;
         const ease = t * t * (3 - 2 * t);
-        posX = bx + Math.sin(ease * 0.4) * 1.4;
-        posY = 1.9 + ease * 1.8;
-        posZ = bz + 6.2 - ease * 0.9;
+        posX = bx - 1.2 + ease * 2.1;
+        posY = 1.35 + ease * 1.15;
+        posZ = bz + 5.8 - ease * 0.6;
         targetX = bx;
-        targetY = 2.4 + ease * 1.3;
+        targetY = 3.35 + ease * 0.95;
         targetZ = bz;
-        introFov = 30;
+        introFov = 34;
       } else if (el < 3.1) {
-        // Ángulo 2: Paneo orbital heroico 120° mostrando las 6 alas seráficas y el halo del eclipse
+        // Ángulo 2: Paneo orbital heroico 120° mostrando el Hacha de Batalla completa y la dimensión caótica de monolitos flotantes
         const t = (el - 1.5) / 1.6;
         const ease = t * t * (3 - 2 * t);
         const ang = -0.85 + ease * 2.15;
-        const rad = 7.4 + ease * 1.2;
+        const rad = 11.4 + ease * 1.4;
         posX = bx + Math.sin(ang) * rad;
-        posY = 4.4 + Math.sin(ease * Math.PI) * 1.3;
+        posY = 5.0 + Math.sin(ease * Math.PI) * 1.4;
         posZ = bz + Math.cos(ang) * rad;
         targetX = bx;
-        targetY = 2.9;
+        targetY = 3.7;
         targetZ = bz;
-        introFov = 33;
+        introFov = 42;
       } else if (el < 4.3) {
-        // Ángulo 3: Plano de duelo épico detrás del hombro del héroe mirando al gigante Arconte
+        // Ángulo 3: Plano de duelo épico detrás del hombro del héroe mirando al gigante Vladitor
         const t = (el - 3.1) / 1.2;
         const ease = t * t * (3 - 2 * t);
         posX = hx + 2.1 - ease * 1.2;
         posY = 2.7 + ease * 1.1;
         posZ = hz + 4.4 - ease * 0.6;
         targetX = bx;
-        targetY = 2.6;
+        targetY = 2.8;
         targetZ = bz;
-        introFov = 35;
+        introFov = 37;
       } else {
         // Transición suave (4.3s -> 4.8s) a la cámara táctica de combate del Jefe
         const t = Math.min(1, (el - 4.3) / 0.5);
@@ -389,9 +416,9 @@ export class Renderer3D {
         posY = startY + (endY - startY) * ease;
         posZ = startZ + (endZ - startZ) * ease;
         targetX = bx + (px - bx) * ease;
-        targetY = 2.6 + (0.78 - 2.6) * ease;
+        targetY = 2.8 + (0.78 - 2.8) * ease;
         targetZ = bz + (pz - bz) * ease;
-        introFov = 35 + (40 - 35) * ease;
+        introFov = 37 + (40 - 37) * ease;
       }
 
       const sx = state.shakeX * WORLD_SCALE * 1.1;
@@ -407,29 +434,26 @@ export class Renderer3D {
         this.camera.updateProjectionMatrix();
       }
 
-      // Atmósfera dramática carmesí-obsidiana del Eclipse durante la intro
-      this.hemiLight.intensity = 0.42;
-      this.sunLight.intensity = 1.15;
-      this.rimLight.intensity = 1.85;
+      // Atmósfera caótica del Solsticio (Negro Obsidiana + Oro Solar + Blanco Eclipse)
+      this.hemiLight.color.setHex(0xece7dc);
+      this.hemiLight.groundColor.setHex(0x16120c);
+      this.hemiLight.intensity = 0.82;
+      this.sunLight.color.setHex(0xfff4dd);
+      this.sunLight.intensity = 1.55;
+      this.rimLight.color.setHex(0xf6be58);
+      this.rimLight.intensity = 2.45;
       if (this.scene.fog instanceof THREE.FogExp2) {
-        this.domainFogColor.setHex(0x1b070c);
+        this.domainFogColor.setHex(0x0b0a0d);
         this.scene.fog.color.copy(this.domainFogColor);
-        this.scene.fog.density = 0.028;
+        this.scene.fog.density = 0.014;
       }
-      this.heroLight.position.set(bx, 4.4, bz + 1.2);
-      this.heroLight.color.setHex(0xff8c32);
+      this.heroLight.position.set(bx, 4.6, bz + 2.2);
+      this.heroLight.color.setHex(0xfff2d2);
       this.heroLight.intensity = 34;
 
-      this.floorMesh.position.set(bx, 0, bz);
-      const uOff = bx / (90 / 14);
-      const vOff = -bz / (90 / 14);
-      this.floorPbr.map.offset.set(uOff, vOff);
-      this.floorPbr.normalMap.offset.set(uOff, vOff);
-      this.floorPbr.roughnessMap.offset.set(uOff, vOff);
-      const snapX = Math.round(bx / 24) * 24;
-      const snapZ = Math.round(bz / 24) * 24;
-      this.cathedral.root.position.set(snapX, 0, snapZ);
-      this.cathedral.update(state.elapsed);
+      this.bossAuraLight.position.set(bx - 1.8, 3.8, bz - 1.5);
+      this.bossAuraLight.color.setHex(0xf6b94c);
+      this.bossAuraLight.intensity = 42 + Math.sin(state.elapsed * 8) * 10;
       return;
     }
 
@@ -498,15 +522,35 @@ export class Renderer3D {
       this.camera.updateProjectionMatrix();
     }
 
-    const inBossArena = Boolean(state.bossArena?.active);
     if (inBossArena && !ult) {
-      targetFov = baseFov + 2;
+      targetFov = baseFov + 3;
     }
 
-    // Oscurecimiento dramático de "Dominio" en la catedral durante la carga
-    this.hemiLight.intensity = (inBossArena ? 0.54 : 0.72) * (1 - domainDim * 0.72);
-    this.sunLight.intensity = (inBossArena ? 1.32 : 1.55) * (1 - domainDim * 0.74);
-    this.rimLight.intensity = (inBossArena ? 1.55 : 1.15) * (1 - domainDim * 0.35);
+    // Iluminación y niebla diferenciadas: Catedral Gótica vs Dimensión del Solsticio (Negro/Oro/Blanco)
+    if (inBossArena) {
+      this.hemiLight.color.setHex(0xece7dc);
+      this.hemiLight.groundColor.setHex(0x16120c);
+      this.sunLight.color.setHex(0xfff4dd);
+      this.rimLight.color.setHex(0xf6be58);
+      this.bossAuraLight.position.set(
+        (state.bossArena?.centerX ?? state.player.x) * WORLD_SCALE,
+        5.5,
+        (state.bossArena?.centerY ?? state.player.y) * WORLD_SCALE
+      );
+      this.bossAuraLight.color.setHex(0xf6b94c);
+      this.bossAuraLight.intensity = (28 + Math.sin(state.elapsed * 5.2) * 8) * (1 - domainDim * 0.6);
+    } else {
+      this.hemiLight.color.setHex(0x7c92c4);
+      this.hemiLight.groundColor.setHex(0x16121b);
+      this.sunLight.color.setHex(0xdde8ff);
+      this.rimLight.color.setHex(0xe6953e);
+      this.bossAuraLight.intensity = 0;
+    }
+
+    // Oscurecimiento dramático de "Dominio" durante la carga de Ultimate
+    this.hemiLight.intensity = (inBossArena ? 0.78 : 0.72) * (1 - domainDim * 0.72);
+    this.sunLight.intensity = (inBossArena ? 1.52 : 1.55) * (1 - domainDim * 0.74);
+    this.rimLight.intensity = (inBossArena ? 2.25 : 1.15) * (1 - domainDim * 0.35);
     if (this.scene.fog instanceof THREE.FogExp2) {
       if (domainDim > 0.01 && ult) {
         const domainHex =
@@ -515,9 +559,9 @@ export class Renderer3D {
         this.scene.fog.color.copy(this.baseFogColor).lerp(this.domainFogColor, domainDim * 0.85);
         this.scene.fog.density = 0.025 + domainDim * 0.016;
       } else if (inBossArena) {
-        this.domainFogColor.setHex(0x16070c);
+        this.domainFogColor.setHex(0x0b0a0d);
         this.scene.fog.color.copy(this.domainFogColor);
-        this.scene.fog.density = 0.026;
+        this.scene.fog.density = 0.013;
       } else {
         this.scene.fog.color.copy(this.baseFogColor);
         this.scene.fog.density = 0.025;
@@ -533,7 +577,7 @@ export class Renderer3D {
 
     const sx = state.shakeX * WORLD_SCALE * 1.3;
     const sz = state.shakeY * WORLD_SCALE * 1.3;
-    const bossZoomOut = inBossArena && !ult ? 1.4 : 0;
+    const bossZoomOut = inBossArena && !ult ? 3.4 : 0;
     const camY = 13.8 + mobileZoomOut + bossZoomOut - zoomFactor * 7.6 + widePullback * 2.6;
     const camRadius = 11.6 + mobileZoomOut * 0.84 + bossZoomOut * 0.85 - zoomFactor * 5.0 + widePullback * 2.1;
     const camOffX = Math.sin(orbitAngle) * camRadius;
@@ -541,17 +585,19 @@ export class Renderer3D {
     this.camera.position.set(this.camX + camOffX + sx, camY, this.camZ + camOffZ + sz);
     this.camera.lookAt(this.camX + sx * 0.5, 0.78 + zoomFactor * 0.95, this.camZ + sz * 0.5);
 
-    this.floorMesh.position.set(px, 0, pz);
-    const uOff = px / (90 / 14);
-    const vOff = -pz / (90 / 14);
-    this.floorPbr.map.offset.set(uOff, vOff);
-    this.floorPbr.normalMap.offset.set(uOff, vOff);
-    this.floorPbr.roughnessMap.offset.set(uOff, vOff);
+    if (!inBossArena) {
+      this.floorMesh.position.set(px, 0, pz);
+      const uOff = px / (90 / 14);
+      const vOff = -pz / (90 / 14);
+      this.floorPbr.map.offset.set(uOff, vOff);
+      this.floorPbr.normalMap.offset.set(uOff, vOff);
+      this.floorPbr.roughnessMap.offset.set(uOff, vOff);
 
-    const snapX = Math.round(px / 24) * 24;
-    const snapZ = Math.round(pz / 24) * 24;
-    this.cathedral.root.position.set(snapX, 0, snapZ);
-    this.cathedral.update(state.elapsed);
+      const snapX = Math.round(px / 24) * 24;
+      const snapZ = Math.round(pz / 24) * 24;
+      this.cathedral.root.position.set(snapX, 0, snapZ);
+      this.cathedral.update(state.elapsed);
+    }
 
     this.sunLight.position.set(px + 10, 22, pz + 12);
     this.sunLight.target.position.set(px, 0, pz);
@@ -630,6 +676,7 @@ export class Renderer3D {
     this.floorMesh.geometry.dispose();
     (this.floorMesh.material as THREE.Material).dispose();
     this.cathedral.dispose();
+    this.bossArenaScene.dispose();
     this.emberPoints.geometry.dispose();
     (this.emberPoints.material as THREE.Material).dispose();
     this.bloomPass.dispose();

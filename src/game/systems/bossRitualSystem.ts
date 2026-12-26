@@ -175,10 +175,10 @@ export function enterBossZone(
     maxRadius: 340,
     life: 0.9,
     maxLife: 0.9,
-    color: '#F59E0B',
+    color: '#F6D38B',
   });
-  spawnParticles(world, bossX, bossY, '#F59E0B', 28);
-  spawnParticles(world, bossX, bossY, '#E11D48', 22);
+  spawnParticles(world, bossX, bossY, '#F6D38B', 28);
+  spawnParticles(world, bossX, bossY, '#F5F2EB', 22);
 
   // Cinemática multi-ángulo de 4.8 segundos
   world.bossIntro = {
@@ -212,7 +212,7 @@ export function stepBossIntro(world: WorldState, dt: number, hooks: BossRitualHo
       vx: Math.cos(ang) * 28,
       vy: Math.sin(ang) * 28,
       size: 2.6 + Math.random() * 2.4,
-      color: Math.random() < 0.55 ? '#F59E0B' : '#E11D48',
+      color: Math.random() < 0.55 ? '#F6D38B' : '#F5F2EB',
       life: 0.55,
       maxLife: 0.55,
     });

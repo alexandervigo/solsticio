@@ -166,7 +166,11 @@ export class EntitySync3D {
       const ex = e.x * WORLD_SCALE;
       const ez = e.y * WORLD_SCALE;
       entry.rig.root.position.set(ex, 0, ez);
-      entry.rig.root.rotation.y = Math.atan2(px - ex, pz - ez);
+      if (e.kind === 'boss' && (e.bossDashing || e.bossAnimKind === 'dash_charge') && e.bossDashDirX !== undefined && e.bossDashDirY !== undefined) {
+        entry.rig.root.rotation.y = Math.atan2(e.bossDashDirX, e.bossDashDirY);
+      } else {
+        entry.rig.root.rotation.y = Math.atan2(px - ex, pz - ez);
+      }
       animateRig(entry.rig, {
         time: state.elapsed,
         walkPhase: state.elapsed * 7.5 + e.id * 1.7,
@@ -175,6 +179,9 @@ export class EntitySync3D {
         hitFlash: e.hitFlash,
         flashMat: this.materials.hitFlash,
         isFloating: e.kind === 'wisp' || e.kind === 'wraith',
+        isBoss: e.kind === 'boss',
+        bossAnimKind: e.bossAnimKind,
+        bossAnimProgress: e.bossAnimProgress,
       });
     }
 

@@ -90,9 +90,14 @@ export function updatePlayerMovement(
     const dashSpeed = getMoveSpeed(world) * burstMult;
     p.vx = p.dodgeDirX * dashSpeed;
     p.vy = p.dodgeDirY * dashSpeed;
-    const resolved = resolveCathedralCollisions(p.x + p.vx * dt, p.y + p.vy * dt, 18, true);
-    p.x = resolved.x;
-    p.y = resolved.y;
+    if (world.bossArena?.active) {
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+    } else {
+      const resolved = resolveCathedralCollisions(p.x + p.vx * dt, p.y + p.vy * dt, 18, true);
+      p.x = resolved.x;
+      p.y = resolved.y;
+    }
     p.facingX = p.dodgeDirX;
     p.facingY = p.dodgeDirY;
     p.isMoving = true;
@@ -130,9 +135,14 @@ export function updatePlayerMovement(
   const curSpeed = Math.hypot(p.vx, p.vy);
   p.isMoving = curSpeed > 14;
   if (curSpeed > 1) {
-    const resolved = resolveCathedralCollisions(p.x + p.vx * dt, p.y + p.vy * dt, 18, true);
-    p.x = resolved.x;
-    p.y = resolved.y;
+    if (world.bossArena?.active) {
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+    } else {
+      const resolved = resolveCathedralCollisions(p.x + p.vx * dt, p.y + p.vy * dt, 18, true);
+      p.x = resolved.x;
+      p.y = resolved.y;
+    }
     if (len > 0) {
       p.facingX = moveX / len;
       p.facingY = moveY / len;

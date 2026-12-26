@@ -1,4 +1,4 @@
-import type { EnemyKind, RitualPillarColor } from '../core/entities';
+import type { BossAnimKind, EnemyKind, RitualPillarColor } from '../core/entities';
 import type { CharacterId, PerformanceTier } from '../types';
 
 export const WORLD_SCALE = 0.025; // 40px = 1 unidad 3D
@@ -115,6 +115,11 @@ export interface RenderState3D {
     x: number;
     y: number;
     hitFlash: boolean;
+    bossAnimKind?: BossAnimKind;
+    bossAnimProgress?: number;
+    bossDashDirX?: number;
+    bossDashDirY?: number;
+    bossDashing?: boolean;
   }>;
   projectiles: Array<{
     x: number;
