@@ -39,6 +39,7 @@ export function loadSave(): SaveData {
       vaelen: getSkinDef('vaelen', rawSkins.vaelen).id,
       lyra: getSkinDef('lyra', rawSkins.lyra).id,
       kael: getSkinDef('kael', rawSkins.kael).id,
+      tsuki: getSkinDef('tsuki', rawSkins.tsuki).id,
     };
     return {
       gold: Math.max(0, Math.floor(Number(parsed.gold) || 0)),

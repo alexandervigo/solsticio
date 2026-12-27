@@ -106,6 +106,9 @@ export class Renderer3D {
   private chromaticPulse = 0;
   private lastRenderTime = 0;
   private readonly tmpVec = new THREE.Vector3();
+  private readonly ndcVec = new THREE.Vector3();
+  private readonly rayDir = new THREE.Vector3();
+  private readonly worldAimOut = { x: 0, y: 0 };
   private readonly baseFogColor = new THREE.Color(0x090a0f);
   private readonly domainFogColor = new THREE.Color();
 
@@ -312,6 +315,23 @@ export class Renderer3D {
     };
   }
 
+  /** Proyecta coordenadas de pantalla (mouse) sobre el plano del suelo y=0 en coordenadas 2D de simulación (0 GC) */
+  public screenToWorld(screenX: number, screenY: number): { x: number; y: number } | null {
+    const w = Math.max(1, this.lastWidth);
+    const h = Math.max(1, this.lastHeight);
+    this.ndcVec.set((screenX / w) * 2 - 1, -(screenY / h) * 2 + 1, 0.5);
+    this.ndcVec.unproject(this.camera);
+    this.rayDir.subVectors(this.ndcVec, this.camera.position);
+    if (Math.abs(this.rayDir.y) < 1e-5) return null;
+    const t = -this.camera.position.y / this.rayDir.y;
+    if (t <= 0) return null;
+    const hitX = this.camera.position.x + this.rayDir.x * t;
+    const hitZ = this.camera.position.z + this.rayDir.z * t;
+    this.worldAimOut.x = hitX / WORLD_SCALE;
+    this.worldAimOut.y = hitZ / WORLD_SCALE;
+    return this.worldAimOut;
+  }
+
   public render(state: RenderState3D): void {
     const px = state.player.x * WORLD_SCALE;
     const pz = state.player.y * WORLD_SCALE;
@@ -513,6 +533,16 @@ export class Renderer3D {
         widePullback = Math.sin(postT * Math.PI * 0.5) * (1 - settleT);
         targetFov = 38 + kick * 7.5 + widePullback * 2.5;
         domainDim = (1 - postT) * 0.65;
+      } else if (ult.characterId === 'tsuki') {
+        // 2) Detonación de Tsuki (Corte Dimensional estilo Raiden): FOV kick extremo + retroceso amplio mostrando la brecha espacial
+        const postT = Math.min(1, Math.max(0, (ult.progress - 0.34) / 0.14));
+        const settleT = ult.progress > 0.72 ? Math.min(1, (ult.progress - 0.72) / 0.28) : 0;
+        const kick = Math.exp(-Math.max(0, ult.progress - 0.34) * 12);
+        zoomFactor = 0.72 * (1 - postT);
+        orbitAngle = 0.48 * (1 - postT);
+        widePullback = Math.sin(postT * Math.PI * 0.5) * (1 - settleT) * 1.15;
+        targetFov = 38 + kick * 10.5 + widePullback * 3.0;
+        domainDim = Math.max(0.25 * (1 - settleT), (1 - postT) * 0.85);
       } else {
         // 2) Detonación de Lyra / Kael: latigazo de FOV + retorno rápido a plano abierto
         const detAt = ult.characterId === 'lyra' ? 0.43 : 0.38;
@@ -573,7 +603,13 @@ export class Renderer3D {
     if (this.scene.fog instanceof THREE.FogExp2) {
       if (domainDim > 0.01 && ult) {
         const domainHex =
-          ult.characterId === 'lyra' ? 0x051c16 : ult.characterId === 'kael' ? 0x22070c : 0x1d1307;
+          ult.characterId === 'lyra'
+            ? 0x051c16
+            : ult.characterId === 'kael'
+              ? 0x22070c
+              : ult.characterId === 'tsuki'
+                ? 0x060714
+                : 0x1d1307;
         this.domainFogColor.setHex(domainHex);
         this.scene.fog.color.copy(this.baseFogColor).lerp(this.domainFogColor, domainDim * 0.85);
         this.scene.fog.density = 0.025 + domainDim * 0.016;
@@ -587,7 +623,7 @@ export class Renderer3D {
       }
     }
 
-    const lookAhead = ult && !ult.detonated ? 0 : state.player.isMoving ? 0.95 : 0.25;
+    const lookAhead = ult && !ult.detonated ? 0 : state.player.isMoving ? 0.62 : 0.34;
     const targetCamX = px + state.player.facingX * lookAhead;
     const targetCamZ = pz + state.player.facingY * lookAhead;
     const camBlend = 1 - Math.exp(-(ult ? 12 : 7.5) * dt);
@@ -624,7 +660,14 @@ export class Renderer3D {
     this.rimLight.target.position.set(px, 0.8, pz);
     this.heroLight.position.set(px, 3.0 + Math.sin(state.elapsed * 9) * 0.12, pz);
     if (ult) {
-      const uColor = ult.characterId === 'lyra' ? 0x34d399 : ult.characterId === 'kael' ? 0xe63c3e : 0xf6d38b;
+      const uColor =
+        ult.characterId === 'lyra'
+          ? 0x34d399
+          : ult.characterId === 'kael'
+            ? 0xe63c3e
+            : ult.characterId === 'tsuki'
+              ? 0xdce4f2
+              : 0xf6d38b;
       this.heroLight.color.setHex(uColor);
       this.heroLight.intensity = 28;
     } else {

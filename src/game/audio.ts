@@ -1,4 +1,5 @@
 import { Howl, Howler } from 'howler';
+import type { CharacterId } from './types';
 
 /**
  * Motor de audio híbrido gótico-alquímico (Howler.js + Web Audio API).
@@ -28,8 +29,8 @@ export class SoundEngine {
   private bossAudio: HTMLAudioElement | null = null;
   private bossFadeRaf: number | null = null;
   // Voces de Ultimate decodificadas directamente en Web Audio API (0ms latencia, 100% fiables)
-  private ultVoiceBuffers = new Map<'vaelen' | 'lyra' | 'kael', AudioBuffer>();
-  private ultVoiceLoading = new Set<'vaelen' | 'lyra' | 'kael'>();
+  private ultVoiceBuffers = new Map<CharacterId, AudioBuffer>();
+  private ultVoiceLoading = new Set<CharacterId>();
   // Voz cinematográfica del Jefe Final (/audio/sfx/boss_voice.mp3) en HTMLAudioElement para pause/resume exacto
   private bossVoiceAudio: HTMLAudioElement | null = null;
   private bossVoicePausedByGame = false;
@@ -237,7 +238,8 @@ export class SoundEngine {
     });
   }
 
-  private async loadUltimateVoiceBuffer(hero: 'vaelen' | 'lyra' | 'kael'): Promise<AudioBuffer | null> {
+  private async loadUltimateVoiceBuffer(hero: CharacterId): Promise<AudioBuffer | null> {
+    if (hero === 'tsuki') return null;
     const existing = this.ultVoiceBuffers.get(hero);
     if (existing) return existing;
     if (!this.ctx || this.ultVoiceLoading.has(hero)) return null;
@@ -730,6 +732,45 @@ export class SoundEngine {
     }
   }
 
+  /** Filo fino de katana de Tsuki (silbido agudo de acero + resonancia fría + chiburi en dash) */
+  public playKatanaSlash(evolved = false, isDash = false): void {
+    if (!this.canPlay('katana', 85) || !this.ctx || !this.dryBus || !this.reverbBus) return;
+    const t = this.ctx.currentTime;
+    // 1. Corte de aire veloz y agudo (contraste total frente a la guadaña pesada de Vaelen)
+    this.swoosh(t, isDash ? 0.16 : 0.12, this.jitter(1150), this.jitter(5200), 680, isDash ? 0.42 : 0.32);
+    // 2. Brillo metálico fino del acero forjado
+    this.noiseBurst(t + 0.008, 0.065, 'bandpass', this.jitter(5600), 2600, 4.6, evolved || isDash ? 0.22 : 0.15, true);
+    // 3. Armónico cristalino frío de la hoja
+    this.bellTone(t + 0.012, this.jitter(isDash ? 2480 : 1960, 0.06), isDash ? 0.28 : 0.16, isDash ? 0.09 : 0.055);
+    if (isDash) {
+      // Chasquido seco de desenvaine iai
+      this.synthTone(t, 260, 72, 0.11, 'triangle', 0.18, false);
+    }
+  }
+
+  /** Esquive Perfecto / Crítico de Katana (destello agudo de acero estilo Sekiro) */
+  public playKatanaParry(): void {
+    if (!this.canPlay('katana_parry', 140) || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.bellTone(t, this.jitter(1760, 0.03), 0.48, 0.16);
+    this.bellTone(t + 0.025, this.jitter(2637, 0.03), 0.38, 0.12);
+    this.noiseBurst(t, 0.055, 'highpass', 4800, 2200, 2.2, 0.24, true);
+    this.synthTone(t, 180, 48, 0.14, 'sine', 0.24, false);
+  }
+
+  /** Clic metálico seco de envaine en la vaina (saya) al detonar Cortes Latentes estilo Vergil / Sekiro */
+  public playKatanaSheathe(): void {
+    if (!this.canPlay('katana_sheathe', 200) || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    // 1. Deslizamiento breve de acero entrando en madera lacada
+    this.noiseBurst(t, 0.09, 'bandpass', 3600, 1800, 5.5, 0.16, true);
+    // 2. "CLACK / TING" metálico seco de la tsuba cerrando contra la saya
+    this.noiseBurst(t + 0.075, 0.024, 'highpass', 5400, 3200, 2.6, 0.34, false);
+    this.bellTone(t + 0.075, 2960, 0.32, 0.15);
+    this.bellTone(t + 0.085, 1480, 0.42, 0.11);
+    this.synthTone(t + 0.075, 240, 62, 0.09, 'triangle', 0.22, false);
+  }
+
   /** Cuchillos / Agujas metálicas (silbido afilado + chasquido metálico) */
   public playNeedle(evolved = false): void {
     if (!this.canPlay('needle', 75) || !this.ctx) return;
@@ -1039,7 +1080,8 @@ export class SoundEngine {
     }
   }
 
-  private playUltimateVoice(charId: 'vaelen' | 'lyra' | 'kael'): boolean {
+  private playUltimateVoice(charId: CharacterId): boolean {
+    if (charId === 'tsuki') return false;
     if (this.muted || this.sfxVolume <= 0.001 || !this.ctx) return false;
     const cached = this.ultVoiceBuffers.get(charId);
     if (cached) {
@@ -1054,7 +1096,7 @@ export class SoundEngine {
   }
 
   /** Sonido cinematográfico especial al iniciar la Ultimate (carga / ascensión del Perihelio) */
-  public playUltimateCharge(charId: 'vaelen' | 'lyra' | 'kael'): void {
+  public playUltimateCharge(charId: CharacterId): void {
     if (!this.canPlay('ult_charge', 400) || !this.ctx) return;
     this.duckMusic(charId === 'lyra' ? 5400 : 4800, 0.09);
 
@@ -1069,7 +1111,7 @@ export class SoundEngine {
 
     const t = this.ctx.currentTime;
     // Truco de "micro-silencio / vacío" de 110ms justo antes del impacto para multiplicar el golpe del Bass Drop
-    const detAt = charId === 'lyra' ? 2.25 : charId === 'vaelen' ? 1.95 : 1.85;
+    const detAt = charId === 'lyra' ? 2.25 : charId === 'vaelen' ? 1.95 : charId === 'tsuki' ? 1.65 : 1.85;
     if (this.masterGain && !this.muted) {
       const baseMaster = 0.42 * this.sfxVolume;
       const vacStart = t + Math.max(0.4, detAt - 0.13);
@@ -1098,6 +1140,12 @@ export class SoundEngine {
       this.bellTone(t + 0.64, 587.33, 2.0, 0.19 * bed);
       this.bellTone(t + 0.98, 880.0, 1.6, 0.16 * bed);
       this.swoosh(t + 0.25, 1.35, 160, 1100, 220, 0.24 * bed);
+    } else if (charId === 'tsuki') {
+      // Tsuki — Desenvaine de katana en silencio lunar + viento cortante + campana fría
+      this.subBassDrop(t, 96, 28, 1.45, 0.36 * bed, 2.0, true);
+      this.noiseBurst(t + 0.08, 0.38, 'bandpass', 2400, 5200, 4.5, 0.22 * bed, true);
+      this.bellTone(t + 0.18, 880.0, 1.4, 0.14 * bed);
+      this.bellTone(t + 0.56, 1318.5, 1.2, 0.13 * bed);
     } else {
       // "ALL MATTER DISSOLVES" — Presión alquímica ascendente + efervescencia cristalina
       this.subBassDrop(t, 42, 112, 1.68, 0.42 * bed, 2.3, true);
@@ -1109,7 +1157,7 @@ export class SoundEngine {
   }
 
   /** Sonido cinematográfico de detonación de Ultimate (multicapa: transiente + subgrave + firma de héroe) */
-  public playUltimateRelease(charId: 'vaelen' | 'lyra' | 'kael'): void {
+  public playUltimateRelease(charId: CharacterId): void {
     if (!this.canPlay('ult_release', 400) || !this.ctx) return;
 
     if (this.playCustomSfx(`ult_${charId}_release`, 0.9, 0.01, true)) return;
@@ -1137,6 +1185,15 @@ export class SoundEngine {
       this.bellTone(t + 0.02, 352.0, 2.2, 0.15);
       this.bellTone(t + 0.05, 587.33, 2.4, 0.18);
       this.swoosh(t + 0.06, 1.45, 210, 1650, 130, 0.48);
+    } else if (charId === 'tsuki') {
+      // Tsuki — Corte Dimensional (estilo Raiden): rasgadura espacial de acero + bass drop + estallido de cristal
+      this.noiseBurst(t, 0.08, 'highpass', 5200, 1400, 1.1, 0.52, false);
+      this.subBassDrop(t, 124, 22, 2.25, 0.78, 3.2, true);
+      this.darkBraam(t + 0.01, [55.0, 110.0, 164.81, 220.0], 1.75, 0.3);
+      this.swoosh(t + 0.02, 0.34, 420, 4600, 260, 0.5);
+      [880.0, 1318.5, 1760.0].forEach((f, idx) => {
+        this.bellTone(t + 0.03 + idx * 0.05, f, 1.4, 0.13);
+      });
     } else {
       // "ALL MATTER DISSOLVES" — Estallido de cristal alquímico + subgrave + 4 detonaciones en cadena
       this.noiseBurst(t, 0.12, 'highpass', 4200, 1400, 1.2, 0.44, false);

@@ -7,7 +7,7 @@ export const fireKnives: WeaponStrategy = ({ world, combat, level, evolved, cdMu
   const timer = (evolved ? 0.24 : Math.max(0.45, 0.95 - level * 0.08)) * cdMult;
   const count = evolved ? 5 : Math.min(5, 2 + Math.floor(level / 2));
   const baseAng = Math.atan2(p.facingY, p.facingX);
-  const dmg = (evolved ? 32 : 16 + level * 5) * dmgMult;
+  const dmg = (evolved ? 42 : 18 + level * 5.5) * dmgMult;
   p.attackAnimTimer = PLAYER_TIMINGS.attackAnimDuration;
   combat.sound.playNeedle(evolved);
 
@@ -40,7 +40,7 @@ export const fireEmberSpears: WeaponStrategy = ({ world, combat, level, evolved,
   const timer = (evolved ? 0.36 : Math.max(0.6, 1.15 - level * 0.1)) * cdMult;
   const count = evolved ? 6 : Math.min(5, 2 + Math.floor(level / 2));
   const baseAng = Math.atan2(p.facingY, p.facingX);
-  const dmg = (evolved ? 44 : 20 + level * 7) * dmgMult;
+  const dmg = (evolved ? 56 : 22 + level * 7.5) * dmgMult;
   p.attackAnimTimer = PLAYER_TIMINGS.attackAnimDuration;
   combat.sound.playSlash(evolved);
 
@@ -77,7 +77,7 @@ export const fireArcaneOrbs: WeaponStrategy = ({ world, combat, level, evolved, 
   const timer = (evolved ? 0.22 : Math.max(0.45, 0.95 - level * 0.08)) * cdMult;
   p.attackAnimTimer = PLAYER_TIMINGS.attackAnimDuration;
   combat.sound.playEnergyOrb(evolved);
-  const dmg = (evolved ? 36 : 16 + level * 5) * dmgMult;
+  const dmg = (evolved ? 44 : 18 + level * 5.5) * dmgMult;
 
   for (let i = 0; i < count; i++) {
     const target = targets[i % targets.length];
@@ -112,7 +112,7 @@ export const fireAcidVials: WeaponStrategy = ({ world, combat, level, evolved, c
   const timer = (evolved ? 0.28 : Math.max(0.55, 1.05 - level * 0.08)) * cdMult;
   p.attackAnimTimer = PLAYER_TIMINGS.attackAnimDuration;
   combat.sound.playFlask();
-  const dmg = (evolved ? 38 : 18 + level * 6) * dmgMult;
+  const dmg = (evolved ? 48 : 20 + level * 6.5) * dmgMult;
 
   for (let i = 0; i < count; i++) {
     const target = targets[i % targets.length];
@@ -144,7 +144,7 @@ export const fireArcaneBeam: WeaponStrategy = ({ world, combat, level, evolved, 
   const angle = Math.atan2(p.facingY, p.facingX);
   const length = (evolved ? 680 : 480 + level * 32) * areaMult;
   const width = (evolved ? 48 : 28 + level * 4) * areaMult;
-  const dmg = (evolved ? 72 : 30 + level * 11) * dmgMult;
+  const dmg = (evolved ? 102 : 34 + level * 12) * dmgMult;
   p.attackAnimTimer = PLAYER_TIMINGS.attackAnimDuration;
   combat.sound.playEnergyOrb(true);
   world.beams.push({ x: p.x, y: p.y, angle, length, width, life: 0.34, maxLife: 0.34, evolved });

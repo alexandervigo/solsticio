@@ -18,7 +18,7 @@ export const fireGravityWell: WeaponStrategy = ({ world, combat, level, evolved,
     y: vy,
     radius,
     pullStrength: evolved ? 420 : 280 + level * 30,
-    damagePerTick: (evolved ? 24 : 9 + level * 3.5) * dmgMult,
+    damagePerTick: (evolved ? 34 : 11 + level * 4) * dmgMult,
     life: evolved ? 3.2 : 2.6,
     maxLife: evolved ? 3.2 : 2.6,
     tickTimer: 0.2,
@@ -31,7 +31,7 @@ export const fireAlchemicalBlast: WeaponStrategy = ({ world, combat, level, evol
   const p = world.player;
   const timer = (evolved ? 1.5 : Math.max(1.85, 3.1 - level * 0.22)) * cdMult;
   const radius = (evolved ? 240 : 165 + level * 18) * areaMult;
-  const dmg = (evolved ? 54 : 20 + level * 8) * dmgMult;
+  const dmg = (evolved ? 78 : 24 + level * 9) * dmgMult;
   p.attackAnimTimer = PLAYER_TIMINGS.attackAnimDuration;
   combat.sound.playNova();
   triggerShake(world, 0.14, 5);
@@ -77,7 +77,7 @@ export const fireLightning: WeaponStrategy = ({ world, combat, level, evolved, c
   p.attackAnimTimer = PLAYER_TIMINGS.attackAnimDuration;
   combat.sound.playLightning();
   triggerShake(world, 0.11, evolved ? 4.5 : 3.2);
-  const dmg = (evolved ? 72 : 28 + level * 10) * dmgMult;
+  const dmg = (evolved ? 84 : 30 + level * 11) * dmgMult;
   const splash = (evolved ? 84 : 62) * areaMult;
 
   for (let i = 0; i < count; i++) {
@@ -108,7 +108,7 @@ export const fireMiasma: WeaponStrategy = ({ world, level, evolved, cdMult, dmgM
   const p = world.player;
   const timer = (evolved ? 0.85 : Math.max(1.2, 2.0 - level * 0.15)) * cdMult;
   const radius = (evolved ? 112 : 66 + level * 9) * areaMult;
-  const dmg = (evolved ? 26 : 12 + level * 4.5) * dmgMult;
+  const dmg = (evolved ? 38 : 14 + level * 5) * dmgMult;
   world.fireZones.push({
     x: p.x + (Math.random() - 0.5) * 28,
     y: p.y + (Math.random() - 0.5) * 28,
@@ -129,7 +129,7 @@ export const fireFlask: WeaponStrategy = ({ world, level, evolved, cdMult, dmgMu
   const timer = (evolved ? 0.72 : Math.max(1.15, 2.15 - level * 0.18)) * cdMult;
   const count = evolved ? 5 : level >= 3 ? 3 : level;
   const radius = (evolved ? 84 : 58 + level * 8) * areaMult;
-  const dmg = (evolved ? 18 : 11 + level * 4) * dmgMult;
+  const dmg = (evolved ? 34 : 13 + level * 4.5) * dmgMult;
 
   // Frasco Carmesí teledirigido: busca automáticamente a los enemigos más cercanos en rango corto/medio
   const targets = findNearestEnemies(world, count).filter(
@@ -166,7 +166,7 @@ export const fireNova: WeaponStrategy = ({ world, combat, level, evolved, cdMult
   const p = world.player;
   const timer = (evolved ? 1.15 : Math.max(1.4, 3.0 - level * 0.25)) * cdMult;
   const maxR = (evolved ? 235 : 135 + level * 22) * areaMult;
-  const dmg = (evolved ? 64 : 22 + level * 9) * dmgMult;
+  const dmg = (evolved ? 86 : 26 + level * 10) * dmgMult;
 
   world.shockwaves.push({
     x: p.x,

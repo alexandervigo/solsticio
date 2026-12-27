@@ -181,10 +181,11 @@ export function buildAppShellHtml(): string {
 
         <div class="studio-group">
           <span class="studio-group__label">Cambiar Héroe en vivo</span>
-          <div class="studio-grid studio-grid--3">
+          <div class="studio-grid">
             <button type="button" class="studio-chip" data-dbg-hero="vaelen">Vaelen</button>
             <button type="button" class="studio-chip" data-dbg-hero="lyra">Lyra</button>
             <button type="button" class="studio-chip" data-dbg-hero="kael">Kael</button>
+            <button type="button" class="studio-chip" data-dbg-hero="tsuki">Tsuki</button>
           </div>
         </div>
 
@@ -396,7 +397,7 @@ export function buildAppShellHtml(): string {
           <section id="panel-sanctuary" role="tabpanel" aria-labelledby="tab-sanctuary" hidden>
             <div class="sanctuary-scope">
               <div>
-                <div class="sanctuary-scope__title">Bendiciones Globales · Se aplican a todos los arquetipos (Vaelen · Lyra · Kael)</div>
+                <div class="sanctuary-scope__title">Bendiciones Globales · Se aplican a todos los arquetipos (Vaelen · Lyra · Kael · Tsuki)</div>
                 <div class="sanctuary-scope__preview" id="sanctuary-active-preview"></div>
               </div>
               <span class="hud-stat hud-stat--gold tabular" id="start-gold-pill"></span>
@@ -416,6 +417,7 @@ export function buildAppShellHtml(): string {
 
               <div class="controls-kbd" aria-label="Controles principales">
                 <span class="controls-kbd__item"><kbd>WASD</kbd><span>Mover</span></span>
+                <span class="controls-kbd__item"><kbd>MOUSE</kbd><span>Apuntar</span></span>
                 <span class="controls-kbd__item"><kbd>ESPACIO</kbd><span>Esquive</span></span>
                 <span class="controls-kbd__item"><kbd>Q</kbd><span>Ultimate</span></span>
                 <span class="controls-kbd__item"><kbd>ESC</kbd><span>Pausa</span></span>
@@ -452,9 +454,9 @@ export function buildAppShellHtml(): string {
 
           <div class="tutorial-grid">
             <div class="tutorial-item">
-              <div class="tutorial-item__keys"><kbd>WASD</kbd> <span>o Joystick</span></div>
-              <div class="tutorial-item__title">Movimiento</div>
-              <p class="tutorial-item__desc">Desplazate por la catedral. Tus armas atacan automáticamente al ritmo de combate.</p>
+              <div class="tutorial-item__keys"><kbd>WASD</kbd> + <kbd>MOUSE</kbd></div>
+              <div class="tutorial-item__title">Movimiento y Apuntado</div>
+              <p class="tutorial-item__desc">Desplazate con WASD y rotá hacia donde apuntes con el mouse (o joystick en táctil). Tus armas atacan automáticamente hacia esa dirección.</p>
             </div>
             <div class="tutorial-item">
               <div class="tutorial-item__keys"><kbd>ESPACIO</kbd> <span>o ESQ</span></div>

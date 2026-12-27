@@ -29,6 +29,10 @@ export function triggerPlayerUltimate(
   const timings = getUltimateTimings(p.characterId);
   p.ultTimer = timings.duration;
   p.ultDetonated = false;
+  p.ultSecondaryDone = false;
+  p.ultAnchorX = p.x;
+  p.ultAnchorY = p.y;
+  p.ultAnchorAngle = Math.atan2(p.facingY, p.facingX);
   p.invulnTimer = Math.max(p.invulnTimer, timings.duration + 0.6);
   combat.sound.playUltimateCharge(p.characterId);
   const meta = ULTIMATE_NAMES[p.characterId];
@@ -67,6 +71,21 @@ export function stepUltimateTimeScale(
         life: 0.45,
         maxLife: 0.45,
       });
+    } else if (p.characterId === 'tsuki' && Math.random() < dt * 28) {
+      // Tsuki (Corte Dimensional estilo Raiden): succión de vacío y chispas plateadas hacia el filo
+      const ang = Math.random() * Math.PI * 2;
+      const dist = 110 + Math.random() * 165;
+      const spd = 260 + Math.random() * 180;
+      world.particles.push({
+        x: p.x + Math.cos(ang) * dist,
+        y: p.y + Math.sin(ang) * dist,
+        vx: -Math.cos(ang) * spd,
+        vy: -Math.sin(ang) * spd,
+        size: 2.0 + Math.random() * 2.4,
+        color: Math.random() < 0.55 ? '#DCE4F2' : Math.random() < 0.7 ? '#818CF8' : '#181924',
+        life: 0.4,
+        maxLife: 0.4,
+      });
     }
     return dt * 0.08;
   }
@@ -77,6 +96,11 @@ export function stepUltimateTimeScale(
   }
   // Impact frame hit-stop (130ms congelado) + Speed Ramp (0.22x -> 1.0x en 230ms)
   const postElapsed = ultElapsed - timings.detonateAt;
+  // Segunda detonación de Tsuki: colapso/estallido de cristales dimensionales 0.48s después del corte
+  if (p.characterId === 'tsuki' && p.ultDetonated && !p.ultSecondaryDone && postElapsed >= 0.48) {
+    p.ultSecondaryDone = true;
+    detonateTsukiDimensionalShatter(world, combat);
+  }
   if (postElapsed < 0.13) {
     return dt * 0.01;
   }
@@ -151,10 +175,14 @@ function detonateUltimate(world: WorldState, combat: CombatContext): void {
       maxLife: 1.05,
       color: '#FDE68A',
     });
-    damageArea(world, combat, p.x, p.y, initialRadius, 240 * dmgMult, 440, ultSource);
+    damageArea(world, combat, p.x, p.y, initialRadius, 360 * dmgMult, 440, ultSource);
     spawnParticles(world, p.x, p.y, '#FEF08A', 32);
 
     // Seleccionar hasta 12 enemigos reales en un radio amplio (780px) para maximizar cobertura
+    // Si hay un Jefe en rango, garantizar hasta 3 impactos celestes enfocados en él para mantener paridad con 7200 HP
+    const bossInRange = world.enemies.find(
+      (e) => e.kind === 'boss' && Math.hypot(e.x - p.x, e.y - p.y) < 780
+    );
     const nearby = world.enemies
       .map((e) => ({ e, d: Math.hypot(e.x - p.x, e.y - p.y) }))
       .filter((item) => item.d < 780)
@@ -164,7 +192,11 @@ function detonateUltimate(world: WorldState, combat: CombatContext): void {
     for (let i = 0; i < strikeCount; i++) {
       let tx: number;
       let ty: number;
-      if (i < nearby.length) {
+      if (bossInRange && i < 3) {
+        const jitterA = (i / 3) * Math.PI * 2;
+        tx = bossInRange.x + Math.cos(jitterA) * (i === 0 ? 0 : 48);
+        ty = bossInRange.y + Math.sin(jitterA) * (i === 0 ? 0 : 48);
+      } else if (i < nearby.length) {
         tx = nearby[i].e.x;
         ty = nearby[i].e.y;
       } else {
@@ -204,9 +236,72 @@ function detonateUltimate(world: WorldState, combat: CombatContext): void {
       maxLife: 1.45,
       color: '#86EFAC',
     });
-    damageArea(world, combat, p.x, p.y, radius, 520 * dmgMult, 640, ultSource);
+    damageArea(world, combat, p.x, p.y, radius, 820 * dmgMult, 640, ultSource);
     spawnParticles(world, p.x, p.y, '#34D399', 36);
     spawnParticles(world, p.x, p.y, '#A7F3D0', 24);
+  } else if (p.characterId === 'tsuki') {
+    // Corte Dimensional (estilo Shogun Raiden): tajo horizontal ancho ANCLADO en el mundo frente a Tsuki
+    const angle = Math.atan2(p.facingY, p.facingX);
+    p.ultAnchorX = p.x;
+    p.ultAnchorY = p.y;
+    p.ultAnchorAngle = angle;
+
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const perpX = -sin;
+    const perpY = cos;
+
+    // Centro de la brecha en media luna frente a Tsuki
+    const cx = p.x + cos * 220;
+    const cy = p.y + sin * 220;
+    const halfSpan = 540;
+
+    world.shockwaves.push({
+      x: cx,
+      y: cy,
+      radius: 22,
+      maxRadius: 480,
+      life: 0.9,
+      maxLife: 0.9,
+      color: '#C7D2FE',
+    });
+    world.shockwaves.push({
+      x: p.x,
+      y: p.y,
+      radius: 14,
+      maxRadius: 340,
+      life: 0.68,
+      maxLife: 0.68,
+      color: '#8F1F26',
+    });
+
+    // Daño balanceado (-40% frente a 420 -> 252) + despierta "Filo del Vacío" durante 5 segundos!
+    p.voidBladeTimer = 5.0;
+    combat.onToast?.('✦ FILO DEL VACÍO ACTIVO (5s) · +40% VELOCIDAD ✦');
+    const dmg = 252 * dmgMult;
+    for (const e of world.enemies) {
+      const rx = e.x - p.x;
+      const ry = e.y - p.y;
+      const along = rx * cos + ry * sin;
+      const across = Math.abs(-rx * sin + ry * cos);
+      const inWideFront = along >= -90 && along <= 490 + e.radius && across <= halfSpan + e.radius;
+      const inRadial = Math.hypot(rx, ry) <= 340 + e.radius;
+      if (inWideFront || inRadial) {
+        damageEnemy(world, combat, e, dmg, rx, ry, 520, ultSource);
+      }
+    }
+
+    // Chispas siguiendo la curva exacta de la media luna
+    for (let k = -3; k <= 3; k++) {
+      const pn = (k / 3) * 0.85;
+      const fwd = 216 + (0.52 - 1.32 * pn * pn) * 284;
+      const side = pn * 455;
+      const fx = p.x + cos * fwd + perpX * side;
+      const fy = p.y + sin * fwd + perpY * side;
+      spawnParticles(world, fx, fy, '#F0F6FF', 6);
+      spawnParticles(world, fx, fy, '#6366F1', 5);
+      spawnParticles(world, fx, fy, '#11121B', 6);
+    }
   } else {
     const radius = 640;
     combat.sound.playFlask();
@@ -244,7 +339,7 @@ function detonateUltimate(world: WorldState, combat: CombatContext): void {
       spawnParticles(world, vx, vy, v % 2 === 0 ? '#FF4D2E' : '#FDE68A', 10);
     }
     const elements = ['#FF4D2E', '#38BDF8', '#A855F7', '#34D399', '#FBBF24'];
-    const dmg = 450 * dmgMult;
+    const dmg = 780 * dmgMult;
     for (const e of world.enemies) {
       const dx = e.x - p.x;
       const dy = e.y - p.y;
@@ -266,6 +361,45 @@ function detonateUltimate(world: WorldState, combat: CombatContext): void {
       }
     }
   }
+}
+
+/** Fase 2 del Corte Dimensional de Tsuki: el espacio rasgado (anclado en el mundo) se quiebra y estalla */
+function detonateTsukiDimensionalShatter(world: WorldState, combat: CombatContext): void {
+  const p = world.player;
+  const dmgMult = getDamageMult(world);
+  const angle = p.ultAnchorAngle;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const perpX = -sin;
+  const perpY = cos;
+  const cx = p.ultAnchorX + cos * 150;
+  const cy = p.ultAnchorY + sin * 150;
+
+  combat.sound.playSlash(true);
+  combat.sound.playNova();
+  triggerShake(world, 0.34, 8.5);
+
+  // 5 detonaciones encadenadas siguiendo la curva de la media luna anclada en el mundo
+  for (let k = -2; k <= 2; k++) {
+    const pn = (k / 2) * 0.8;
+    const fwd = 216 + (0.52 - 1.32 * pn * pn) * 284;
+    const side = pn * 455;
+    const fx = p.ultAnchorX + cos * fwd + perpX * side;
+    const fy = p.ultAnchorY + sin * fwd + perpY * side;
+    world.shockwaves.push({
+      x: fx,
+      y: fy,
+      radius: 16,
+      maxRadius: 210,
+      life: 0.46,
+      maxLife: 0.46,
+      color: Math.abs(k) % 2 === 0 ? '#E0E7FF' : '#818CF8',
+    });
+    spawnParticles(world, fx, fy, '#F5F9FF', 8);
+    spawnParticles(world, fx, fy, '#8F1F26', 5);
+  }
+  // Daño secundario balanceado (-40% frente a 210 -> 126)
+  damageArea(world, combat, cx, cy, 580, 126 * dmgMult, 360, 'ult_tsuki');
 }
 
 export function updateTelegraphs(world: WorldState, dt: number, combat: CombatContext): void {

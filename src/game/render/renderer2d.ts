@@ -1,5 +1,5 @@
-import { CHARACTER_MAP } from '../catalog';
-import type { TouchJoystickState } from '../core/input';
+import { CHARACTER_MAP, getSkinDef } from '../catalog';
+import type { MouseAimState, TouchJoystickState } from '../core/input';
 import { PLAYER_TIMINGS, type WorldState } from '../core/worldState';
 import {
   SpriteAtlas,
@@ -67,7 +67,8 @@ export class Renderer2D {
     world: WorldState,
     touch: TouchJoystickState,
     projector: ScreenProjector,
-    clearFirst: boolean
+    clearFirst: boolean,
+    mouse?: MouseAimState
   ): void {
     const ctx = this.ctx;
     const w = world.viewportWidth;
@@ -85,6 +86,44 @@ export class Renderer2D {
     ctx.globalAlpha = 1;
 
     this.drawTouchJoystick(touch, true);
+
+    // Retícula gótica sutil en la posición del mouse durante el combate activo (estilo Hades)
+    if (mouse?.active && world.running && !world.paused && !world.bossIntro?.active) {
+      const accent = getSkinDef(world.player.characterId, world.player.skinId).accentColor;
+      const mx = mouse.x;
+      const my = mouse.y;
+      ctx.save();
+      ctx.translate(mx, my);
+      ctx.strokeStyle = accent;
+      ctx.globalAlpha = 0.72;
+      ctx.lineWidth = 1.25;
+      // Rombo sutil + 4 marcas finas exteriores
+      ctx.beginPath();
+      ctx.moveTo(0, -6);
+      ctx.lineTo(6, 0);
+      ctx.lineTo(0, 6);
+      ctx.lineTo(-6, 0);
+      ctx.closePath();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(0, -12);
+      ctx.lineTo(0, -8);
+      ctx.moveTo(0, 8);
+      ctx.lineTo(0, 12);
+      ctx.moveTo(-12, 0);
+      ctx.lineTo(-8, 0);
+      ctx.moveTo(8, 0);
+      ctx.lineTo(12, 0);
+      ctx.stroke();
+
+      ctx.fillStyle = '#f4efe6';
+      ctx.globalAlpha = 0.9;
+      ctx.beginPath();
+      ctx.arc(0, 0, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   public renderScene(

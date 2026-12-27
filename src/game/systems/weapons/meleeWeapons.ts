@@ -26,7 +26,7 @@ export const fireScythe: WeaponStrategy = ({ world, combat, level, evolved, cdMu
   const radius = (evolved ? 148 : 96 + level * 12) * areaMult;
   const angle = Math.atan2(p.facingY, p.facingX);
   const arc = evolved ? Math.PI * 2 : Math.PI * 0.85;
-  const dmg = (evolved ? 54 : 20 + level * 8) * dmgMult;
+  const dmg = (evolved ? 76 : 22 + level * 9) * dmgMult;
 
   world.slashes.push({ x: p.x, y: p.y, angle, radius, arc, life: 0.26, maxLife: 0.26, evolved });
   p.attackAnimTimer = PLAYER_TIMINGS.attackAnimDuration;
@@ -46,13 +46,15 @@ export const fireScythe: WeaponStrategy = ({ world, combat, level, evolved, cdMu
     const dist = Math.hypot(dx, dy);
     if (dist <= radius + e.radius) {
       if (evolved) {
-        damageEnemy(world, combat, e, dmg, dx, dy, 170, 'scythe');
+        const bossBonus = e.kind === 'boss' || e.kind === 'miniboss' ? 1.25 : 1;
+        damageEnemy(world, combat, e, dmg * bossBonus, dx, dy, 170, 'scythe');
         hits++;
       } else {
         const ea = Math.atan2(dy, dx);
         const diff = Math.abs(normalizeAngle(ea - angle));
         if (diff <= arc * 0.55) {
-          damageEnemy(world, combat, e, dmg, dx, dy, 150, 'scythe');
+          const bossBonus = e.kind === 'boss' || e.kind === 'miniboss' ? 1.25 : 1;
+          damageEnemy(world, combat, e, dmg * bossBonus, dx, dy, 150, 'scythe');
           hits++;
         }
       }
@@ -70,7 +72,7 @@ export const fireGoldenWave: WeaponStrategy = ({ world, combat, level, evolved, 
   const timer = (evolved ? 0.72 : Math.max(0.85, 1.45 - level * 0.1)) * cdMult;
   const baseAng = Math.atan2(p.facingY, p.facingX);
   const count = evolved ? 2 : 1;
-  const dmg = (evolved ? 52 : 24 + level * 8) * dmgMult;
+  const dmg = (evolved ? 68 : 26 + level * 9) * dmgMult;
   p.attackAnimTimer = PLAYER_TIMINGS.attackAnimDuration;
   combat.sound.playSlash(true);
 
@@ -101,7 +103,7 @@ export const fireWhirlwind: WeaponStrategy = ({ world, combat, level, evolved, c
   const p = world.player;
   const timer = (evolved ? 0.95 : Math.max(1.35, 2.5 - level * 0.2)) * cdMult;
   const radius = (evolved ? 165 : 118 + level * 14) * areaMult;
-  const dmg = (evolved ? 48 : 22 + level * 8) * dmgMult;
+  const dmg = (evolved ? 70 : 24 + level * 9) * dmgMult;
   p.spinAnimTimer = PLAYER_TIMINGS.spinAnimDuration;
   world.slashes.push({ x: p.x, y: p.y, angle: 0, radius, arc: Math.PI * 2, life: 0.42, maxLife: 0.42, evolved: true });
   world.shockwaves.push({

@@ -26,6 +26,10 @@ export interface Rig3D {
   hair?: THREE.Object3D;
   leftWing?: THREE.Object3D;
   rightWing?: THREE.Object3D;
+  sayaPivot?: THREE.Object3D;
+  kasaTassels?: THREE.Object3D;
+  skirtLeft?: THREE.Object3D;
+  skirtRight?: THREE.Object3D;
   halo?: THREE.Object3D;
   spinner?: THREE.Object3D;
   /** Efectos ligeros prealocados para ataques en vista previa (0 GC) */
@@ -33,6 +37,21 @@ export interface Rig3D {
   thrownBottle?: THREE.Group;
   thrownSplash?: THREE.Mesh;
   castPulse?: THREE.Mesh;
+  /** Materiales dinámicos propios (0 GC) para estados reactivos de Tsuki (ojos carmesí / Filo del Vacío) */
+  eyeGlowMat?: THREE.MeshStandardMaterial;
+  bladeAuraMat?: THREE.MeshStandardMaterial;
+  /** Estado de inercia/transiciones prealocado por rig (0 GC por frame) */
+  animState?: {
+    moveBlend: number;
+    prevYaw: number;
+    turnVel: number;
+    prevVoidActive: boolean;
+    sheatheTimer: number;
+    backBlend: number;
+    strafeBlend: number;
+    lanternSway: number;
+    tasselSway: number;
+  };
   meshes: THREE.Mesh[];
   origMaterials: THREE.Material[];
   /** Hook opcional para rigs externos (.glb) con AnimationMixer */

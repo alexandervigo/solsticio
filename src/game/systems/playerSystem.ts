@@ -2,6 +2,7 @@ import type { SoundEngine } from '../audio';
 import { getSkinDef } from '../catalog';
 import { resolveCathedralCollisions } from '../core/cathedralLayout';
 import { PLAYER_TIMINGS, type WorldState } from '../core/worldState';
+import { spawnCrowFeathers, triggerHitStop } from './combatSystem';
 import { getMoveSpeed } from './stats';
 
 function getDodgeColor(world: WorldState): string {
@@ -24,7 +25,85 @@ export function triggerPlayerDodge(
   p.dodgeCooldown = PLAYER_TIMINGS.dodgeCooldownMax;
   p.dodgeTrailTick = 0;
   p.invulnTimer = Math.max(p.invulnTimer, 0.34);
-  sound.playSlash(false);
+  if (p.characterId === 'tsuki') {
+    sound.playKatanaSlash(false, true);
+  } else {
+    sound.playSlash(false);
+  }
+
+  // Mecánicas exclusivas de Dash de Tsuki:
+  // 1) Carga "Desenvaine" (0.52s) garantizando el Corte Horizontal hacia el mouse.
+  // 2) Esquive Perfecto ("Paso del Cuervo"): esquivar al límite un proyectil/ataque/enemigo otorga crítico garantizado + hit-stop!
+  if (p.characterId === 'tsuki') {
+    p.dashSlashReadyTimer = 0.52;
+    spawnCrowFeathers(world, p.x, p.y, 4);
+
+    if (world.weaponLevels.has('katana')) {
+      const rem = world.weaponTimers.get('katana') ?? 0;
+      if (rem <= 0.58) {
+        world.weaponTimers.set('katana', 0);
+      }
+    }
+
+    if (p.perfectDodgeCooldown <= 0) {
+      let nearDanger = false;
+      for (const proj of world.projectiles) {
+        if (proj.fromEnemy && Math.hypot(proj.x - p.x, proj.y - p.y) <= proj.radius + 58) {
+          nearDanger = true;
+          break;
+        }
+      }
+      if (!nearDanger) {
+        for (const tg of world.telegraphs) {
+          if (tg.timer <= 0.45 && Math.hypot(tg.x - p.x, tg.y - p.y) <= tg.radius + 16) {
+            nearDanger = true;
+            break;
+          }
+        }
+      }
+      if (!nearDanger) {
+        for (const e of world.enemies) {
+          if (Math.hypot(e.x - p.x, e.y - p.y) <= e.radius + 46) {
+            nearDanger = true;
+            break;
+          }
+        }
+      }
+
+      if (nearDanger) {
+        p.perfectDodgeCooldown = 1.4;
+        p.guaranteedCritTimer = 2.5;
+        world.weaponTimers.set('katana', 0);
+        if (world.weaponLevels.has('shadow_clone')) {
+          const rem = world.weaponTimers.get('shadow_clone') ?? 0;
+          world.weaponTimers.set('shadow_clone', Math.max(0.05, rem - 2.0));
+        }
+        triggerHitStop(world, 0.075);
+        sound.playKatanaParry();
+        spawnCrowFeathers(world, p.x, p.y, 6);
+        world.shockwaves.push({
+          x: p.x,
+          y: p.y,
+          radius: 10,
+          maxRadius: 112,
+          life: 0.28,
+          maxLife: 0.28,
+          color: '#E03E48',
+        });
+        if (world.floatingTexts.length < 48) {
+          world.floatingTexts.push({
+            x: p.x,
+            y: p.y - 26,
+            text: '✦ PASO DEL CUERVO ✦',
+            color: '#FF8590',
+            life: 0.78,
+            maxLife: 0.78,
+            crit: true,
+          });
+        }
+      }
+    }
+  }
 
   const dashAngle = Math.atan2(p.dodgeDirY, p.dodgeDirX);
   const dodgeColor = getDodgeColor(world);
@@ -53,7 +132,7 @@ export function triggerPlayerDodge(
       vx: Math.cos(backAng) * spd,
       vy: Math.sin(backAng) * spd,
       size: 2.2 + Math.random() * 2.2,
-      color: dodgeColor,
+      color: p.characterId === 'tsuki' && i % 2 === 0 ? '#14151C' : dodgeColor,
       life: 0.18,
       maxLife: 0.18,
     });
@@ -65,10 +144,15 @@ export function updatePlayerTimersAndRegen(world: WorldState, dt: number): void 
   if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
   if (p.hurtFlashTimer > 0) p.hurtFlashTimer = Math.max(0, p.hurtFlashTimer - dt);
   if (world.shakeTime > 0) world.shakeTime = Math.max(0, world.shakeTime - dt);
+  if (world.hitStopCooldown > 0) world.hitStopCooldown = Math.max(0, world.hitStopCooldown - dt);
   if (p.attackAnimTimer > 0) p.attackAnimTimer = Math.max(0, p.attackAnimTimer - dt);
   if (p.spinAnimTimer > 0) p.spinAnimTimer = Math.max(0, p.spinAnimTimer - dt);
   if (p.dodgeTimer > 0) p.dodgeTimer = Math.max(0, p.dodgeTimer - dt);
   if (p.dodgeCooldown > 0) p.dodgeCooldown = Math.max(0, p.dodgeCooldown - dt);
+  if (p.dashSlashReadyTimer > 0) p.dashSlashReadyTimer = Math.max(0, p.dashSlashReadyTimer - dt);
+  if (p.perfectDodgeCooldown > 0) p.perfectDodgeCooldown = Math.max(0, p.perfectDodgeCooldown - dt);
+  if (p.guaranteedCritTimer > 0) p.guaranteedCritTimer = Math.max(0, p.guaranteedCritTimer - dt);
+  // Nota: `voidBladeTimer` se decrementa dentro de `updateTsukiSystems` para disparar el envaine + detonación de Cortes Latentes al llegar a 0.
 
   const chalice = world.passiveLevels.get('crimson_chalice') ?? 0;
   if (chalice > 0 && p.hp < p.maxHp) {
@@ -80,7 +164,9 @@ export function updatePlayerMovement(
   world: WorldState,
   dt: number,
   moveX: number,
-  moveY: number
+  moveY: number,
+  aimDirX?: number,
+  aimDirY?: number
 ): void {
   const p = world.player;
 
@@ -98,8 +184,13 @@ export function updatePlayerMovement(
       p.x = resolved.x;
       p.y = resolved.y;
     }
-    p.facingX = p.dodgeDirX;
-    p.facingY = p.dodgeDirY;
+    if (aimDirX !== undefined && aimDirY !== undefined) {
+      p.facingX = aimDirX;
+      p.facingY = aimDirY;
+    } else {
+      p.facingX = p.dodgeDirX;
+      p.facingY = p.dodgeDirY;
+    }
     p.isMoving = true;
 
     p.dodgeTrailTick -= dt;
@@ -132,6 +223,12 @@ export function updatePlayerMovement(
   p.vx += (targetVx - p.vx) * blend;
   p.vy += (targetVy - p.vy) * blend;
 
+  const hasMouseAim = aimDirX !== undefined && aimDirY !== undefined;
+  if (hasMouseAim) {
+    p.facingX = aimDirX;
+    p.facingY = aimDirY;
+  }
+
   const curSpeed = Math.hypot(p.vx, p.vy);
   p.isMoving = curSpeed > 14;
   if (curSpeed > 1) {
@@ -143,10 +240,19 @@ export function updatePlayerMovement(
       p.x = resolved.x;
       p.y = resolved.y;
     }
-    if (len > 0) {
+    if (!hasMouseAim && len > 0) {
       p.facingX = moveX / len;
       p.facingY = moveY / len;
     }
     p.walkAnim += dt * (curSpeed / Math.max(1, speed)) * 11.5;
+
+    // Plumas negras cayendo suavemente al correr con Tsuki
+    if (p.characterId === 'tsuki' && curSpeed > 60) {
+      p.featherTick -= dt;
+      if (p.featherTick <= 0) {
+        p.featherTick = p.voidBladeTimer > 0 ? 0.16 : 0.42;
+        spawnCrowFeathers(world, p.x, p.y, 1);
+      }
+    }
   }
 }

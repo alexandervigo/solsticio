@@ -47,7 +47,10 @@ export class DebugSandbox {
     p.skinId = getSkinDef(id, this.world.saveSnapshot?.selectedSkins?.[id]).id;
     p.maxHp = computeMaxHpForCharacter(this.world, id);
     p.hp = p.maxHp;
+    p.attackComboStep = 0;
+    p.attackAnimKind = 'normal';
 
+    this.world.shadowClones.length = 0;
     this.world.weaponLevels.clear();
     this.world.evolvedWeapons.clear();
     this.world.weaponTimers.clear();
@@ -93,6 +96,45 @@ export class DebugSandbox {
         evolved: false,
       });
       this.hooks.sound.playSlash(false);
+    } else if (p.characterId === 'tsuki') {
+      const isDashing = p.dodgeTimer > 0;
+      if (isDashing) {
+        p.attackAnimKind = 'dash_horizontal';
+        const dashLen = 175;
+        this.world.slashes.push({
+          x: p.x + Math.cos(angle) * (dashLen * 0.5),
+          y: p.y + Math.sin(angle) * (dashLen * 0.5),
+          angle,
+          radius: dashLen * 0.52,
+          arc: Math.PI,
+          life: 0.28,
+          maxLife: 0.28,
+          evolved: true,
+          followPlayer: false,
+          style: 'tsuki_dash',
+          outerColor: '#14151E',
+          innerColor: '#F0F6FF',
+        });
+        this.hooks.sound.playKatanaSlash(true, true);
+      } else {
+        p.attackAnimKind = 'down';
+        const reach = 138;
+        this.world.slashes.push({
+          x: p.x,
+          y: p.y,
+          angle,
+          radius: reach,
+          arc: Math.PI * 0.65,
+          life: 0.25,
+          maxLife: 0.25,
+          evolved: false,
+          followPlayer: false,
+          style: 'tsuki_down',
+          outerColor: '#14151E',
+          innerColor: '#E8F0FF',
+        });
+        this.hooks.sound.playKatanaSlash(false, false);
+      }
     } else if (p.characterId === 'kael') {
       const dist = 165;
       this.world.thrownFlasks.push({

@@ -393,3 +393,141 @@ export function createEventHorizonRimMaterial(): THREE.ShaderMaterial {
     `,
   });
 }
+
+/**
+ * Geometrías de media luna vertical aérea para el corte descendente de Tsuki:
+ * nace afilada sobre la cabeza, arquea limpiamente por arriba y cae en punta al suelo al frente.
+ * Coordenadas en X normalizadas [−0.22 .. 1.02] para escalar 1:1 con el alcance real (`reach`).
+ */
+export function createOverheadCrescentGeometries(): {
+  ink: THREE.ShapeGeometry;
+  edge: THREE.ShapeGeometry;
+  crimson: THREE.ShapeGeometry;
+} {
+  // 1. Arco principal de tinta negra (cuerpo amplio que se afina en ambas puntas)
+  const inkShape = new THREE.Shape();
+  inkShape.moveTo(-0.24, 2.22);
+  inkShape.bezierCurveTo(0.24, 2.98, 0.84, 2.42, 1.04, 0.14);
+  inkShape.bezierCurveTo(0.76, 1.82, 0.28, 2.34, -0.24, 2.22);
+  inkShape.closePath();
+
+  // 2. Filo exterior plateado lunar ultra afilado siguiendo la curvatura superior
+  const edgeShape = new THREE.Shape();
+  edgeShape.moveTo(-0.2, 2.26);
+  edgeShape.bezierCurveTo(0.25, 2.96, 0.84, 2.41, 1.05, 0.14);
+  edgeShape.bezierCurveTo(0.81, 2.16, 0.28, 2.68, -0.2, 2.26);
+  edgeShape.closePath();
+
+  // 3. Trazo fino de laca carmesí acompañando la curva interna del filo
+  const crimsonShape = new THREE.Shape();
+  crimsonShape.moveTo(-0.16, 2.23);
+  crimsonShape.bezierCurveTo(0.26, 2.74, 0.8, 2.22, 0.99, 0.28);
+  crimsonShape.bezierCurveTo(0.77, 1.98, 0.28, 2.48, -0.16, 2.23);
+  crimsonShape.closePath();
+
+  return {
+    ink: new THREE.ShapeGeometry(inkShape, 24),
+    edge: new THREE.ShapeGeometry(edgeShape, 24),
+    crimson: new THREE.ShapeGeometry(crimsonShape, 20),
+  };
+}
+
+/**
+ * Shader GLSL de Brecha Dimensional (estilo Musou no Hitotachi / Shogun Raiden):
+ * núcleo de vacío cósmico estrellado, bordes dentados con relámpagos índigo-plateados,
+ * destello central cortante y grietas de cristal que se fracturan antes de estallar.
+ */
+export function createDimensionalRiftMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    uniforms: {
+      uTime: { value: 0 },
+      uOpen: { value: 0 },
+      uShatter: { value: 0 },
+      uAlpha: { value: 0 },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uOpen;
+      uniform float uShatter;
+      uniform float uAlpha;
+      varying vec2 vUv;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+
+      float jag(float x, float t) {
+        return sin(x * 13.0 + t * 4.0) * 0.045
+             + sin(x * 29.0 - t * 6.5) * 0.022
+             + sin(x * 53.0 + t * 9.0) * 0.011;
+      }
+
+      void main() {
+        vec2 p = vUv * 2.0 - 1.0; // p.x: izq..der [-1,1], p.y: atrás..adelante [-1,1]
+        float ax = abs(p.x);
+        if (ax > 0.97) discard;
+
+        // Forma de MEDIA LUNA COLOSAL arqueada hacia adelante (+p.y) con puntas afiladas en los flancos
+        float archSpan = max(0.0, 1.0 - (p.x * p.x) / (0.95 * 0.95));
+        float taper = pow(archSpan, 1.12);
+        float outerArc = 0.78 - 1.38 * p.x * p.x;
+        float jagOut = jag(p.x * 1.15, uTime) * 0.85 * taper;
+        float jagIn = jag(p.x * 1.45 + 1.3, uTime * 1.15) * 0.95 * taper;
+
+        float thickness = (0.12 + 0.56 * uOpen) * taper;
+        float yOuter = outerArc + jagOut;
+        float yInner = outerArc - thickness + jagIn;
+        float yMid = 0.5 * (yOuter + yInner);
+        float halfH = max(0.008, 0.5 * (yOuter - yInner));
+        float dy = abs(p.y - yMid);
+
+        // 1. Núcleo de vacío abisal estrellado dentro de la media luna
+        float insideVoid = 1.0 - smoothstep(halfH * 0.82, halfH, dy);
+        vec2 starGrid = floor(vec2(p.x * 48.0 + uTime * 0.5, p.y * 28.0));
+        float starRnd = hash21(starGrid);
+        float star = step(0.962, starRnd) * (0.55 + 0.45 * sin(uTime * 8.0 + starRnd * 40.0));
+        float nebula = 0.5 + 0.5 * sin(p.x * 10.0 - uTime * 3.2 + sin(p.y * 12.0) * 1.5);
+        vec3 voidCol = vec3(0.015, 0.01, 0.05)
+                     + vec3(0.16, 0.08, 0.38) * nebula * 0.52
+                     + vec3(0.9, 0.95, 1.0) * star * 1.45;
+
+        // 2. Borde cortante eléctrico (filo exterior ultra brillante + borde interior índigo-violeta)
+        float distOut = abs(p.y - yOuter);
+        float distIn = abs(p.y - yInner);
+        float hotOuter = exp(-distOut * 34.0) * pow(archSpan, 0.55) * (0.85 + 0.65 * uOpen);
+        float hotInner = exp(-distIn * 30.0) * taper * (0.55 + 0.45 * uOpen);
+        float violetAura = (exp(-distOut * 9.5) + exp(-distIn * 11.0) * 0.72) * pow(archSpan, 0.45);
+        float centerArc = exp(-dy * 38.0) * taper * (1.15 - 0.5 * uShatter);
+
+        // 3. Grietas de cristal quebrándose hacia afuera cuando uShatter sube
+        float crackAngle = sin(p.x * 32.0 + p.y * 24.0) * cos(p.x * 18.0 - p.y * 26.0);
+        float shatterVeins = smoothstep(0.91, 0.99, abs(crackAngle))
+                           * exp(-dy * 4.2)
+                           * taper
+                           * uShatter * 1.55;
+
+        vec3 rimCol = vec3(0.54, 0.46, 1.0) * violetAura * 1.25
+                    + vec3(0.78, 0.16, 0.3) * violetAura * 0.28
+                    + vec3(0.96, 0.98, 1.0) * (hotOuter * 1.7 + hotInner * 1.15 + centerArc * 1.15 + shatterVeins);
+
+        vec3 finalCol = mix(rimCol, voidCol + rimCol * 0.55, insideVoid);
+        float mask = clamp(insideVoid * 0.96 + hotOuter + hotInner * 0.85 + violetAura * 0.68 + centerArc + shatterVeins, 0.0, 1.0);
+        if (mask < 0.015) discard;
+
+        gl_FragColor = vec4(finalCol, mask * uAlpha);
+      }
+    `,
+  });
+}

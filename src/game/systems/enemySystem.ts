@@ -367,7 +367,8 @@ export function updateEnemies(
       e.vx *= drag;
       e.vy *= drag;
     } else {
-      const moveFactor = e.kind === 'cultist' && dist < 240 ? 0.35 : 1;
+      const slowFactor = e.slowTimer && e.slowTimer > 0 ? 0.55 : 1;
+      const moveFactor = (e.kind === 'cultist' && dist < 240 ? 0.35 : 1) * slowFactor;
       const nx = e.x + ((dx / dist) * e.speed * moveFactor + e.vx) * dt;
       const ny = e.y + ((dy / dist) * e.speed * moveFactor + e.vy) * dt;
       const isFloating = e.kind === 'wisp' || e.kind === 'wraith';

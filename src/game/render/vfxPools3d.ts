@@ -2,9 +2,11 @@ import * as THREE from 'three';
 import type { SharedMaterials } from './materials3d';
 import {
   createCrystalHeartGeometry,
+  createDimensionalRiftMaterial,
   createEventHorizonRimMaterial,
   createFlameWispTexture,
   createGothicCoinGeometry,
+  createOverheadCrescentGeometries,
   createShockwaveTexture,
   createSlashArcTexture,
   createTrailStreakTexture,
@@ -68,6 +70,7 @@ export class VfxPools3D {
   private readonly vortexRingGeo = new THREE.TorusGeometry(0.95, 0.04, 8, 28);
   private readonly beamCylGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 12, 1, true);
   private readonly goldenWaveGeo = new THREE.RingGeometry(0.55, 1.0, 20, 1, -Math.PI * 0.42, Math.PI * 0.84);
+  private readonly overheadCrescentGeos = createOverheadCrescentGeometries();
 
   private readonly crystalHeartMat = new THREE.MeshStandardMaterial({
     color: 0xff2b4a,
@@ -99,7 +102,14 @@ export class VfxPools3D {
   private readonly beamPool: THREE.Group[] = [];
   private readonly vortexPool: THREE.Group[] = [];
   private readonly alchemySealPool: THREE.Mesh[] = [];
+  private readonly shadowClonePool: THREE.Group[] = [];
+  private readonly ashFlamePool: THREE.Group[] = [];
+  private readonly oniExposedPool: THREE.Group[] = [];
+  private readonly voidCutPool: THREE.Group[] = [];
   private readonly dashStreakPool: THREE.Mesh[] = [];
+  private readonly groundScarPool: THREE.Group[] = [];
+  private readonly crowFeatherPool: THREE.Mesh[] = [];
+  private readonly lanternWispGroup: THREE.Group;
   private readonly orbPool: THREE.Group[] = [];
   private readonly flaskPool: THREE.Group[] = [];
   private readonly brazierPool: THREE.Group[] = [];
@@ -108,6 +118,7 @@ export class VfxPools3D {
   private readonly wavePool: THREE.Mesh[] = [];
   private readonly boltPool: THREE.Group[] = [];
   private readonly slashPool: THREE.Group[] = [];
+  private readonly tsukiDownPool: THREE.Group[] = [];
 
   // InstancedMeshes de alto rendimiento para gemas XP y chispas (3 + 1 draw calls en vez de 200+)
   private readonly gemShardIM: THREE.InstancedMesh;
@@ -121,6 +132,7 @@ export class VfxPools3D {
   private readonly ultAuraGroup: THREE.Group;
   private readonly ultScytheGroup: THREE.Group;
   private readonly ultAtomicGroup: THREE.Group;
+  private readonly ultDimensionGroup: THREE.Group;
   private readonly ultAlchemyMesh: THREE.Mesh;
   private readonly heavenlyScythePool: THREE.Group[] = [];
   private readonly sacredScytheGeos: {
@@ -139,10 +151,12 @@ export class VfxPools3D {
   private readonly ownedMaterials: THREE.Material[] = [];
   private readonly ownedGeometries: THREE.BufferGeometry[] = [];
 
-  // Buffers reutilizables para separar proyectiles sin asignar arrays por frame
+  // Buffers reutilizables para separar proyectiles y tajos sin asignar arrays por frame
   private readonly normalProjs: RenderState3D['projectiles'] = [];
   private readonly energyProjs: RenderState3D['projectiles'] = [];
   private readonly waveProjs: RenderState3D['projectiles'] = [];
+  private readonly normalSlashes: RenderState3D['slashes'] = [];
+  private readonly downSlashes: RenderState3D['slashes'] = [];
 
   constructor(
     scene: THREE.Scene,
@@ -246,6 +260,10 @@ export class VfxPools3D {
     this.ultAtomicGroup.visible = false;
     this.scene.add(this.ultAtomicGroup);
 
+    this.ultDimensionGroup = this.createDimensionalRiftGroup();
+    this.ultDimensionGroup.visible = false;
+    this.scene.add(this.ultDimensionGroup);
+
     const ultAlchemyGeo = this.trackGeo(new THREE.PlaneGeometry(2.2, 2.2));
     this.ultAlchemyMesh = new THREE.Mesh(
       ultAlchemyGeo,
@@ -273,6 +291,11 @@ export class VfxPools3D {
     this.bossArenaRingGroup = this.buildBossArenaRingGroup();
     this.bossArenaRingGroup.visible = false;
     this.scene.add(this.bossArenaRingGroup);
+
+    // Brasas ámbar orbitando a Tsuki cuando Farol de Ánimas está equipado (progresión visual en la silueta)
+    this.lanternWispGroup = this.buildLanternWispGroup();
+    this.lanternWispGroup.visible = false;
+    this.scene.add(this.lanternWispGroup);
   }
 
   public sync(state: RenderState3D, px: number, pz: number): void {
@@ -297,7 +320,14 @@ export class VfxPools3D {
     this.syncBolts(state);
     this.syncVortices(state);
     this.syncAlchemySeals(state);
+    this.syncShadowClones(state);
+    this.syncAshFlames(state);
+    this.syncOniExposed(state);
+    this.syncVoidCutThreads(state);
+    this.syncLanternWisps(state, px, pz);
     this.syncDashStreaks(state);
+    this.syncGroundScars(state);
+    this.syncCrowFeathers(state);
     this.syncSparks(state);
   }
 
@@ -401,7 +431,93 @@ export class VfxPools3D {
   }
 
   private syncSlashes(state: RenderState3D): void {
-    this.syncPool(this.slashPool, state.slashes.length, () => {
+    this.normalSlashes.length = 0;
+    this.downSlashes.length = 0;
+    for (let i = 0; i < state.slashes.length; i++) {
+      const sl = state.slashes[i];
+      if (sl.style === 'tsuki_down') this.downSlashes.push(sl);
+      else this.normalSlashes.push(sl);
+    }
+
+    // 1. Media luna vertical aérea dedicada para el corte descendente de Tsuki (arquea por arriba de la cabeza y cae al suelo)
+    this.syncPool(this.tsukiDownPool, this.downSlashes.length, () => {
+      const grp = new THREE.Group();
+      const pivot = new THREE.Group();
+
+      const inkMat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0x10121b,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.9,
+          depthWrite: false,
+        })
+      );
+      const crimsonMat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0xb0242c,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.78,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      const edgeMat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0xf4f9ff,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.98,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+
+      const inkMesh = new THREE.Mesh(this.overheadCrescentGeos.ink, inkMat);
+      const crimsonMesh = new THREE.Mesh(this.overheadCrescentGeos.crimson, crimsonMat);
+      crimsonMesh.position.z = 0.015;
+      const edgeMesh = new THREE.Mesh(this.overheadCrescentGeos.edge, edgeMat);
+      edgeMesh.position.z = 0.03;
+      // Segunda cara espejo para máxima visibilidad desde cualquier ángulo de cámara
+      const edgeBack = new THREE.Mesh(this.overheadCrescentGeos.edge, edgeMat);
+      edgeBack.position.z = -0.025;
+
+      pivot.add(inkMesh, crimsonMesh, edgeMesh, edgeBack);
+      grp.add(pivot);
+      grp.userData = { pivot, inkMat, crimsonMat, edgeMat };
+      this.scene.add(grp);
+      return grp;
+    });
+
+    this.downSlashes.forEach((s, i) => {
+      const grp = this.tsukiDownPool[i];
+      const pivot = grp.userData.pivot as THREE.Group;
+      const inkMat = grp.userData.inkMat as THREE.MeshBasicMaterial;
+      const crimsonMat = grp.userData.crimsonMat as THREE.MeshBasicMaterial;
+      const edgeMat = grp.userData.edgeMat as THREE.MeshBasicMaterial;
+
+      const t = 1 - s.alpha;
+      const whip = 1 - Math.pow(1 - Math.min(1, t * 1.45), 3);
+      const reach3d = Math.max(2.4, s.radius * WORLD_SCALE);
+
+      grp.position.set(s.x * WORLD_SCALE, 0, s.y * WORLD_SCALE);
+      grp.rotation.set(0, -s.angle, 0);
+      // Inclinación ligera (13°) para leerse siempre nítida desde cámara isométrica, y latigazo rápido hacia abajo
+      pivot.rotation.set(0.23, 0, 0.28 - whip * 0.36);
+      const stretchX = reach3d * (0.9 + whip * 0.14);
+      const heightY = Math.max(0.95, Math.min(1.24, reach3d * 0.33));
+      pivot.scale.set(stretchX, heightY, 1);
+
+      const fade = Math.min(1, s.alpha * 1.25);
+      inkMat.opacity = fade * 0.88;
+      crimsonMat.opacity = fade * (s.evolved ? 0.9 : 0.68);
+      if (s.innerColor) edgeMat.color.set(s.innerColor);
+      edgeMat.opacity = fade * 0.98;
+    });
+
+    // 2. Tajos horizontales / circulares (Vaelen, dash horizontal de Tsuki, giro 360° de Sombra del Ronin)
+    this.syncPool(this.slashPool, this.normalSlashes.length, () => {
       const grp = new THREE.Group();
       const outer = new THREE.Mesh(
         this.slashPlaneGeo,
@@ -440,25 +556,44 @@ export class VfxPools3D {
       return grp;
     });
 
-    state.slashes.forEach((s, i) => {
+    this.normalSlashes.forEach((s, i) => {
       const grp = this.slashPool[i];
       const outer = grp.children[0] as THREE.Mesh;
       const inner = grp.children[1] as THREE.Mesh;
       const oMat = outer.material as THREE.MeshBasicMaterial;
       const iMat = inner.material as THREE.MeshBasicMaterial;
-      const targetTex = s.evolved ? this.slashFullTex : this.slashArcTex;
+      const targetTex = s.evolved || s.style === 'tsuki_spin' ? this.slashFullTex : this.slashArcTex;
       if (oMat.map !== targetTex) {
         oMat.map = targetTex;
         iMat.map = targetTex;
       }
       grp.position.set(s.x * WORLD_SCALE, 1.05, s.y * WORLD_SCALE);
-      const expand = 0.86 + (1 - s.alpha) * 0.28;
+      const expand = 0.88 + (1 - s.alpha) * 0.22;
       const r = s.radius * WORLD_SCALE * expand;
-      grp.scale.set(r, 1, r);
-      grp.rotation.y = -s.angle;
-      oMat.opacity = Math.max(0, s.alpha * 0.88);
-      oMat.color.setHex(s.evolved ? 0xffbf52 : 0xd99034);
-      iMat.opacity = Math.max(0, s.alpha * 0.96);
+      grp.rotation.order = 'YXZ';
+      grp.rotation.set(0, -s.angle, 0);
+      if (s.style === 'tsuki_dash') {
+        grp.position.y = 0.96;
+        grp.scale.set(r * 1.04, 1, r * 0.56);
+      } else if (s.style === 'tsuki_spin') {
+        grp.position.y = 0.92;
+        grp.rotation.y = -s.angle + (1 - s.alpha) * 5.2;
+        grp.scale.set(r * 0.96, 1, r * 0.96);
+      } else {
+        grp.scale.set(r, 1, r);
+      }
+      oMat.opacity = Math.max(0, s.alpha * 0.92);
+      if (s.outerColor) {
+        oMat.color.set(s.outerColor);
+      } else {
+        oMat.color.setHex(s.evolved ? 0xffbf52 : 0xd99034);
+      }
+      if (s.innerColor) {
+        iMat.color.set(s.innerColor);
+      } else {
+        iMat.color.setHex(0xfff8eb);
+      }
+      iMat.opacity = Math.max(0, s.alpha * 0.98);
     });
   }
 
@@ -471,7 +606,8 @@ export class VfxPools3D {
     } else if (state.slashes.length > 0) {
       const s = state.slashes[0];
       this.fxLight.position.set(s.x * WORLD_SCALE, 1.8, s.y * WORLD_SCALE);
-      this.fxLight.color.setHex(0xf0a848);
+      if (s.innerColor) this.fxLight.color.set(s.innerColor);
+      else this.fxLight.color.setHex(0xf0a848);
       this.fxLight.intensity = s.alpha * 18;
     } else if (state.shockwaves.length > 0) {
       const w = state.shockwaves[0];
@@ -736,8 +872,17 @@ export class VfxPools3D {
       grp.scale.set(len3d, Math.max(0.08, w3d), Math.max(0.08, w3d));
       const outer = grp.children[0] as THREE.Mesh;
       const core = grp.children[1] as THREE.Mesh;
-      (outer.material as THREE.MeshBasicMaterial).color.setHex(b.evolved ? 0xffcf60 : 0x56f0d2);
-      (outer.material as THREE.MeshBasicMaterial).opacity = b.alpha * 0.68;
+      if (b.colorOuter) {
+        (outer.material as THREE.MeshBasicMaterial).color.set(b.colorOuter);
+      } else {
+        (outer.material as THREE.MeshBasicMaterial).color.setHex(b.evolved ? 0xffcf60 : 0x56f0d2);
+      }
+      if (b.colorCore) {
+        (core.material as THREE.MeshBasicMaterial).color.set(b.colorCore);
+      } else {
+        (core.material as THREE.MeshBasicMaterial).color.setHex(0xf2fffb);
+      }
+      (outer.material as THREE.MeshBasicMaterial).opacity = b.alpha * 0.72;
       (core.material as THREE.MeshBasicMaterial).opacity = b.alpha;
     });
   }
@@ -1607,10 +1752,18 @@ export class VfxPools3D {
       this.ultAuraGroup.visible = false;
       this.ultScytheGroup.visible = false;
       this.ultAtomicGroup.visible = false;
+      this.ultDimensionGroup.visible = false;
       this.ultAlchemyMesh.visible = false;
       return;
     }
-    const uColor = ult.characterId === 'lyra' ? 0x34d399 : ult.characterId === 'kael' ? 0xe63c3e : 0xfde68a;
+    const uColor =
+      ult.characterId === 'lyra'
+        ? 0x34d399
+        : ult.characterId === 'kael'
+          ? 0xe63c3e
+          : ult.characterId === 'tsuki'
+            ? 0xdce4f2
+            : 0xfde68a;
     const auraAlpha = !ult.detonated ? Math.sin(Math.min(1, ult.progress / 0.44) * Math.PI) : Math.max(0, 1 - (ult.progress - 0.44) / 0.24);
     this.ultAuraGroup.visible = auraAlpha > 0.02;
     if (this.ultAuraGroup.visible) {
@@ -1710,6 +1863,122 @@ export class VfxPools3D {
       this.ultAlchemyMesh.rotation.z = state.elapsed * 0.9;
       const fade = kaelRel > 0.6 ? Math.max(0, 1 - (kaelRel - 0.6) / 0.4) : 1;
       (this.ultAlchemyMesh.material as THREE.MeshBasicMaterial).opacity = fade * 0.92;
+    }
+
+    // Tsuki — Corte Dimensional (estilo Shogun Raiden):
+    // - Carga (`drawPivot`): sigue a Tsuki con halo eclipse + destello estelar en el pecho.
+    // - Detonación (`riftWorldPivot`): QUEDA ANCLADA EN EL MUNDO (independiente del personaje y cámara),
+    //   abriendo una brecha horizontal ANCHA de lado a lado frente a ella!
+    this.ultDimensionGroup.visible = ult.characterId === 'tsuki' && ult.progress > 0.01 && ult.progress < 0.97;
+    if (this.ultDimensionGroup.visible) {
+      const p = ult.progress;
+      const drawPivot = this.ultDimensionGroup.userData.drawPivot as THREE.Group;
+      const riftWorldPivot = this.ultDimensionGroup.userData.riftWorldPivot as THREE.Group;
+      const chakraHalo = this.ultDimensionGroup.userData.chakraHalo as THREE.Group;
+      const drawFlare = this.ultDimensionGroup.userData.drawFlare as THREE.Sprite;
+      const drawCrossH = this.ultDimensionGroup.userData.drawCrossH as THREE.Mesh;
+      const drawCrossV = this.ultDimensionGroup.userData.drawCrossV as THREE.Mesh;
+      const cutFlashMesh = this.ultDimensionGroup.userData.cutFlashMesh as THREE.Mesh;
+      const cutFlashMat = this.ultDimensionGroup.userData.cutFlashMat as THREE.MeshBasicMaterial;
+      const riftMesh = this.ultDimensionGroup.userData.riftMesh as THREE.Mesh;
+      const groundRiftMesh = this.ultDimensionGroup.userData.groundRiftMesh as THREE.Mesh;
+      const riftMat = this.ultDimensionGroup.userData.riftMat as THREE.ShaderMaterial;
+      const groundRiftMat = this.ultDimensionGroup.userData.groundRiftMat as THREE.ShaderMaterial;
+      const shards = this.ultDimensionGroup.userData.shards as Array<{
+        mesh: THREE.Mesh;
+        baseX: number;
+        baseY: number;
+        baseZ: number;
+        vx: number;
+        vy: number;
+        vz: number;
+        rotSpeed: number;
+        baseScale: number;
+      }>;
+      const shardMat = this.ultDimensionGroup.userData.shardMat as THREE.MeshBasicMaterial;
+      const shardEdgeMat = this.ultDimensionGroup.userData.shardEdgeMat as THREE.MeshBasicMaterial;
+      const haloMat = this.ultDimensionGroup.userData.haloMat as THREE.MeshBasicMaterial;
+
+      // Grupo raíz siempre en el origen del mundo (0,0,0) para que cada sub-pivote maneje su espacio
+      this.ultDimensionGroup.position.set(0, 0, 0);
+      this.ultDimensionGroup.rotation.set(0, 0, 0);
+
+      if (!ult.detonated) {
+        const chargeT = Math.min(1, p / 0.34);
+        const ease = 1 - Math.pow(1 - chargeT, 2.5);
+        drawPivot.visible = true;
+        riftWorldPivot.visible = false;
+        drawPivot.position.set(px, 0, pz);
+        drawPivot.rotation.y = -ult.facingAngle;
+
+        chakraHalo.rotation.z = state.elapsed * 2.2;
+        chakraHalo.scale.setScalar(0.35 + ease * 0.95);
+        haloMat.opacity = Math.sin(chargeT * Math.PI) * 0.88 + chargeT * 0.2;
+
+        const peak = chargeT > 0.72 ? (chargeT - 0.72) / 0.28 : 0;
+        const flareScale = 0.8 + ease * 2.4 + peak * 3.2;
+        drawFlare.scale.set(flareScale, flareScale, 1);
+        (drawFlare.material as THREE.SpriteMaterial).opacity = Math.min(1, 0.3 + chargeT * 0.75);
+        drawCrossH.scale.set(0.6 + ease * 3.8 + peak * 6.5, 0.14 + peak * 0.22, 1);
+        drawCrossV.scale.set(0.14 + peak * 0.22, 0.5 + ease * 2.6 + peak * 2.4, 1);
+        (drawCrossH.material as THREE.MeshBasicMaterial).opacity = Math.min(1, 0.35 + chargeT * 0.65);
+      } else {
+        drawPivot.visible = false;
+        riftWorldPivot.visible = true;
+        // ANCLAJE FIJO EN COORDENADAS DEL MUNDO (nunca sigue al personaje ni al mouse al moverse)
+        riftWorldPivot.position.set(ult.anchorX * WORLD_SCALE, 0, ult.anchorY * WORLD_SCALE);
+        riftWorldPivot.rotation.y = -ult.anchorAngle;
+
+        const postP = Math.max(0, Math.min(1, (p - 0.34) / 0.63));
+        const openEase = 1 - Math.pow(1 - Math.min(1, postP / 0.14), 3);
+        const shatterT = postP > 0.25 ? Math.min(1, (postP - 0.25) / 0.72) : 0;
+        const fade = postP > 0.68 ? Math.max(0, 1 - (postP - 0.68) / 0.32) : 1;
+
+        // Destello cortante en media luna al momento exacto del impacto
+        const flashLife = Math.max(0, 1 - postP / 0.18);
+        cutFlashMesh.visible = flashLife > 0.01;
+        if (cutFlashMesh.visible) {
+          const fScale = 0.65 + (1 - flashLife) * 0.65;
+          cutFlashMesh.scale.set(fScale, fScale, 1);
+          cutFlashMat.opacity = flashLife * 0.95;
+        }
+
+        // Shader GLSL de brecha cósmica en MEDIA LUNA frente a Tsuki (aérea + cicatriz en suelo)
+        riftMat.uniforms.uTime.value = state.elapsed;
+        riftMat.uniforms.uOpen.value = openEase * (1 - shatterT * 0.32);
+        riftMat.uniforms.uShatter.value = shatterT;
+        riftMat.uniforms.uAlpha.value = fade;
+        const rScale = 0.55 + openEase * 0.5;
+        riftMesh.scale.set(rScale, rScale, 1);
+
+        groundRiftMat.uniforms.uTime.value = state.elapsed * 1.1;
+        groundRiftMat.uniforms.uOpen.value = openEase * 0.78 * (1 - shatterT * 0.3);
+        groundRiftMat.uniforms.uShatter.value = shatterT;
+        groundRiftMat.uniforms.uAlpha.value = fade * 0.62;
+        groundRiftMesh.scale.set(rScale, rScale, 1);
+
+        // 24 fragmentos de cristal a lo ancho de la brecha horizontal, estallando hacia afuera en 3D
+        shardMat.opacity = fade * 0.9;
+        shardEdgeMat.opacity = fade * 0.98;
+        const fly = shatterT * shatterT;
+        for (let k = 0; k < shards.length; k++) {
+          const sh = shards[k];
+          sh.mesh.visible = true;
+          const hover = Math.sin(state.elapsed * 7 + k) * 0.08 * (1 - shatterT);
+          sh.mesh.position.set(
+            sh.baseX + sh.vx * fly * 5.2,
+            sh.baseY + hover + sh.vy * fly * 3.4,
+            sh.baseZ + sh.vz * fly * 5.6
+          );
+          sh.mesh.rotation.set(
+            sh.rotSpeed * (0.35 + fly * 6.0),
+            sh.rotSpeed * 1.4 * (0.25 + fly * 5.2),
+            sh.rotSpeed * 0.9
+          );
+          const sc = sh.baseScale * (0.45 + openEase * 0.65) * (1 - shatterT * 0.32);
+          sh.mesh.scale.set(sc * 1.45, sc * 0.78, sc * 0.16);
+        }
+      }
     }
   }
 
@@ -2228,6 +2497,185 @@ export class VfxPools3D {
     return grp;
   }
 
+  /** Crea el conjunto cinematográfico GLSL de Corte Dimensional para Tsuki (estilo Shogun Raiden) */
+  private createDimensionalRiftGroup(): THREE.Group {
+    const grp = new THREE.Group();
+    const drawPivot = new THREE.Group();
+    const riftWorldPivot = new THREE.Group();
+    grp.add(drawPivot, riftWorldPivot);
+
+    // 1. Halo de Eclipse / Chakra detrás de los hombros de Tsuki durante la carga
+    const chakraHalo = new THREE.Group();
+    chakraHalo.position.set(-0.32, 1.72, 0);
+    chakraHalo.rotation.y = Math.PI * 0.5;
+    const haloMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xa5b4fc,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    const outerHalo = new THREE.Mesh(this.trackGeo(new THREE.RingGeometry(1.12, 1.24, 36)), haloMat);
+    const innerHalo = new THREE.Mesh(this.trackGeo(new THREE.RingGeometry(0.84, 0.9, 32)), haloMat);
+    chakraHalo.add(outerHalo, innerHalo);
+    const tickGeo = this.trackGeo(new THREE.PlaneGeometry(0.08, 0.32));
+    for (let t = 0; t < 8; t++) {
+      const a = (t / 8) * Math.PI * 2;
+      const tick = new THREE.Mesh(tickGeo, haloMat);
+      tick.position.set(Math.cos(a) * 1.32, Math.sin(a) * 1.32, 0);
+      tick.rotation.z = a + Math.PI * 0.5;
+      chakraHalo.add(tick);
+    }
+    drawPivot.add(chakraHalo);
+
+    // 2. Destello estelar en cruz de 4 puntas en el pecho al desenvainar la katana
+    const drawFlare = new THREE.Sprite(
+      this.trackMat(
+        new THREE.SpriteMaterial({
+          map: this.glowTex,
+          color: 0xe0e7ff,
+          transparent: true,
+          opacity: 0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      )
+    );
+    drawFlare.position.set(0.36, 1.56, 0);
+    const crossMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        map: this.glowTex,
+        color: 0xf8faff,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    const crossGeo = this.trackGeo(new THREE.PlaneGeometry(1, 1));
+    const drawCrossH = new THREE.Mesh(crossGeo, crossMat);
+    drawCrossH.position.set(0.36, 1.56, 0);
+    drawCrossH.rotation.y = Math.PI * 0.5;
+    const drawCrossV = new THREE.Mesh(crossGeo, crossMat);
+    drawCrossV.position.set(0.36, 1.56, 0);
+    drawCrossV.rotation.y = Math.PI * 0.5;
+    drawPivot.add(drawFlare, drawCrossH, drawCrossV);
+
+    // 3. Destello inicial en media luna frente a Tsuki (en espacio del mundo)
+    const cutFlashMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        map: this.slashArcTex,
+        color: 0xe8eeff,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    const cutFlashMesh = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(22, 22)), cutFlashMat);
+    cutFlashMesh.position.set(2.4, 1.48, 0);
+    cutFlashMesh.rotation.x = -Math.PI * 0.5;
+    riftWorldPivot.add(cutFlashMesh);
+
+    // 4. Brecha Cósmica GLSL en forma de MEDIA LUNA arqueada hacia adelante (+X) frente a Tsuki
+    const riftMat = this.trackMat(createDimensionalRiftMaterial());
+    const riftMesh = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(25, 14.5)), riftMat);
+    riftMesh.position.set(5.4, 1.38, 0);
+    riftMesh.rotation.order = 'YXZ';
+    riftMesh.rotation.set(-Math.PI * 0.5, -Math.PI * 0.5, 0);
+
+    // 5. Cicatriz abisal GLSL en media luna proyectada en el suelo debajo del corte
+    const groundRiftMat = this.trackMat(createDimensionalRiftMaterial());
+    const groundRiftMesh = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(25, 14.5)), groundRiftMat);
+    groundRiftMesh.position.set(5.4, 0.08, 0);
+    groundRiftMesh.rotation.order = 'YXZ';
+    groundRiftMesh.rotation.set(-Math.PI * 0.5, -Math.PI * 0.5, 0);
+    riftWorldPivot.add(groundRiftMesh, riftMesh);
+
+    // 6. 24 fragmentos de cristal distribuidos siguiendo la curva EXACTA de la media luna (0 GC)
+    const shardGeo = this.trackGeo(new THREE.OctahedronGeometry(0.45, 0));
+    const shardMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x060512,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    const shardEdgeMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xc7d2fe,
+        wireframe: true,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    const shards: Array<{
+      mesh: THREE.Mesh;
+      baseX: number;
+      baseY: number;
+      baseZ: number;
+      vx: number;
+      vy: number;
+      vz: number;
+      rotSpeed: number;
+      baseScale: number;
+    }> = [];
+    for (let k = 0; k < 24; k++) {
+      const mesh = new THREE.Mesh(shardGeo, shardMat);
+      const wire = new THREE.Mesh(shardGeo, shardEdgeMat);
+      wire.scale.setScalar(1.07);
+      mesh.add(wire);
+      const u = k / 23; // 0..1 a lo largo del arco de la media luna
+      const pxNorm = (u * 2 - 1) * 0.88;
+      const baseZ = pxNorm * 11.4;
+      const arcOuterY = 0.52 - 1.32 * pxNorm * pxNorm;
+      const radialOff = (k % 2 === 0 ? 1 : -1) * (0.24 + (k % 3) * 0.25);
+      const baseX = 5.4 + arcOuterY * 7.1 + radialOff;
+      const baseY = 0.85 + (k % 4) * 0.42;
+      riftWorldPivot.add(mesh);
+      shards.push({
+        mesh,
+        baseX,
+        baseY,
+        baseZ,
+        vx: 1.05 + (1 - pxNorm * pxNorm) * 0.9,
+        vy: 0.36 + (k % 4) * 0.3,
+        vz: pxNorm * 2.2,
+        rotSpeed: (k % 2 === 0 ? 1 : -1) * (1.5 + (k % 5) * 0.45),
+        baseScale: 0.52 + (k % 4) * 0.24,
+      });
+    }
+
+    grp.userData = {
+      drawPivot,
+      riftWorldPivot,
+      chakraHalo,
+      haloMat,
+      drawFlare,
+      drawCrossH,
+      drawCrossV,
+      cutFlashMesh,
+      cutFlashMat,
+      riftMesh,
+      groundRiftMesh,
+      riftMat,
+      groundRiftMat,
+      shards,
+      shardMat,
+      shardEdgeMat,
+    };
+    return grp;
+  }
+
   private syncVortices(state: RenderState3D): void {
     this.syncPool(this.vortexPool, state.vortices.length, () => {
       const grp = new THREE.Group();
@@ -2342,6 +2790,260 @@ export class VfxPools3D {
     });
   }
 
+  private syncShadowClones(state: RenderState3D): void {
+    this.syncPool(this.shadowClonePool, state.shadowClones.length, () => {
+      const grp = new THREE.Group();
+
+      const bodyMat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0x121520,
+          transparent: true,
+          opacity: 0.76,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        })
+      );
+      const rimMat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0xdce4f2,
+          transparent: true,
+          opacity: 0.82,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        })
+      );
+
+      // Silueta espectral de Ronin (túnica de humo + kasa cónico + katana plateada + anillo en el suelo)
+      const cloak = new THREE.Mesh(this.trackGeo(new THREE.ConeGeometry(0.46, 1.52, 12)), bodyMat);
+      cloak.position.y = 0.78;
+      const kasa = new THREE.Mesh(this.trackGeo(new THREE.ConeGeometry(0.68, 0.34, 16)), bodyMat);
+      kasa.position.y = 1.68;
+      const kasaRim = new THREE.Mesh(this.trackGeo(new THREE.TorusGeometry(0.66, 0.022, 6, 20)), rimMat);
+      kasaRim.rotation.x = Math.PI * 0.5;
+      kasaRim.position.y = 1.54;
+      const blade = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.035, 0.03, 1.25)), rimMat);
+      blade.position.set(0.32, 0.96, 0.42);
+      blade.rotation.set(0.2, 0.35, 0.15);
+      const ring = new THREE.Mesh(this.trackGeo(new THREE.RingGeometry(0.55, 0.72, 20)), rimMat);
+      ring.rotation.x = -Math.PI * 0.5;
+      ring.position.y = 0.05;
+
+      grp.add(cloak, kasa, kasaRim, blade, ring);
+      grp.userData = { bodyMat, rimMat, blade };
+      this.scene.add(grp);
+      return grp;
+    });
+
+    state.shadowClones.forEach((c, i) => {
+      const grp = this.shadowClonePool[i];
+      grp.position.set(
+        c.x * WORLD_SCALE,
+        Math.sin(state.elapsed * 5 + i * 2) * 0.05,
+        c.y * WORLD_SCALE
+      );
+      grp.rotation.y = Math.atan2(Math.cos(c.angle), Math.sin(c.angle));
+      const bodyMat = grp.userData.bodyMat as THREE.MeshBasicMaterial;
+      const rimMat = grp.userData.rimMat as THREE.MeshBasicMaterial;
+      const blade = grp.userData.blade as THREE.Mesh;
+      // Al girar en su ataque circular, extiende horizontalmente la katana
+      if (c.spinning) {
+        blade.position.set(0.75, 0.95, 0.15);
+        blade.rotation.set(0, Math.PI * 0.5, 0);
+        blade.scale.set(1.2, 1.2, 1.35);
+      } else {
+        blade.position.set(0.32, 0.96, 0.42);
+        blade.rotation.set(0.2, 0.35, 0.15);
+        blade.scale.set(1, 1, 1);
+      }
+      bodyMat.opacity = c.alpha * 0.8;
+      rimMat.color.setHex(c.evolved ? 0xe04856 : 0xdce4f2);
+      rimMat.opacity = c.alpha * 0.88;
+    });
+  }
+
+  /** Llamas espirituales 3D flotando sobre la cabeza de enemigos marcados por Farol de Ánimas */
+  private syncAshFlames(state: RenderState3D): void {
+    let markedCount = 0;
+    for (let i = 0; i < state.enemies.length; i++) {
+      if (state.enemies[i].ashMarked) markedCount++;
+    }
+
+    this.syncPool(this.ashFlamePool, markedCount, () => {
+      const grp = new THREE.Group();
+      const outerMat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0xff7b1c,
+          transparent: true,
+          opacity: 0.9,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      const coreMat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0xfff0b3,
+          transparent: true,
+          opacity: 0.96,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      const outerCone = new THREE.Mesh(this.trackGeo(new THREE.ConeGeometry(0.18, 0.52, 7)), outerMat);
+      outerCone.position.y = 0.24;
+      const baseBulb = new THREE.Mesh(this.trackGeo(new THREE.SphereGeometry(0.16, 10, 8)), outerMat);
+      baseBulb.position.y = 0.08;
+      const innerCore = new THREE.Mesh(this.trackGeo(new THREE.ConeGeometry(0.095, 0.34, 6)), coreMat);
+      innerCore.position.y = 0.18;
+      const halo = new THREE.Sprite(
+        this.trackMat(
+          new THREE.SpriteMaterial({
+            map: this.glowTex,
+            color: 0xff9d3b,
+            transparent: true,
+            opacity: 0.72,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
+        )
+      );
+      halo.position.y = 0.18;
+      halo.scale.set(0.95, 1.1, 1);
+
+      grp.add(outerCone, baseBulb, innerCore, halo);
+      grp.userData = { outerMat, haloMat: halo.material as THREE.SpriteMaterial };
+      this.scene.add(grp);
+      return grp;
+    });
+
+    let slot = 0;
+    for (let i = 0; i < state.enemies.length; i++) {
+      const e = state.enemies[i];
+      if (!e.ashMarked) continue;
+      const grp = this.ashFlamePool[slot++];
+      const headH = e.kind === 'boss' ? 4.8 : e.kind === 'miniboss' || e.kind === 'golem' ? 2.85 : 2.18;
+      const flick = Math.sin(state.elapsed * 16 + e.id * 2.1);
+      const sway = Math.cos(state.elapsed * 9 + e.id);
+      grp.position.set(e.x * WORLD_SCALE, headH + flick * 0.06, e.y * WORLD_SCALE);
+      grp.rotation.z = sway * 0.12;
+      grp.scale.set(0.92 + flick * 0.1, 1.0 + flick * 0.18, 0.92 + flick * 0.1);
+      const outerMat = grp.userData.outerMat as THREE.MeshBasicMaterial;
+      const haloMat = grp.userData.haloMat as THREE.SpriteMaterial;
+      outerMat.color.setHex(e.ashMarkEvolved ? 0xff4d3b : 0xff8524);
+      haloMat.color.setHex(e.ashMarkEvolved ? 0xff6b4a : 0xffa640);
+    }
+  }
+
+  /** Sigilo carmesí quebrado bajo los pies de enemigos expuestos por Presencia del Oni (+45% crit Estocada) */
+  private syncOniExposed(state: RenderState3D): void {
+    let count = 0;
+    for (let i = 0; i < state.enemies.length; i++) {
+      if (state.enemies[i].oniExposed) count++;
+    }
+
+    this.syncPool(this.oniExposedPool, count, () => {
+      const grp = new THREE.Group();
+      const mat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0xe03242,
+          transparent: true,
+          opacity: 0.78,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      const ringA = new THREE.Mesh(
+        this.trackGeo(new THREE.RingGeometry(0.56, 0.68, 16, 1, 0, Math.PI * 0.78)),
+        mat
+      );
+      ringA.rotation.x = -Math.PI * 0.5;
+      const ringB = new THREE.Mesh(
+        this.trackGeo(new THREE.RingGeometry(0.56, 0.68, 16, 1, Math.PI, Math.PI * 0.78)),
+        mat
+      );
+      ringB.rotation.x = -Math.PI * 0.5;
+      const cross = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(1.45, 0.08)), mat);
+      cross.rotation.x = -Math.PI * 0.5;
+      grp.add(ringA, ringB, cross);
+      this.scene.add(grp);
+      return grp;
+    });
+
+    let slot = 0;
+    for (let i = 0; i < state.enemies.length; i++) {
+      const e = state.enemies[i];
+      if (!e.oniExposed) continue;
+      const grp = this.oniExposedPool[slot++];
+      const sc = e.kind === 'boss' ? 2.2 : e.kind === 'miniboss' ? 1.5 : e.kind === 'golem' ? 1.25 : 0.95;
+      grp.position.set(e.x * WORLD_SCALE, 0.065, e.y * WORLD_SCALE);
+      grp.rotation.y = state.elapsed * 2.4 + e.id;
+      grp.scale.setScalar(sc * (0.94 + Math.sin(state.elapsed * 10 + e.id) * 0.06));
+    }
+  }
+
+  /** Hilos de Cortes Latentes (estilo Vergil / Sekiro) vibrando sobre enemigos cortados durante Filo del Vacío */
+  private syncVoidCutThreads(state: RenderState3D): void {
+    let count = 0;
+    for (let i = 0; i < state.enemies.length; i++) {
+      if ((state.enemies[i].voidCutStacks ?? 0) > 0) count++;
+    }
+
+    this.syncPool(this.voidCutPool, count, () => {
+      const grp = new THREE.Group();
+      const threadMat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          map: this.glowTex,
+          color: 0xe0e7ff,
+          transparent: true,
+          opacity: 0.95,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      const auraMat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          map: this.glowTex,
+          color: 0x6366f1,
+          transparent: true,
+          opacity: 0.78,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      const lineGeo = this.trackGeo(new THREE.PlaneGeometry(1.75, 0.14));
+      const t1 = new THREE.Mesh(lineGeo, threadMat);
+      t1.rotation.z = 0.62;
+      const t2 = new THREE.Mesh(lineGeo, auraMat);
+      t2.rotation.z = -0.62;
+      const t3 = new THREE.Mesh(lineGeo, threadMat);
+      t3.rotation.z = 0.08;
+      t3.scale.set(1.15, 0.75, 1);
+      grp.add(t1, t2, t3);
+      grp.userData = { t3 };
+      this.scene.add(grp);
+      return grp;
+    });
+
+    let slot = 0;
+    for (let i = 0; i < state.enemies.length; i++) {
+      const e = state.enemies[i];
+      const stacks = e.voidCutStacks ?? 0;
+      if (stacks <= 0) continue;
+      const grp = this.voidCutPool[slot++];
+      const h = e.kind === 'boss' ? 2.6 : e.kind === 'miniboss' || e.kind === 'golem' ? 1.5 : 1.05;
+      const jitter = Math.sin(state.elapsed * 32 + e.id * 3) * 0.04;
+      grp.position.set(e.x * WORLD_SCALE + jitter, h, e.y * WORLD_SCALE);
+      grp.rotation.y = state.elapsed * 1.4 + e.id;
+      const sc = 0.78 + stacks * 0.16;
+      grp.scale.setScalar(sc);
+      const t3 = grp.userData.t3 as THREE.Mesh;
+      t3.visible = stacks >= 2;
+    }
+  }
+
   private syncDashStreaks(state: RenderState3D): void {
     this.syncPool(this.dashStreakPool, state.dashStreaks.length, () => {
       const m = new THREE.Mesh(
@@ -2372,6 +3074,148 @@ export class VfxPools3D {
       mat.color.set(st.color);
       mat.opacity = Math.max(0, st.alpha * 0.92);
     });
+  }
+
+  /** Cicatrices finas de tinta/plata quemadas sobre las losas tras Dash-Slash o Estocada de Luna Fría */
+  private syncGroundScars(state: RenderState3D): void {
+    this.syncPool(this.groundScarPool, state.groundScars.length, () => {
+      const grp = new THREE.Group();
+      const darkMat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0x090a10,
+          transparent: true,
+          opacity: 0.72,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        })
+      );
+      const glintMat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          map: this.glowTex,
+          color: 0xdce4f2,
+          transparent: true,
+          opacity: 0.75,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        })
+      );
+      const darkLine = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(1, 0.22)), darkMat);
+      darkLine.rotation.x = -Math.PI * 0.5;
+      const glintLine = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(1, 0.12)), glintMat);
+      glintLine.rotation.x = -Math.PI * 0.5;
+      glintLine.position.y = 0.01;
+      grp.add(darkLine, glintLine);
+      grp.userData = { darkMat, glintMat };
+      this.scene.add(grp);
+      return grp;
+    });
+
+    state.groundScars.forEach((sc, i) => {
+      const grp = this.groundScarPool[i];
+      grp.position.set(sc.x * WORLD_SCALE, 0.045, sc.y * WORLD_SCALE);
+      grp.rotation.y = -sc.angle;
+      const len3d = sc.length * WORLD_SCALE;
+      grp.scale.set(len3d, 1, 1);
+      const darkMat = grp.userData.darkMat as THREE.MeshBasicMaterial;
+      const glintMat = grp.userData.glintMat as THREE.MeshBasicMaterial;
+      darkMat.opacity = sc.alpha * 0.68;
+      glintMat.color.set(sc.color);
+      glintMat.opacity = sc.alpha * 0.72;
+    });
+  }
+
+  /** Plumas negras esculpidas desprendiéndose de Tsuki al esquivar o esprintar */
+  private syncCrowFeathers(state: RenderState3D): void {
+    this.syncPool(this.crowFeatherPool, state.crowFeathers.length, () => {
+      const shape = new THREE.Shape();
+      shape.moveTo(-0.22, 0);
+      shape.quadraticCurveTo(0, 0.065, 0.24, 0);
+      shape.quadraticCurveTo(0, -0.055, -0.22, 0);
+      const geo = this.trackGeo(new THREE.ShapeGeometry(shape, 8));
+      const mat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0x151826,
+          transparent: true,
+          opacity: 0.9,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      const mesh = new THREE.Mesh(geo, mat);
+      this.scene.add(mesh);
+      return mesh;
+    });
+
+    state.crowFeathers.forEach((f, i) => {
+      const mesh = this.crowFeatherPool[i];
+      mesh.position.set(f.x * WORLD_SCALE, f.height, f.y * WORLD_SCALE);
+      mesh.rotation.set(Math.sin(f.rot * 0.7) * 0.8 + 0.5, f.rot, Math.cos(f.rot) * 0.6);
+      (mesh.material as THREE.MeshBasicMaterial).opacity = f.alpha * 0.88;
+    });
+  }
+
+  private buildLanternWispGroup(): THREE.Group {
+    const grp = new THREE.Group();
+    const wispGeo = this.trackGeo(new THREE.OctahedronGeometry(0.08, 0));
+    const wispMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xffd07a,
+        transparent: true,
+        opacity: 0.92,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    const wisps: THREE.Group[] = [];
+    for (let k = 0; k < 2; k++) {
+      const wg = new THREE.Group();
+      const core = new THREE.Mesh(wispGeo, wispMat);
+      const halo = new THREE.Sprite(
+        this.trackMat(
+          new THREE.SpriteMaterial({
+            map: this.glowTex,
+            color: 0xff8c24,
+            transparent: true,
+            opacity: 0.65,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
+        )
+      );
+      halo.scale.set(0.55, 0.55, 1);
+      wg.add(core, halo);
+      grp.add(wg);
+      wisps.push(wg);
+    }
+    grp.userData = { wisps };
+    return grp;
+  }
+
+  private syncLanternWisps(state: RenderState3D, px: number, pz: number): void {
+    const lvl = state.player.lanternLevel;
+    if (lvl <= 0) {
+      this.lanternWispGroup.visible = false;
+      return;
+    }
+    this.lanternWispGroup.visible = true;
+    this.lanternWispGroup.position.set(px, 0, pz);
+    const wisps = this.lanternWispGroup.userData.wisps as THREE.Group[];
+    const count = lvl >= 3 ? 2 : 1;
+    const speed = 2.1 + lvl * 0.25;
+    for (let k = 0; k < wisps.length; k++) {
+      const wg = wisps[k];
+      wg.visible = k < count;
+      if (!wg.visible) continue;
+      const a = state.elapsed * speed + k * Math.PI;
+      const r = 0.78 + Math.sin(state.elapsed * 3.2 + k) * 0.08;
+      wg.position.set(
+        Math.cos(a) * r,
+        1.05 + Math.sin(state.elapsed * 4.5 + k * 2) * 0.16,
+        Math.sin(a) * r
+      );
+      wg.rotation.y = state.elapsed * 4;
+    }
   }
 
   private syncSparks(state: RenderState3D): void {
@@ -2433,6 +3277,9 @@ export class VfxPools3D {
       this.vortexRingGeo,
       this.beamCylGeo,
       this.goldenWaveGeo,
+      this.overheadCrescentGeos.ink,
+      this.overheadCrescentGeos.edge,
+      this.overheadCrescentGeos.crimson,
     ];
     for (const g of geometries) g.dispose();
     for (const g of this.ownedGeometries) g.dispose();

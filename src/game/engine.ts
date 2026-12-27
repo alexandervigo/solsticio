@@ -528,12 +528,16 @@ export class GameEngine {
       return;
     }
 
-    const worldDt = stepUltimateTimeScale(
+    let worldDt = stepUltimateTimeScale(
       this.world,
       dt,
       this.combatContext,
       this.ultHooks.onUltimateImpact
     );
+    if (this.world.hitStopTimer > 0) {
+      this.world.hitStopTimer = Math.max(0, this.world.hitStopTimer - dt);
+      worldDt *= 0.04;
+    }
     this.world.elapsed += worldDt;
     updatePlayerTimersAndRegen(this.world, worldDt);
 
@@ -544,7 +548,22 @@ export class GameEngine {
       p.ultTimer > getUltimateTimings('vaelen').duration * 0.14;
     if (!vaelenHovering && (p.ultTimer <= 0 || p.ultDetonated)) {
       const move = this.input.getMoveVector();
-      updatePlayerMovement(this.world, worldDt, move.x, move.y);
+      let aimDirX: number | undefined;
+      let aimDirY: number | undefined;
+      const mouse = this.input.getMouseState();
+      if (mouse.active && this.renderer3d) {
+        const worldPt = this.renderer3d.screenToWorld(mouse.x, mouse.y);
+        if (worldPt) {
+          const adx = worldPt.x - p.x;
+          const ady = worldPt.y - p.y;
+          const adist = Math.hypot(adx, ady);
+          if (adist > 10) {
+            aimDirX = adx / adist;
+            aimDirY = ady / adist;
+          }
+        }
+      }
+      updatePlayerMovement(this.world, worldDt, move.x, move.y, aimDirX, aimDirY);
     }
 
     updateWaveDirector(this.world, worldDt, {
@@ -679,6 +698,7 @@ export class GameEngine {
     const shakeX = this.world.shakeTime > 0 ? (Math.random() - 0.5) * this.world.shakeMag * 2 : 0;
     const shakeY = this.world.shakeTime > 0 ? (Math.random() - 0.5) * this.world.shakeMag * 2 : 0;
     const touch = this.input.getTouchState();
+    const mouse = this.input.getMouseState();
 
     if (this.renderer3d) {
       this.renderer3d.setVisible(true);
@@ -688,7 +708,8 @@ export class GameEngine {
         this.world,
         touch,
         (x, y, h) => this.renderer3d!.projectToScreen(x, y, h),
-        true
+        true,
+        mouse
       );
       return;
     }

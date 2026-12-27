@@ -17,6 +17,7 @@ const SLASH_COLORS: Record<CharacterId, string> = {
   vaelen: 'rgba(181, 143, 62, 0.38)',
   lyra: 'rgba(42, 118, 108, 0.42)',
   kael: 'rgba(142, 27, 32, 0.48)',
+  tsuki: 'rgba(130, 144, 174, 0.38)',
 };
 
 export class StartView {

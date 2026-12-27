@@ -18,9 +18,18 @@ export interface RenderState3D {
     walkPhase: number;
     isMoving: boolean;
     attackProgress: number;
+    attackAnimKind: 'normal' | 'down' | 'up' | 'dash_horizontal';
     spinProgress: number;
     dodgeProgress: number;
     ultProgress: number;
+    ultReady: boolean;
+    voidBladeActive: boolean;
+    voidBladeProgress: number;
+    guaranteedCrit: boolean;
+    dashSlashReady: boolean;
+    moveForwardDot: number;
+    moveRightDot: number;
+    lanternLevel: number;
     hurtFlash: boolean;
     accentColor: string;
   };
@@ -28,6 +37,10 @@ export interface RenderState3D {
     characterId: CharacterId;
     progress: number;
     detonated: boolean;
+    facingAngle: number;
+    anchorX: number;
+    anchorY: number;
+    anchorAngle: number;
   } | null;
   telegraphs: Array<{ x: number; y: number; radius: number; progress: number }>;
   altars: Array<{ x: number; y: number; radius: number; progress: number }>;
@@ -73,6 +86,8 @@ export interface RenderState3D {
     width: number;
     alpha: number;
     evolved: boolean;
+    colorOuter?: string;
+    colorCore?: string;
   }>;
   vortices: Array<{
     x: number;
@@ -88,6 +103,14 @@ export interface RenderState3D {
     alpha: number;
     evolved: boolean;
   }>;
+  shadowClones: Array<{
+    x: number;
+    y: number;
+    angle: number;
+    alpha: number;
+    evolved: boolean;
+    spinning: boolean;
+  }>;
   heavenlyScythes: Array<{
     x: number;
     y: number;
@@ -100,6 +123,21 @@ export interface RenderState3D {
     angle: number;
     length: number;
     color: string;
+    alpha: number;
+  }>;
+  groundScars: Array<{
+    x: number;
+    y: number;
+    angle: number;
+    length: number;
+    color: string;
+    alpha: number;
+  }>;
+  crowFeathers: Array<{
+    x: number;
+    y: number;
+    height: number;
+    rot: number;
     alpha: number;
   }>;
   particles: Array<{
@@ -120,6 +158,10 @@ export interface RenderState3D {
     bossDashDirX?: number;
     bossDashDirY?: number;
     bossDashing?: boolean;
+    ashMarked?: boolean;
+    ashMarkEvolved?: boolean;
+    oniExposed?: boolean;
+    voidCutStacks?: number;
   }>;
   projectiles: Array<{
     x: number;
@@ -140,6 +182,9 @@ export interface RenderState3D {
     arc: number;
     alpha: number;
     evolved: boolean;
+    style?: 'default' | 'tsuki_down' | 'tsuki_up' | 'tsuki_dash' | 'tsuki_spin';
+    outerColor?: string;
+    innerColor?: string;
   }>;
   fireZones: Array<{ x: number; y: number; radius: number; alpha: number; color?: string }>;
   shockwaves: Array<{

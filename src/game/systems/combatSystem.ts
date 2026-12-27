@@ -1,7 +1,7 @@
 import type { SoundEngine } from '../audio';
 import type { Enemy } from '../core/entities';
 import type { WorldState } from '../core/worldState';
-import { getCritStats } from './stats';
+import { getAreaMult, getCritStats, getDamageMult } from './stats';
 
 export interface CombatContext {
   sound: SoundEngine;
@@ -34,6 +34,87 @@ export function spawnParticles(
       maxLife: 0.5,
     });
   }
+}
+
+/** Chispas direccionales proyectadas a lo largo del filo del corte (sensación afilada estilo Hades/Sekiro) */
+export function spawnDirectionalSparks(
+  world: WorldState,
+  x: number,
+  y: number,
+  dirX: number,
+  dirY: number,
+  color: string,
+  baseCount: number
+): void {
+  if (world.tier === 0) return;
+  const baseAng = Math.atan2(dirY, dirX);
+  const cap = 180;
+  for (let i = 0; i < baseCount && world.particles.length < cap; i++) {
+    const spread = (Math.random() - 0.5) * 0.58;
+    const a = baseAng + spread;
+    const spd = 140 + Math.random() * 210;
+    world.particles.push({
+      x,
+      y,
+      vx: Math.cos(a) * spd,
+      vy: Math.sin(a) * spd,
+      size: 1.8 + Math.random() * 2.4,
+      color,
+      life: 0.16 + Math.random() * 0.16,
+      maxLife: 0.32,
+    });
+  }
+}
+
+/** Plumas negras de cuervo flotando y cayendo lento en 3D */
+export function spawnCrowFeathers(world: WorldState, x: number, y: number, count: number): void {
+  if (world.tier === 0) return;
+  for (let i = 0; i < count; i++) {
+    if (world.crowFeathers.length >= 24) world.crowFeathers.shift();
+    const a = Math.random() * Math.PI * 2;
+    const spd = 25 + Math.random() * 65;
+    const maxLife = 0.95 + Math.random() * 0.65;
+    world.crowFeathers.push({
+      x: x + (Math.random() - 0.5) * 20,
+      y: y + (Math.random() - 0.5) * 20,
+      height: 0.95 + Math.random() * 0.75,
+      vx: Math.cos(a) * spd,
+      vy: Math.sin(a) * spd,
+      rot: Math.random() * Math.PI * 2,
+      spin: (Math.random() < 0.5 ? -1 : 1) * (2.5 + Math.random() * 3.5),
+      life: maxLife,
+      maxLife,
+    });
+  }
+}
+
+/** Cicatriz fina de tinta/escarcha sobre las losas de la catedral */
+export function spawnGroundScar(
+  world: WorldState,
+  x: number,
+  y: number,
+  angle: number,
+  length: number,
+  color: string
+): void {
+  if (world.tier === 0) return;
+  if (world.groundScars.length >= 12) world.groundScars.shift();
+  world.groundScars.push({
+    x,
+    y,
+    angle,
+    length,
+    color,
+    life: 1.35,
+    maxLife: 1.35,
+  });
+}
+
+export function triggerHitStop(world: WorldState, duration: number, bypassCooldown = false): void {
+  if (world.reducedMotion || world.player.ultTimer > 0) return;
+  if (!bypassCooldown && world.hitStopCooldown > 0) return;
+  world.hitStopTimer = Math.max(world.hitStopTimer, duration);
+  world.hitStopCooldown = 0.24;
 }
 
 export function triggerShake(world: WorldState, duration: number, magnitude: number): void {
@@ -73,10 +154,11 @@ export function damageEnemy(
   dx: number,
   dy: number,
   knockback: number,
-  sourceId?: string
+  sourceId?: string,
+  forceCrit = false
 ): void {
   const crit = getCritStats(world);
-  const isCrit = Math.random() < crit.chance;
+  const isCrit = forceCrit || Math.random() < crit.chance;
   const finalDmg = Math.max(1, Math.round(baseDamage * (isCrit ? crit.mult : 1)));
   e.hp -= finalDmg;
   e.hitFlash = 0.1;
@@ -112,8 +194,65 @@ export function damageEnemy(
     sourceId === 'arcane_orbs' ||
     sourceId === 'ult_lyra';
   ctx.sound.playHit(isCrit, isMagicHit ? 'magic' : 'physical');
+  if (isCrit && world.player.characterId === 'tsuki' && (sourceId === 'katana' || sourceId === 'cold_moon_thrust')) {
+    triggerHitStop(world, 0.032);
+    spawnDirectionalSparks(world, e.x, e.y, dx, dy, '#F4F9FF', 4);
+  }
   if (isCrit && (e.kind === 'boss' || e.kind === 'miniboss')) {
     triggerShake(world, 0.08, 4);
+  }
+
+  // Farol de Ánimas (Tsuki): si el enemigo tenía la llama espiritual sobre su cabeza, explota en AoE al recibir cualquier golpe
+  if (e.ashMarkTimer && e.ashMarkTimer > 0 && sourceId !== 'soul_lantern') {
+    const evolved = Boolean(e.ashMarkEvolved);
+    e.ashMarkTimer = 0;
+    e.ashMarkEvolved = false;
+
+    const lanternLvl = Math.max(1, world.weaponLevels.get('soul_lantern') ?? 1);
+    const areaMult = getAreaMult(world);
+    const dmgMult = getDamageMult(world);
+    const blastR = (evolved ? 136 : 96 + lanternLvl * 8) * areaMult;
+    const blastDmg = (evolved ? 64 : 24 + lanternLvl * 9) * dmgMult;
+
+    world.shockwaves.push({
+      x: e.x,
+      y: e.y,
+      radius: 10,
+      maxRadius: blastR,
+      life: 0.3,
+      maxLife: 0.3,
+      color: evolved ? '#FFB84D' : '#FF9130',
+    });
+    spawnParticles(world, e.x, e.y, '#FF9130', 10);
+    spawnParticles(world, e.x, e.y, '#FFB84D', 6);
+    spawnParticles(world, e.x, e.y, '#181922', 6);
+    ctx.sound.playFlask();
+    triggerShake(world, 0.08, 3.2);
+    triggerHitStop(world, 0.035);
+
+    // Sinergia Farol ↔ Sombra del Ronin: cada detonación reduce -1s la recarga de Sombra del Ronin
+    if (world.weaponLevels.has('shadow_clone')) {
+      const rem = world.weaponTimers.get('shadow_clone') ?? 0;
+      if (rem > 0.05) {
+        world.weaponTimers.set('shadow_clone', Math.max(0.05, rem - 1.0));
+      }
+    }
+
+    for (const other of world.enemies) {
+      if (other.id === e.id) continue;
+      const odx = other.x - e.x;
+      const ody = other.y - e.y;
+      if (Math.hypot(odx, ody) <= blastR + other.radius) {
+        damageEnemy(world, ctx, other, blastDmg, odx, ody, 135, 'soul_lantern');
+        if (evolved && (!other.ashMarkTimer || other.ashMarkTimer <= 0)) {
+          other.ashMarkTimer = 7.5;
+          other.ashMarkEvolved = true;
+        }
+      }
+    }
+    if (evolved) {
+      world.player.hp = Math.min(world.player.maxHp, world.player.hp + 2);
+    }
   }
 }
 

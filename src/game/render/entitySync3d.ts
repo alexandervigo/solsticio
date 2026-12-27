@@ -17,7 +17,11 @@ import { WORLD_SCALE, type RenderState3D } from './types';
 export class EntitySync3D {
   private readonly scene: THREE.Scene;
   private readonly materials: SharedMaterials;
+  private readonly heroRingGroup: THREE.Group;
   private readonly heroRing: THREE.Mesh;
+  private readonly heroAimArrow: THREE.Mesh;
+  private readonly voidArcMesh: THREE.Mesh;
+  private readonly voidArcMat: THREE.ShaderMaterial;
   private readonly contactShadowTex: THREE.CanvasTexture;
   private readonly contactShadowIM: THREE.InstancedMesh;
   private readonly shadowDummy = new THREE.Object3D();
@@ -36,17 +40,85 @@ export class EntitySync3D {
     this.scene = scene;
     this.materials = materials;
 
+    this.heroRingGroup = new THREE.Group();
+    this.heroRingGroup.position.y = 0.04;
+
     const ringGeo = new THREE.RingGeometry(0.62, 0.72, 24);
     const ringMat = new THREE.MeshBasicMaterial({
       color: 0xc89b54,
       side: THREE.DoubleSide,
       transparent: true,
       opacity: 0.55,
+      depthWrite: false,
     });
     this.heroRing = new THREE.Mesh(ringGeo, ringMat);
     this.heroRing.rotation.x = -Math.PI * 0.5;
-    this.heroRing.position.y = 0.03;
-    this.scene.add(this.heroRing);
+
+    // Puntero direccional estilo Hades integrado al anillo del héroe (muestra hacia dónde apuntás)
+    const arrowShape = new THREE.Shape();
+    arrowShape.moveTo(0, 0.24);
+    arrowShape.lineTo(0.14, 0);
+    arrowShape.lineTo(0, 0.06);
+    arrowShape.lineTo(-0.14, 0);
+    arrowShape.closePath();
+    const arrowGeo = new THREE.ShapeGeometry(arrowShape);
+    const arrowMat = new THREE.MeshBasicMaterial({
+      color: 0xc89b54,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    });
+    this.heroAimArrow = new THREE.Mesh(arrowGeo, arrowMat);
+    this.heroAimArrow.rotation.x = Math.PI * 0.5;
+    this.heroAimArrow.position.set(0, 0.005, 0.78);
+
+    // Arco radial diegético de 5s para "Filo del Vacío" (se vacía limpiamente alrededor del anillo del héroe, 0 GC)
+    const voidArcGeo = new THREE.PlaneGeometry(1.92, 1.92);
+    this.voidArcMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uProgress: { value: 0 },
+        uTime: { value: 0 },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uProgress;
+        uniform float uTime;
+        varying vec2 vUv;
+        void main() {
+          if (uProgress <= 0.005) discard;
+          vec2 p = vUv * 2.0 - 1.0;
+          float r = length(p);
+          float band = smoothstep(0.76, 0.81, r) * (1.0 - smoothstep(0.91, 0.96, r));
+          if (band < 0.01) discard;
+          // Ángulo normalizado [0..1] empezando desde el frente (+Y en plano rotado)
+          float ang = atan(p.x, -p.y); // [-PI, PI]
+          float norm = (ang + 3.14159265) / 6.2831853;
+          float arcMask = step(norm, uProgress);
+          if (arcMask < 0.5) discard;
+          float pulse = 0.82 + 0.18 * sin(uTime * 12.0);
+          vec3 col = mix(vec3(0.45, 0.42, 1.0), vec3(0.92, 0.96, 1.0), smoothstep(0.82, 0.9, r));
+          gl_FragColor = vec4(col * 1.25 * pulse, band * 0.92);
+        }
+      `,
+    });
+    this.voidArcMesh = new THREE.Mesh(voidArcGeo, this.voidArcMat);
+    this.voidArcMesh.rotation.x = -Math.PI * 0.5;
+    this.voidArcMesh.position.y = 0.012;
+    this.voidArcMesh.visible = false;
+
+    this.heroRingGroup.add(this.heroRing, this.heroAimArrow, this.voidArcMesh);
+    this.scene.add(this.heroRingGroup);
 
     // Sombras de contacto suaves instanciadas (1 draw call para héroe + todos los enemigos)
     this.contactShadowTex = createContactShadowTexture();
@@ -130,7 +202,7 @@ export class EntitySync3D {
     let diff = targetAngle - this.heroAngle;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
-    this.heroAngle += diff * (1 - Math.exp(-15 * dt));
+    this.heroAngle += diff * (1 - Math.exp(-24 * dt));
 
     const inBossIntro = Boolean(state.bossIntro?.active);
     this.heroRig.root.position.set(px, 0, pz);
@@ -140,17 +212,55 @@ export class EntitySync3D {
       walkPhase: inBossIntro ? 0 : state.player.walkPhase,
       isMoving: inBossIntro ? false : state.player.isMoving,
       attackProgress: inBossIntro ? 0 : state.player.attackProgress,
+      attackAnimKind: inBossIntro ? 'normal' : state.player.attackAnimKind,
       spinProgress: inBossIntro ? 0 : state.player.spinProgress,
       dodgeProgress: inBossIntro ? 0 : state.player.dodgeProgress,
       ultProgress: inBossIntro ? 0 : state.player.ultProgress,
+      ultReady: inBossIntro ? false : state.player.ultReady,
+      voidBladeActive: inBossIntro ? false : state.player.voidBladeActive,
+      moveForwardDot: inBossIntro ? 1 : state.player.moveForwardDot,
+      moveRightDot: inBossIntro ? 0 : state.player.moveRightDot,
+      rootYaw: this.heroAngle,
       characterId: state.player.characterId,
       hitFlash: inBossIntro ? false : state.player.hurtFlash,
       flashMat: this.materials.hitFlash,
       dt,
     });
 
-    this.heroRing.position.set(px, 0.04, pz);
-    (this.heroRing.material as THREE.MeshBasicMaterial).color.set(activeSkin.accentColor);
+    this.heroRingGroup.position.set(px, 0.04, pz);
+    this.heroRingGroup.rotation.y = this.heroAngle;
+    const ringMat = this.heroRing.material as THREE.MeshBasicMaterial;
+    const arrowMat = this.heroAimArrow.material as THREE.MeshBasicMaterial;
+
+    if (state.player.voidBladeActive) {
+      ringMat.color.setHex(0x818cf8);
+    } else {
+      ringMat.color.set(activeSkin.accentColor);
+    }
+
+    // Lectura diegética del puntero direccional: carmesí si tenés Crítico Garantizado (Paso del Cuervo), blanco brillante si Desenvaine está listo
+    if (state.player.guaranteedCrit) {
+      arrowMat.color.setHex(0xff3b52);
+      const pulse = 1.28 + Math.sin(state.elapsed * 16) * 0.12;
+      this.heroAimArrow.scale.setScalar(pulse);
+    } else if (state.player.dashSlashReady) {
+      arrowMat.color.setHex(0xffffff);
+      this.heroAimArrow.scale.setScalar(1.2);
+    } else if (state.player.voidBladeActive) {
+      arrowMat.color.setHex(0xc7d2fe);
+      this.heroAimArrow.scale.setScalar(1.12);
+    } else {
+      arrowMat.color.set(activeSkin.accentColor);
+      this.heroAimArrow.scale.setScalar(1.0);
+    }
+
+    // Arco radial diegético de 5s para Filo del Vacío
+    const vp = state.player.voidBladeProgress;
+    this.voidArcMesh.visible = vp > 0.005;
+    if (this.voidArcMesh.visible) {
+      this.voidArcMat.uniforms.uProgress.value = vp;
+      this.voidArcMat.uniforms.uTime.value = state.elapsed;
+    }
   }
 
   private syncEnemies(state: RenderState3D, px: number, pz: number): void {
@@ -243,9 +353,13 @@ export class EntitySync3D {
     }
     this.freeEnemyPools.clear();
 
-    this.scene.remove(this.heroRing);
+    this.scene.remove(this.heroRingGroup);
     this.heroRing.geometry.dispose();
     (this.heroRing.material as THREE.Material).dispose();
+    this.heroAimArrow.geometry.dispose();
+    (this.heroAimArrow.material as THREE.Material).dispose();
+    this.voidArcMesh.geometry.dispose();
+    this.voidArcMat.dispose();
 
     this.scene.remove(this.contactShadowIM);
     this.contactShadowIM.geometry.dispose();
