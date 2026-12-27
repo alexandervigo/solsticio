@@ -6,17 +6,20 @@ import type {
   ArcaneBeam,
   BossPortal,
   Brazier,
+  CrowFeather,
   DashStreak,
   Enemy,
   FireZone,
   FloatingText,
   Gem,
   GravityWell,
+  GroundScar,
   LightningBolt,
   Particle,
   Pickup,
   Projectile,
   RitualPillar,
+  ShadowClone,
   Shockwave,
   SlashEffect,
   TelegraphZone,
@@ -37,6 +40,9 @@ export function getUltimateTimings(charId: CharacterId): { duration: number; det
   }
   if (charId === 'kael') {
     return { duration: 4.8, detonateAt: 1.85 };
+  }
+  if (charId === 'tsuki') {
+    return { duration: 4.8, detonateAt: 1.65 };
   }
   // Vaelen: 1.95s ascensión + hoz milagrosa + mano al cielo, ~2.4s lluvia de guadañas, ~1.05s transición sutil
   return { duration: 5.4, detonateAt: 1.95 };
@@ -72,15 +78,26 @@ export interface PlayerState {
   orbAngle: number;
   walkAnim: number;
   attackAnimTimer: number;
+  attackComboStep: 0 | 1;
+  attackAnimKind: 'normal' | 'down' | 'up' | 'dash_horizontal';
   spinAnimTimer: number;
   dodgeTimer: number;
   dodgeCooldown: number;
   dodgeDirX: number;
   dodgeDirY: number;
   dodgeTrailTick: number;
+  dashSlashReadyTimer: number;
+  perfectDodgeCooldown: number;
+  guaranteedCritTimer: number;
+  voidBladeTimer: number;
+  featherTick: number;
   ultCharge: number;
   ultTimer: number;
   ultDetonated: boolean;
+  ultSecondaryDone: boolean;
+  ultAnchorX: number;
+  ultAnchorY: number;
+  ultAnchorAngle: number;
 }
 
 export interface DirectorState {
@@ -123,6 +140,8 @@ export interface WorldState {
   runGold: number;
   shakeTime: number;
   shakeMag: number;
+  hitStopTimer: number;
+  hitStopCooldown: number;
   viewportWidth: number;
   viewportHeight: number;
   saveSnapshot: SaveData;
@@ -153,8 +172,11 @@ export interface WorldState {
   beams: ArcaneBeam[];
   vortices: GravityWell[];
   alchemySeals: AlchemySeal[];
+  shadowClones: ShadowClone[];
   heavenlyScythes: HeavenlyScytheStrike[];
   dashStreaks: DashStreak[];
+  groundScars: GroundScar[];
+  crowFeathers: CrowFeather[];
   gems: Gem[];
   pickups: Pickup[];
   braziers: Brazier[];
@@ -191,6 +213,8 @@ export function createWorldState(reducedMotion = false): WorldState {
     runGold: 0,
     shakeTime: 0,
     shakeMag: 0,
+    hitStopTimer: 0,
+    hitStopCooldown: 0,
     viewportWidth: 1280,
     viewportHeight: 720,
     saveSnapshot: structuredClone(EMPTY_SAVE),
@@ -214,15 +238,26 @@ export function createWorldState(reducedMotion = false): WorldState {
       orbAngle: 0,
       walkAnim: 0,
       attackAnimTimer: 0,
+      attackComboStep: 0,
+      attackAnimKind: 'normal',
       spinAnimTimer: 0,
       dodgeTimer: 0,
       dodgeCooldown: 0,
       dodgeDirX: 1,
       dodgeDirY: 0,
       dodgeTrailTick: 0,
+      dashSlashReadyTimer: 0,
+      perfectDodgeCooldown: 0,
+      guaranteedCritTimer: 0,
+      voidBladeTimer: 0,
+      featherTick: 0,
       ultCharge: 0,
       ultTimer: 0,
       ultDetonated: false,
+      ultSecondaryDone: false,
+      ultAnchorX: 0,
+      ultAnchorY: 0,
+      ultAnchorAngle: 0,
     },
     director: {
       spawnTimer: 0.2,
@@ -255,8 +290,11 @@ export function createWorldState(reducedMotion = false): WorldState {
     beams: [],
     vortices: [],
     alchemySeals: [],
+    shadowClones: [],
     heavenlyScythes: [],
     dashStreaks: [],
+    groundScars: [],
+    crowFeathers: [],
     gems: [],
     pickups: [],
     braziers: [],
@@ -279,6 +317,8 @@ export function resetWorldForRun(
   world.runGold = 0;
   world.shakeTime = 0;
   world.shakeMag = 0;
+  world.hitStopTimer = 0;
+  world.hitStopCooldown = 0;
   world.endlessMode = false;
   world.tier = 2;
 
@@ -302,15 +342,26 @@ export function resetWorldForRun(
     orbAngle: 0,
     walkAnim: 0,
     attackAnimTimer: 0,
+    attackComboStep: 0,
+    attackAnimKind: 'normal',
     spinAnimTimer: 0,
     dodgeTimer: 0,
     dodgeCooldown: 0,
     dodgeDirX: 1,
     dodgeDirY: 0,
     dodgeTrailTick: 0,
+    dashSlashReadyTimer: 0,
+    perfectDodgeCooldown: 0,
+    guaranteedCritTimer: 0,
+    voidBladeTimer: 0,
+    featherTick: 0,
     ultCharge: 0,
     ultTimer: 0,
     ultDetonated: false,
+    ultSecondaryDone: false,
+    ultAnchorX: 0,
+    ultAnchorY: 0,
+    ultAnchorAngle: 0,
   };
 
   world.weaponLevels.clear();
@@ -338,8 +389,11 @@ export function resetWorldForRun(
   world.beams.length = 0;
   world.vortices.length = 0;
   world.alchemySeals.length = 0;
+  world.shadowClones.length = 0;
   world.heavenlyScythes.length = 0;
   world.dashStreaks.length = 0;
+  world.groundScars.length = 0;
+  world.crowFeathers.length = 0;
   world.gems.length = 0;
   world.pickups.length = 0;
   world.braziers.length = 0;

@@ -23,6 +23,14 @@ import {
   fireEmberSpears,
   fireKnives,
 } from './weapons/rangedWeapons';
+import {
+  fireColdMoonThrust,
+  fireKatana,
+  fireOniPresence,
+  fireShadowClone,
+  fireSoulLantern,
+  updateTsukiSystems,
+} from './weapons/tsukiWeapons';
 
 /**
  * Registro abierto/cerrado (OCP) de estrategias de armas con enfriamiento.
@@ -46,12 +54,20 @@ const COOLDOWN_WEAPONS: Partial<Record<WeaponId, WeaponStrategy>> = {
   knives: fireKnives,
   miasma: fireMiasma,
   acid_vials: fireAcidVials,
+  // Tsuki
+  katana: fireKatana,
+  shadow_clone: fireShadowClone,
+  cold_moon_thrust: fireColdMoonThrust,
+  soul_lantern: fireSoulLantern,
+  oni_presence: fireOniPresence,
 };
 
 export function updateWeapons(world: WorldState, dt: number, combat: CombatContext): void {
   const cdMult = getCooldownMult(world);
   const dmgMult = getDamageMult(world);
   const areaMult = getAreaMult(world);
+
+  updateTsukiSystems(world, dt, combat);
 
   // Orbes orbitales (continuos)
   const orbLvl = world.weaponLevels.get('orbs') ?? 0;

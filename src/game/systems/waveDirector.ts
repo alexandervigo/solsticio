@@ -19,7 +19,7 @@ const ENEMY_BASE_SPECS: Record<EnemyKind, EnemySpec> = {
   golem: { r: 36, hp: 96, spd: 46, dmg: 18, xp: 7, gold: 2 },
   cultist: { r: 26, hp: 46, spd: 60, dmg: 12, xp: 5, gold: 2 },
   miniboss: { r: 42, hp: 440, spd: 76, dmg: 22, xp: 25, gold: 18, name: 'Campeón de Obsidiana' },
-  boss: { r: 58, hp: 2400, spd: 78, dmg: 28, xp: 80, gold: 75, name: 'Arconte del Solsticio' },
+  boss: { r: 58, hp: 7200, spd: 78, dmg: 28, xp: 80, gold: 75, name: 'Arconte del Solsticio' },
 };
 
 const WAVE_TOASTS: Record<number, string> = {

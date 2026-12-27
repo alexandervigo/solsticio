@@ -155,10 +155,13 @@ export function updateEffects(world: WorldState, dt: number): void {
   const py = world.player.y;
 
   for (let i = world.slashes.length - 1; i >= 0; i--) {
-    world.slashes[i].life -= dt;
-    world.slashes[i].x = px;
-    world.slashes[i].y = py;
-    if (world.slashes[i].life <= 0) world.slashes.splice(i, 1);
+    const s = world.slashes[i];
+    s.life -= dt;
+    if (s.followPlayer !== false) {
+      s.x = px;
+      s.y = py;
+    }
+    if (s.life <= 0) world.slashes.splice(i, 1);
   }
   for (let i = world.shockwaves.length - 1; i >= 0; i--) {
     const s = world.shockwaves[i];
@@ -182,6 +185,21 @@ export function updateEffects(world: WorldState, dt: number): void {
   for (let i = world.dashStreaks.length - 1; i >= 0; i--) {
     world.dashStreaks[i].life -= dt;
     if (world.dashStreaks[i].life <= 0) world.dashStreaks.splice(i, 1);
+  }
+  for (let i = world.groundScars.length - 1; i >= 0; i--) {
+    world.groundScars[i].life -= dt;
+    if (world.groundScars[i].life <= 0) world.groundScars.splice(i, 1);
+  }
+  for (let i = world.crowFeathers.length - 1; i >= 0; i--) {
+    const f = world.crowFeathers[i];
+    f.life -= dt;
+    f.x += f.vx * dt + Math.sin(world.elapsed * 5 + i) * 14 * dt;
+    f.y += f.vy * dt;
+    f.vx *= Math.pow(0.25, dt);
+    f.vy *= Math.pow(0.25, dt);
+    f.height = Math.max(0.06, f.height - 0.65 * dt);
+    f.rot += f.spin * dt;
+    if (f.life <= 0) world.crowFeathers.splice(i, 1);
   }
   for (let i = world.particles.length - 1; i >= 0; i--) {
     const pt = world.particles[i];

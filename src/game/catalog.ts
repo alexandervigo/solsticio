@@ -67,6 +67,25 @@ export const CHARACTERS: CharacterDef[] = [
       critChance: 0.18,
     },
   },
+  {
+    id: 'tsuki',
+    name: 'Tsuki',
+    title: 'Ronin de Ceniza',
+    icon: 'tsuki',
+    accentColor: '#C9D4E8',
+    cloakColor: '#1E1D24',
+    startWeapon: 'katana',
+    allowedWeapons: ['katana', 'shadow_clone', 'cold_moon_thrust', 'soul_lantern', 'oni_presence'],
+    bonusText: '+18% Celeridad · +14% Crítico · Corte en Dash',
+    stats: {
+      maxHp: 95,
+      speed: 228,
+      damageMult: 1.06,
+      cooldownMult: 0.92,
+      pickupRadius: 98,
+      critChance: 0.14,
+    },
+  },
 ];
 
 export const CHARACTER_MAP: Record<CharacterId, CharacterDef> = Object.fromEntries(
@@ -228,12 +247,68 @@ export const HERO_SKINS: Record<CharacterId, SkinDef[]> = {
       },
     },
   ],
+  tsuki: [
+    {
+      id: 'tsuki_crow',
+      characterId: 'tsuki',
+      name: 'Vigía de Cuervos',
+      subtitle: 'Haori de hollín, máscara oni y farol ámbar',
+      swatchColors: ['#18181F', '#DCE4F2', '#FF9130'],
+      accentColor: '#C9D4E8',
+      dodgeColor: '#DCE4F2',
+      slashOuterHex: 0x1e202c,
+      slashInnerHex: 0xe8f0ff,
+      ornament: 'tengu_mask',
+      materials: {},
+    },
+    {
+      id: 'tsuki_frost',
+      characterId: 'tsuki',
+      name: 'Ceniza Invernal',
+      subtitle: 'Túnica de pizarra pálida y filo lunar helado',
+      swatchColors: ['#3A4154', '#A8DCFF', '#E6EBF5'],
+      accentColor: '#9ED6FF',
+      dodgeColor: '#B8E4FF',
+      slashOuterHex: 0x3b6894,
+      slashInnerHex: 0xf0f9ff,
+      ornament: 'frost_bell',
+      materials: {
+        primaryColor: 0x2a2f3d,
+        clothColor: 0x3d4456,
+        secondaryColor: 0xeaf4ff,
+        trimColor: 0xa0b4cf,
+        glowColor: 0x8cd4ff,
+        glowEmissive: 0x3b86c4,
+      },
+    },
+    {
+      id: 'tsuki_crimson',
+      characterId: 'tsuki',
+      name: 'Luna de Sangre Seca',
+      subtitle: 'Laca obsidiana y acero teñido en carmesí',
+      swatchColors: ['#151218', '#A6242C', '#FF7838'],
+      accentColor: '#D9434B',
+      dodgeColor: '#FF5E66',
+      slashOuterHex: 0x8f1f26,
+      slashInnerHex: 0xffd4d6,
+      ornament: 'tengu_mask',
+      materials: {
+        primaryColor: 0x161217,
+        clothColor: 0x6b1820,
+        secondaryColor: 0xd9b8bc,
+        trimColor: 0xc2383f,
+        glowColor: 0xff5a3c,
+        glowEmissive: 0xc92428,
+      },
+    },
+  ],
 };
 
 export const DEFAULT_SKIN_IDS: Record<CharacterId, string> = {
   vaelen: HERO_SKINS.vaelen[0].id,
   lyra: HERO_SKINS.lyra[0].id,
   kael: HERO_SKINS.kael[0].id,
+  tsuki: HERO_SKINS.tsuki[0].id,
 };
 
 export function getHeroSkins(id: CharacterId): SkinDef[] {
@@ -416,6 +491,73 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     evolvedDescription: 'Evolución · Ráfaga corrosiva perforante que atraviesa hordas enteras.',
     maxLevel: 5,
   },
+
+  // === TSUKI (5 exclusivas) ===
+  katana: {
+    id: 'katana',
+    name: 'Katana de Ceniza',
+    evolvedName: 'Filo de la Luna Rota',
+    evolvesWith: 'obsidian_lens',
+    icon: 'katana',
+    evolvedIcon: 'katana_evo',
+    description:
+      'Tajo descendente preciso. Esquivar carga Desenvaine (corte horizontal al mouse); Esquive Perfecto garantiza crítico.',
+    evolvedDescription:
+      'Evolución · Cada tajo libera un eco plateado y el corte de dash detona una onda lunar al final del recorrido.',
+    maxLevel: 5,
+  },
+  shadow_clone: {
+    id: 'shadow_clone',
+    name: 'Sombra del Ronin',
+    evolvedName: 'Legión del Eclipse',
+    evolvesWith: 'ash_boots',
+    icon: 'shadow_clone',
+    evolvedIcon: 'shadow_clone',
+    description:
+      'Cada 9s (−1s por nivel) invocás una sombra de ceniza que ejecuta un corte circular de 360° y se disipa en partículas oscuras.',
+    evolvedDescription:
+      'Evolución · Invoca 2 sombras simultáneas que desatan cortes circulares carmesí-plateados y estallan en tinta.',
+    maxLevel: 5,
+  },
+  cold_moon_thrust: {
+    id: 'cold_moon_thrust',
+    name: 'Estocada de Luna Fría',
+    evolvedName: 'Destello del Cuervo',
+    evolvesWith: 'hourglass',
+    icon: 'cold_moon_thrust',
+    evolvedIcon: 'cold_moon_thrust',
+    description:
+      'Corte lineal rapidísimo de largo alcance que atraviesa hordas en fila y deja chispas plateadas en el suelo.',
+    evolvedDescription:
+      'Evolución · Salva veloz de 3 estocadas perforantes de alcance extremo que ralentizan a las hordas.',
+    maxLevel: 5,
+  },
+  soul_lantern: {
+    id: 'soul_lantern',
+    name: 'Farol de Ánimas',
+    evolvedName: 'Farol Devorador',
+    evolvesWith: 'ember_heart',
+    icon: 'soul_lantern',
+    evolvedIcon: 'soul_lantern',
+    description:
+      'Enciende una llama sobre un enemigo al azar; al atacarlo explota en AoE y reduce −1s la recarga de Sombra del Ronin.',
+    evolvedDescription:
+      'Evolución · Marca a 2 enemigos a la vez; las explosiones propagan la llama a enemigos cercanos y restauran vitalidad.',
+    maxLevel: 5,
+  },
+  oni_presence: {
+    id: 'oni_presence',
+    name: 'Presencia del Oni',
+    evolvedName: 'Máscara de Sangre Negra',
+    evolvesWith: 'crimson_chalice',
+    icon: 'oni_presence',
+    evolvedIcon: 'oni_presence',
+    description:
+      'Pulso defensivo de tinta y carmesí que empuja y expone enemigos (+45% crítico de Estocada de Luna Fría).',
+    evolvedDescription:
+      'Evolución · Doble pulso de terror que repele violentamente, aplica sangrado y restaura vitalidad.',
+    maxLevel: 5,
+  },
 };
 
 export const ULTIMATE_NAMES: Record<CharacterId, { name: string; callout: string; subtitle: string }> = {
@@ -433,6 +575,11 @@ export const ULTIMATE_NAMES: Record<CharacterId, { name: string; callout: string
     name: 'Transmutación Absoluta',
     callout: 'QUE ARDA TODO',
     subtitle: 'Kael descompone la catedral entera en fuego alquímico',
+  },
+  tsuki: {
+    name: 'Corte Dimensional',
+    callout: 'CORTE DEL VACÍO',
+    subtitle: 'Tsuki parte la realidad y despierta Filo del Vacío durante 5s',
   },
 };
 

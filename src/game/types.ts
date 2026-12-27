@@ -1,4 +1,4 @@
-export type CharacterId = 'vaelen' | 'lyra' | 'kael';
+export type CharacterId = 'vaelen' | 'lyra' | 'kael' | 'tsuki';
 
 export type SkinOrnament =
   | 'none'
@@ -7,7 +7,9 @@ export type SkinOrnament =
   | 'astral_crescent'
   | 'blood_ring'
   | 'plague_censer'
-  | 'gilded_band';
+  | 'gilded_band'
+  | 'tengu_mask'
+  | 'frost_bell';
 
 export interface SkinMaterialSpec {
   primaryColor?: number;
@@ -53,7 +55,13 @@ export type WeaponId =
   | 'alchemical_blast'
   | 'knives'
   | 'miasma'
-  | 'acid_vials';
+  | 'acid_vials'
+  // Tsuki (5 exclusivas)
+  | 'katana'
+  | 'shadow_clone'
+  | 'cold_moon_thrust'
+  | 'soul_lantern'
+  | 'oni_presence';
 
 export type PassiveId =
   | 'ember_heart'

@@ -1290,6 +1290,12 @@ body {
   --hero-slash-fill: #8e1b20;
 }
 
+.start-stage[data-char='tsuki'] {
+  --hero-theme: #a5b4cf;
+  --hero-theme-bright: #e8f0ff;
+  --hero-slash-fill: #6e1c24;
+}
+
 .start-stage[hidden] {
   display: none;
 }
@@ -2361,6 +2367,12 @@ body {
   --hud-accent-glow: rgba(196, 43, 51, 0.5);
 }
 
+.hud[data-char='tsuki'] {
+  --hud-accent: #9ba8c2;
+  --hud-accent-bright: #e8f0ff;
+  --hud-accent-glow: rgba(201, 212, 232, 0.48);
+}
+
 .hud[hidden] {
   display: none;
 }
@@ -3065,6 +3077,17 @@ body {
   --ult-label-ready: #160608;
 }
 
+.ds-ult-frame[data-char='tsuki'] {
+  --ult-border: rgba(165, 180, 207, 0.6);
+  --ult-border-ready: #dce4f2;
+  --ult-border-peak: #ffffff;
+  --ult-glow-soft: rgba(201, 212, 232, 0.45);
+  --ult-glow-peak: rgba(232, 240, 255, 0.92);
+  --ult-fill: linear-gradient(90deg, #1b1d28 0%, #5e6b85 55%, #b8c6de 100%);
+  --ult-fill-ready: linear-gradient(90deg, #7484a3 0%, #dce4f2 52%, #ffffff 100%);
+  --ult-label-ready: #0c0d12;
+}
+
 .ds-ult-fill {
   position: absolute;
   inset: 0 auto 0 0;
@@ -3236,6 +3259,11 @@ body {
   --ult-tint: rgba(230, 60, 62, 0.2);
 }
 
+.ult-banner[data-char='tsuki'] {
+  --ult-color: #c7d2fe;
+  --ult-tint: rgba(129, 140, 248, 0.24);
+}
+
 /* Impact Frame de 3 pasos (240ms: B/N invertido -> Tinte del héroe -> Estallido) */
 .ult-impact-frame {
   --impact-color: #f6d38b;
@@ -3258,6 +3286,11 @@ body {
 .ult-impact-frame[data-char='kael'] {
   --impact-color: #e63c3e;
   --impact-tint: rgba(230, 60, 62, 0.28);
+}
+
+.ult-impact-frame[data-char='tsuki'] {
+  --impact-color: #a5b4fc;
+  --impact-tint: rgba(129, 140, 248, 0.34);
 }
 
 .ult-impact-frame__rays {

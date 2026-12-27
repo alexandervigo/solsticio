@@ -14,6 +14,8 @@ const SVG_PATHS: Record<string, string> = {
     '<circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5.6 5.6l2.4 2.4M16 16l2.4 2.4M18.4 5.6L16 8M8 16l-2.4 2.4"/>',
   kael:
     '<path d="M12 2l6 10-6 10-6-10 6-10Z"/><circle cx="12" cy="12" r="2.2"/>',
+  tsuki:
+    '<path d="M3 10.5L12 5l9 5.5-9 1.8-9-1.8Z" fill="currentColor" fill-opacity="0.24"/><path d="M3 10.5L12 5l9 5.5M5 20.5L18.5 7M13.5 9.5l3 3"/>',
 
   // Armas y Evoluciones (emblemas duotono gótico-alquímicos con volumen y detalle)
   scythe:
@@ -54,6 +56,18 @@ const SVG_PATHS: Record<string, string> = {
     '<path d="M5.2 16.5a4.2 4.2 0 0 1 .9-8.3A5.8 5.8 0 0 1 17 7.4a4 4 0 0 1 2 7.6H5.2Z" fill="currentColor" fill-opacity="0.28"/><path d="M5.2 16.5a4.2 4.2 0 0 1 .9-8.3A5.8 5.8 0 0 1 17 7.4a4 4 0 0 1 2 7.6"/><circle cx="8.5" cy="19.5" r="1.5" fill="currentColor"/><circle cx="14.5" cy="20" r="1.8" fill="currentColor"/><circle cx="18.2" cy="18.2" r="1.2" fill="currentColor"/>',
   acid_vials:
     '<path d="M9.8 8.2L6.2 16.2a2.2 2.2 0 0 0 2 3.1h7.6a2.2 2.2 0 0 0 2-3.1l-3.6-8H9.8Z" fill="currentColor" fill-opacity="0.3"/><path d="M8.2 3h7.6M10 3v5.2L6.2 16.2a2.2 2.2 0 0 0 2 3.1h7.6a2.2 2.2 0 0 0 2-3.1l-3.8-8V3"/><circle cx="12" cy="14.5" r="1.8" fill="currentColor"/><path d="M4 9l2-2M20 9l-2-2"/>',
+  katana:
+    '<path d="M20.5 3.5C15.5 7.2 11 11.5 6.8 17.2l-1.3-1.3C10.2 10.5 14.8 6.2 20.5 3.5Z" fill="currentColor" fill-opacity="0.35"/><path d="M20.5 3.5C15.5 7.2 11 11.5 6.8 17.2M4 20l2.8-2.8M5.8 14.8l3.4 3.4"/>',
+  katana_evo:
+    '<circle cx="12" cy="12" r="8.8" fill="currentColor" fill-opacity="0.12" stroke-dasharray="5 3"/><path d="M20.5 3.5C15.2 7.5 10.6 12 6.4 17.6M3.8 20.2l2.6-2.6M5.5 15l3.5 3.5"/><path d="M16.5 14.5a5 5 0 0 1-7-7" opacity="0.8"/>',
+  shadow_clone:
+    '<path d="M7.5 9.5L13 6l5.5 3.5-5.5 1.2-5.5-1.2Z" fill="currentColor" fill-opacity="0.28"/><path d="M10 12.5v7M16 12.5v7M6.5 18l11-9M17.5 18l-11-9" opacity="0.85"/>',
+  cold_moon_thrust:
+    '<path d="M2.5 12h19M15 6.5l6.5 5.5-6.5 5.5" stroke-width="1.7"/><path d="M4.5 9.5l14 2.5-14 2.5V9.5Z" fill="currentColor" fill-opacity="0.28"/><circle cx="8" cy="12" r="1.2" fill="currentColor"/>',
+  soul_lantern:
+    '<path d="M9 5.5h6l1.5 3.5v6.5L15 18.5H9l-1.5-3V9L9 5.5Z" fill="currentColor" fill-opacity="0.26"/><path d="M12 2.5v3M9 5.5h6l1.5 3.5v6.5L15 18.5H9l-1.5-3V9L9 5.5ZM12 18.5v3"/><path d="M12 9.5l1.6 2.8-1.6 2.5-1.6-2.5L12 9.5Z" fill="currentColor"/>',
+  oni_presence:
+    '<path d="M6.5 7.5L5 3.5l3.5 2.5h7L19 3.5l-1.5 4c.8 1.4 1 3 1 4.5 0 4.2-2.8 7.5-6.5 8.5-3.7-1-6.5-4.3-6.5-8.5 0-1.5.2-3.1 1-4.5Z" fill="currentColor" fill-opacity="0.24"/><path d="M6.5 7.5L5 3.5l3.5 2.5h7L19 3.5l-1.5 4c.8 1.4 1 3 1 4.5 0 4.2-2.8 7.5-6.5 8.5-3.7-1-6.5-4.3-6.5-8.5 0-1.5.2-3.1 1-4.5Z"/><path d="M8.5 11.5l2.2 1.2M15.5 11.5l-2.2 1.2M9.2 16h5.6"/>',
   altar:
     '<path d="M5 20.5h14M7 20.5v-6.5h10v6.5" fill="currentColor" fill-opacity="0.22"/><path d="M12 3l3.2 8.5H8.8L12 3Z" fill="currentColor" fill-opacity="0.38"/><path d="M5 20.5h14M7 20.5v-6.5h10v6.5M12 1.8v2.2"/>',
 

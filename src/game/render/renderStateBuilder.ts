@@ -23,9 +23,18 @@ export class RenderStateBuilder {
       walkPhase: 0,
       isMoving: false,
       attackProgress: 0,
+      attackAnimKind: 'normal',
       spinProgress: 0,
       dodgeProgress: 0,
       ultProgress: 0,
+      ultReady: false,
+      voidBladeActive: false,
+      voidBladeProgress: 0,
+      guaranteedCrit: false,
+      dashSlashReady: false,
+      moveForwardDot: 1,
+      moveRightDot: 0,
+      lanternLevel: 0,
       hurtFlash: false,
       accentColor: '#C89B54',
     },
@@ -41,8 +50,11 @@ export class RenderStateBuilder {
     beams: [],
     vortices: [],
     alchemySeals: [],
+    shadowClones: [],
     heavenlyScythes: [],
     dashStreaks: [],
+    groundScars: [],
+    crowFeathers: [],
     particles: [],
     enemies: [],
     projectiles: [],
@@ -75,6 +87,7 @@ export class RenderStateBuilder {
     s.player.isMoving = p.isMoving;
     s.player.attackProgress =
       p.attackAnimTimer > 0 ? p.attackAnimTimer / PLAYER_TIMINGS.attackAnimDuration : 0;
+    s.player.attackAnimKind = p.attackAnimKind;
     s.player.spinProgress =
       p.spinAnimTimer > 0 ? p.spinAnimTimer / PLAYER_TIMINGS.spinAnimDuration : 0;
     s.player.dodgeProgress =
@@ -82,6 +95,20 @@ export class RenderStateBuilder {
     const ultDuration = getUltimateTimings(p.characterId).duration;
     s.player.ultProgress =
       p.ultTimer > 0 ? 1 - p.ultTimer / ultDuration : 0;
+    s.player.ultReady = p.ultCharge >= 100;
+    s.player.voidBladeActive = p.voidBladeTimer > 0;
+    s.player.voidBladeProgress = Math.min(1, p.voidBladeTimer / 5.0);
+    s.player.guaranteedCrit = p.guaranteedCritTimer > 0;
+    s.player.dashSlashReady = p.dashSlashReadyTimer > 0;
+    const speedLen = Math.hypot(p.vx, p.vy);
+    const faceLen = Math.hypot(p.facingX, p.facingY) || 1;
+    const fx = p.facingX / faceLen;
+    const fy = p.facingY / faceLen;
+    s.player.moveForwardDot = speedLen > 12 ? (p.vx * fx + p.vy * fy) / speedLen : 1;
+    // Perpendicular derecha en pantalla (para inclinación lateral estilo Hades al strafear A/D)
+    s.player.moveRightDot = speedLen > 12 ? (p.vx * -fy + p.vy * fx) / speedLen : 0;
+    s.player.lanternLevel =
+      p.characterId === 'tsuki' ? (world.weaponLevels.get('soul_lantern') ?? 0) : 0;
     s.player.hurtFlash =
       p.hurtFlashTimer > 0 && Math.floor(p.hurtFlashTimer * 18) % 2 === 0;
     s.player.accentColor = activeSkin.accentColor;
@@ -92,6 +119,10 @@ export class RenderStateBuilder {
             characterId: p.characterId,
             progress: 1 - p.ultTimer / ultDuration,
             detonated: p.ultDetonated,
+            facingAngle: Math.atan2(p.facingY, p.facingX),
+            anchorX: p.ultAnchorX,
+            anchorY: p.ultAnchorY,
+            anchorAngle: p.ultAnchorAngle,
           }
         : null;
 
@@ -201,6 +232,8 @@ export class RenderStateBuilder {
         width: b.width,
         alpha: b.life / b.maxLife,
         evolved: b.evolved,
+        colorOuter: b.colorOuter,
+        colorCore: b.colorCore,
       });
     }
 
@@ -226,6 +259,18 @@ export class RenderStateBuilder {
       });
     }
 
+    s.shadowClones.length = 0;
+    for (const c of world.shadowClones) {
+      s.shadowClones.push({
+        x: c.x,
+        y: c.y,
+        angle: c.angle,
+        alpha: Math.min(1, c.life / Math.min(0.28, c.maxLife)),
+        evolved: c.evolved,
+        spinning: c.spinTimer > 0,
+      });
+    }
+
     s.heavenlyScythes.length = 0;
     for (const hs of world.heavenlyScythes) {
       if (hs.delay > 0) continue;
@@ -246,6 +291,29 @@ export class RenderStateBuilder {
         length: ds.length,
         color: ds.color,
         alpha: ds.life / ds.maxLife,
+      });
+    }
+
+    s.groundScars.length = 0;
+    for (const gs of world.groundScars) {
+      s.groundScars.push({
+        x: gs.x,
+        y: gs.y,
+        angle: gs.angle,
+        length: gs.length,
+        color: gs.color,
+        alpha: gs.life / gs.maxLife,
+      });
+    }
+
+    s.crowFeathers.length = 0;
+    for (const cf of world.crowFeathers) {
+      s.crowFeathers.push({
+        x: cf.x,
+        y: cf.y,
+        height: cf.height,
+        rot: cf.rot,
+        alpha: Math.min(1, cf.life / Math.min(0.4, cf.maxLife)),
       });
     }
 
@@ -278,6 +346,10 @@ export class RenderStateBuilder {
         bossDashDirX: e.bossDashDirX,
         bossDashDirY: e.bossDashDirY,
         bossDashing: e.bossDashing,
+        ashMarked: Boolean(e.ashMarkTimer && e.ashMarkTimer > 0),
+        ashMarkEvolved: Boolean(e.ashMarkEvolved),
+        oniExposed: Boolean(e.oniExposedTimer && e.oniExposedTimer > 0),
+        voidCutStacks: e.voidCutStacks ?? 0,
       });
     }
 
@@ -306,6 +378,9 @@ export class RenderStateBuilder {
         arc: sl.arc,
         alpha: sl.life / sl.maxLife,
         evolved: sl.evolved,
+        style: sl.style,
+        outerColor: sl.outerColor,
+        innerColor: sl.innerColor,
       });
     }
 

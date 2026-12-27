@@ -6,6 +6,12 @@ export interface TouchJoystickState {
   currY: number;
 }
 
+export interface MouseAimState {
+  active: boolean;
+  x: number;
+  y: number;
+}
+
 export interface InputCallbacks {
   isActive: () => boolean;
   isRunning: () => boolean;
@@ -30,10 +36,16 @@ export class InputController {
   private touchCurrX = 0;
   private touchCurrY = 0;
 
+  private mouseActive = false;
+  private mouseX = 0;
+  private mouseY = 0;
+  private readonly mouseStateOut: MouseAimState = { active: false, x: 0, y: 0 };
+
   private readonly onKeyDownBound: (e: KeyboardEvent) => void;
   private readonly onKeyUpBound: (e: KeyboardEvent) => void;
   private readonly onBlurBound: () => void;
   private readonly onVisibilityBound: () => void;
+  private readonly onPointerMoveBound: (e: PointerEvent) => void;
   private readonly onTouchStartBound: (e: TouchEvent) => void;
   private readonly onTouchMoveBound: (e: TouchEvent) => void;
   private readonly onTouchEndBound: (e: TouchEvent) => void;
@@ -51,6 +63,7 @@ export class InputController {
         this.callbacks.onPauseRequest();
       }
     };
+    this.onPointerMoveBound = (e) => this.handlePointerMove(e);
     this.onTouchStartBound = (e) => this.handleTouchStart(e);
     this.onTouchMoveBound = (e) => this.handleTouchMove(e);
     this.onTouchEndBound = (e) => this.handleTouchEnd(e);
@@ -58,6 +71,7 @@ export class InputController {
     window.addEventListener('keydown', this.onKeyDownBound);
     window.addEventListener('keyup', this.onKeyUpBound);
     window.addEventListener('blur', this.onBlurBound);
+    window.addEventListener('pointermove', this.onPointerMoveBound, { passive: true });
     document.addEventListener('visibilitychange', this.onVisibilityBound);
     this.canvas.addEventListener('touchstart', this.onTouchStartBound, { passive: false });
     this.canvas.addEventListener('touchmove', this.onTouchMoveBound, { passive: false });
@@ -101,6 +115,21 @@ export class InputController {
     };
   }
 
+  public getMouseState(): MouseAimState {
+    this.mouseStateOut.active = this.mouseActive && !this.touchActive;
+    this.mouseStateOut.x = this.mouseX;
+    this.mouseStateOut.y = this.mouseY;
+    return this.mouseStateOut;
+  }
+
+  private handlePointerMove(e: PointerEvent): void {
+    if (e.pointerType === 'touch') return;
+    const rect = this.canvas.getBoundingClientRect();
+    this.mouseX = e.clientX - rect.left;
+    this.mouseY = e.clientY - rect.top;
+    this.mouseActive = true;
+  }
+
   private handleKeyDown(e: KeyboardEvent): void {
     if (e.code === 'Escape' && this.callbacks.isRunning()) {
       this.callbacks.onPauseRequest();
@@ -132,6 +161,7 @@ export class InputController {
 
   private handleTouchStart(e: TouchEvent): void {
     if (!this.callbacks.isActive()) return;
+    this.mouseActive = false;
     e.preventDefault();
     if (this.touchActive || e.changedTouches.length === 0) return;
     const rect = this.canvas.getBoundingClientRect();
@@ -182,6 +212,7 @@ export class InputController {
     window.removeEventListener('keydown', this.onKeyDownBound);
     window.removeEventListener('keyup', this.onKeyUpBound);
     window.removeEventListener('blur', this.onBlurBound);
+    window.removeEventListener('pointermove', this.onPointerMoveBound);
     document.removeEventListener('visibilitychange', this.onVisibilityBound);
     this.canvas.removeEventListener('touchstart', this.onTouchStartBound);
     this.canvas.removeEventListener('touchmove', this.onTouchMoveBound);

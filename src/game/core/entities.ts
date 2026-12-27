@@ -50,6 +50,12 @@ export interface Enemy {
   bossAnimKind?: BossAnimKind;
   bossAnimTimer?: number;
   bossAnimDuration?: number;
+  /** Sello de Ceniza (Farol de Ánimas de Tsuki), vulnerabilidad Oni, cortes latentes de Filo del Vacío y ralentización */
+  ashMarkTimer?: number;
+  ashMarkEvolved?: boolean;
+  oniExposedTimer?: number;
+  voidCutStacks?: number;
+  slowTimer?: number;
 }
 
 export interface Projectile {
@@ -79,6 +85,8 @@ export interface ArcaneBeam {
   life: number;
   maxLife: number;
   evolved: boolean;
+  colorOuter?: string;
+  colorCore?: string;
 }
 
 export interface GravityWell {
@@ -112,6 +120,28 @@ export interface DashStreak {
   maxLife: number;
 }
 
+export interface GroundScar {
+  x: number;
+  y: number;
+  angle: number;
+  length: number;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
+export interface CrowFeather {
+  x: number;
+  y: number;
+  height: number;
+  vx: number;
+  vy: number;
+  rot: number;
+  spin: number;
+  life: number;
+  maxLife: number;
+}
+
 export interface SlashEffect {
   x: number;
   y: number;
@@ -121,6 +151,24 @@ export interface SlashEffect {
   life: number;
   maxLife: number;
   evolved: boolean;
+  followPlayer?: boolean;
+  style?: 'default' | 'tsuki_down' | 'tsuki_up' | 'tsuki_dash' | 'tsuki_spin';
+  outerColor?: string;
+  innerColor?: string;
+}
+
+export interface ShadowClone {
+  x: number;
+  y: number;
+  angle: number;
+  life: number;
+  maxLife: number;
+  attackDelay: number;
+  radius: number;
+  damage: number;
+  evolved: boolean;
+  slashed: boolean;
+  spinTimer: number;
 }
 
 export interface FireZone {
