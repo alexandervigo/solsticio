@@ -359,7 +359,7 @@ export class Renderer3D {
       const hz = intro.playerY * WORLD_SCALE;
       const el = intro.elapsed;
       const dur = Math.max(10, intro.duration);
-      const transDur = 1.4;
+      const transDur = 1.2;
       const transStart = dur - transDur;
 
       let targetX = bx;
@@ -370,57 +370,57 @@ export class Renderer3D {
       let posZ = bz + 8.4;
       let introFov = 36;
 
-      if (el < 13.0) {
-        // Acto 1: Plano frontal monumental del Arconte sentado en el trono y levantándose lentamente (cuerpo entero + agujas)
-        const t = el / 13.0;
+      if (el < 7.2) {
+        // Acto 1: Ángulo 3/4 diagonal monumental que muestra claramente el Trono, los apoyabrazos, las rodillas flexionadas y el levantamiento articulado
+        const t = el / 7.2;
         const ease = t * t * (3 - 2 * t);
-        posX = bx + 3.2 - ease * 1.4;
-        posY = 3.2 + ease * 1.1;
-        posZ = bz + 14.8 - ease * 0.9;
-        targetX = bx;
-        targetY = 3.1 + ease * 0.7;
-        targetZ = bz - 0.3;
-        introFov = 44;
-      } else if (el < 22.5) {
-        // Acto 2: Cámara detrás del hombro del Arconte (despejando el trono) mirando hacia nuestro héroe estático
-        const t = (el - 13.0) / 9.5;
-        const ease = t * t * (3 - 2 * t);
-        posX = bx + 3.4 - ease * 0.45;
-        posY = 5.25 - ease * 0.25;
-        posZ = bz - 5.6 + ease * 0.6;
-        targetX = hx;
-        targetY = 1.35;
-        targetZ = hz;
-        introFov = 44;
-      } else if (el < 36.5) {
-        // Acto 3: Seguimiento lateral-frontal amplio mientras avanza lentamente arrastrando el hacha con chispas
-        const t = (el - 22.5) / 14.0;
-        const ease = t * t * (3 - 2 * t);
-        posX = bx + 6.8 - ease * 2.0;
-        posY = 3.0 + ease * 0.45;
-        posZ = bz + 10.6 - ease * 0.8;
+        posX = bx + 9.4 - ease * 2.6;
+        posY = 3.1 + ease * 1.1;
+        posZ = bz + 12.2 + ease * 0.8;
         targetX = bx - 0.2;
-        targetY = 2.85;
-        targetZ = bz + 0.3;
-        introFov = 44;
-      } else if (el < transStart) {
-        // Acto 4: Contrapicado heroico amplio mientras empuña el hacha y desata el efecto especial + leve shake
-        const t = (el - 36.5) / Math.max(0.1, transStart - 36.5);
+        targetY = 3.0 + ease * 0.75;
+        targetZ = bz - 0.45;
+        introFov = 45;
+      } else if (el < 12.5) {
+        // Acto 2: Cámara más alejada detrás del hombro derecho del Arconte para ver claramente a nuestro héroe en la arena
+        const t = (el - 7.2) / 5.3;
         const ease = t * t * (3 - 2 * t);
-        posX = bx - 2.6 + ease * 1.0;
-        posY = 3.15 + ease * 0.55;
-        posZ = bz + 12.2 + ease * 1.0;
+        posX = bx + 5.2 - ease * 0.6;
+        posY = 6.2 - ease * 0.35;
+        posZ = bz - 8.4 + ease * 0.8;
+        targetX = hx;
+        targetY = 1.15;
+        targetZ = hz;
+        introFov = 46;
+      } else if (el < 20.4) {
+        // Acto 3: Plano heroico 3/4 frontal-bajo amplio (cuerpo entero + cuernos sin recorte + Gran Hacha Solar y chispas en cuadro)
+        const t = (el - 12.5) / 7.9;
+        const ease = t * t * (3 - 2 * t);
+        posX = bx + 3.4 - ease * 0.6;
+        posY = 2.15 + ease * 0.15;
+        posZ = bz + 12.4 - ease * 0.8;
+        targetX = bx + 1.55;
+        targetY = 2.75 + ease * 0.1;
+        targetZ = bz - 0.2;
+        introFov = 48;
+      } else if (el < transStart) {
+        // Acto 4: Contrapicado pronunciado desde abajo mirando hacia arriba al coloso para máxima imponencia
+        const t = (el - 20.4) / Math.max(0.1, transStart - 20.4);
+        const ease = t * t * (3 - 2 * t);
+        posX = bx - 2.4 + ease * 0.9;
+        posY = 1.05 + ease * 0.25;
+        posZ = bz + 9.8 + ease * 0.8;
         targetX = bx;
-        targetY = 3.25 + ease * 0.2;
+        targetY = 3.55 + ease * 0.25;
         targetZ = bz;
-        introFov = 44 + ease * 4;
+        introFov = 46 + ease * 4;
       } else {
         // Transición suave final a la cámara táctica de combate del Jefe
         const t = Math.min(1, (el - transStart) / transDur);
         const ease = 1 - Math.pow(1 - t, 3);
-        const startX = bx - 1.6;
-        const startY = 3.7;
-        const startZ = bz + 13.2;
+        const startX = bx - 1.5;
+        const startY = 1.3;
+        const startZ = bz + 10.6;
         const endX = px;
         const endY = 15.2;
         const endZ = pz + 12.8;
@@ -428,9 +428,9 @@ export class Renderer3D {
         posY = startY + (endY - startY) * ease;
         posZ = startZ + (endZ - startZ) * ease;
         targetX = bx + (px - bx) * ease;
-        targetY = 3.45 + (0.78 - 3.45) * ease;
+        targetY = 3.8 + (0.78 - 3.8) * ease;
         targetZ = bz + (pz - bz) * ease;
-        introFov = 48 + (40 - 48) * ease;
+        introFov = 50 + (40 - 50) * ease;
       }
 
       const sx = state.shakeX * WORLD_SCALE * 0.9;
@@ -446,26 +446,33 @@ export class Renderer3D {
         this.camera.updateProjectionMatrix();
       }
 
-      // Atmósfera caótica del Solsticio (Negro Obsidiana + Oro Solar + Blanco Eclipse)
-      this.hemiLight.color.setHex(0xece7dc);
-      this.hemiLight.groundColor.setHex(0x16120c);
-      this.hemiLight.intensity = 0.82;
-      this.sunLight.color.setHex(0xfff4dd);
-      this.sunLight.intensity = 1.55;
-      this.rimLight.color.setHex(0xf6be58);
-      this.rimLight.intensity = 2.45;
+      // Atmósfera sombría y legible del Solsticio (brillo calibrado sin quemar la armadura)
+      this.hemiLight.color.setHex(0xd6cfc2);
+      this.hemiLight.groundColor.setHex(0x14110e);
+      this.hemiLight.intensity = 0.54;
+      this.sunLight.color.setHex(0xf6e6c8);
+      this.sunLight.intensity = 1.08;
+      this.rimLight.color.setHex(0xd49d4a);
+      this.rimLight.intensity = 1.25;
       if (this.scene.fog instanceof THREE.FogExp2) {
-        this.domainFogColor.setHex(0x0b0a0d);
+        this.domainFogColor.setHex(0x0a090d);
         this.scene.fog.color.copy(this.domainFogColor);
-        this.scene.fog.density = 0.014;
+        this.scene.fog.density = 0.015;
       }
-      this.heroLight.position.set(bx, 4.6, bz + 2.2);
-      this.heroLight.color.setHex(0xfff2d2);
-      this.heroLight.intensity = 34;
+      this.heroLight.position.set(bx, 4.2, bz + 3.6);
+      this.heroLight.color.setHex(0xf0dec0);
+      this.heroLight.intensity = 8.5;
 
-      this.bossAuraLight.position.set(bx - 1.8, 3.8, bz - 1.5);
-      this.bossAuraLight.color.setHex(0xf6b94c);
-      this.bossAuraLight.intensity = 42 + Math.sin(state.elapsed * 8) * 10;
+      if (el >= 12.5 && el < 20.4) {
+        // Luz cálida parpadeante de las chispas iluminando el suelo y la hoja del hacha en Acto 3
+        this.bossAuraLight.position.set(bx + 3.65, 0.55, bz - 0.85);
+        this.bossAuraLight.color.setHex(0xff9d3b);
+        this.bossAuraLight.intensity = 15 + Math.sin(state.elapsed * 28) * 4.5;
+      } else {
+        this.bossAuraLight.position.set(bx - 2.2, 3.6, bz - 2.2);
+        this.bossAuraLight.color.setHex(0xd4963c);
+        this.bossAuraLight.intensity = 10 + Math.sin(state.elapsed * 5) * 2.5;
+      }
       return;
     }
 

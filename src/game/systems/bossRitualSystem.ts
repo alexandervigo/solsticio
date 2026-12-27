@@ -9,27 +9,27 @@ export interface BossDialogueCue {
   text: string;
 }
 
-export const BOSS_INTRO_DURATION = 44.8;
+export const BOSS_INTRO_DURATION = 27.6;
 
 export const BOSS_INTRO_CUES: BossDialogueCue[] = [
   {
-    start: 0.35,
-    end: 4.7,
+    start: 0.05,
+    end: 2.95,
     text: '«Has llegado hasta aquí, pecador.»',
   },
   {
-    start: 5.0,
-    end: 20.9,
+    start: 3.3,
+    end: 12.15,
     text: '«Crees que el Eclipse es una plaga que debes extinguir... pero cada ceniza en esta catedral sostiene un pacto anterior a tu sangre.»',
   },
   {
-    start: 21.25,
-    end: 33.45,
+    start: 12.4,
+    end: 20.0,
     text: '«Si quiebras el Solsticio, no traerás el alba: despertarás aquello que la sombra mantenía dormido.»',
   },
   {
-    start: 33.85,
-    end: 44.2,
+    start: 20.3,
+    end: 26.6,
     text: '«Aún puedes dar media vuelta... o cargar con el peso de interferir en un orden que te supera.»',
   },
 ];
@@ -281,25 +281,25 @@ export function stepBossIntro(
     const startY = world.bossArena.centerY - 160;
     const endY = world.bossArena.centerY - 45;
 
-    if (el < 13.0) {
+    if (el < 7.2) {
       // Acto 1: Sentado en el trono y levantándose lentamente
       boss.x = world.bossArena.centerX;
       boss.y = startY;
-      const p = Math.min(1, el / 13.0);
+      const p = Math.min(1, el / 7.2);
       boss.bossAnimKind = 'intro_throne_rise';
       boss.bossAnimDuration = 1;
       boss.bossAnimTimer = Math.max(0.0001, 1 - p);
-    } else if (el < 22.5) {
+    } else if (el < 12.5) {
       // Acto 2: Erguido frente al trono mirando hacia nuestro héroe (cámara por encima del hombro)
       boss.x = world.bossArena.centerX;
       boss.y = startY;
-      const p = Math.min(1, (el - 13.0) / 9.5);
+      const p = Math.min(1, (el - 7.2) / 5.3);
       boss.bossAnimKind = 'intro_shoulder_gaze';
       boss.bossAnimDuration = 1;
       boss.bossAnimTimer = Math.max(0.0001, 1 - p);
-    } else if (el < 36.5) {
+    } else if (el < 20.4) {
       // Acto 3: Avanza lentamente caminando y arrastrando el hacha por el piso (con chispas)
-      const p = Math.min(1, (el - 22.5) / 14.0);
+      const p = Math.min(1, (el - 12.5) / 7.9);
       const smooth = p * p * (3 - 2 * p);
       boss.x = world.bossArena.centerX;
       boss.y = startY + (endY - startY) * smooth;
@@ -307,30 +307,32 @@ export function stepBossIntro(
       boss.bossAnimDuration = 1;
       boss.bossAnimTimer = Math.max(0.0001, 1 - p);
 
-      // Chispas metálicas del filo del hacha arrastrándose sobre la obsidiana
-      if (Math.random() < dt * 24) {
+      // Lluvia intensa de chispas doradas/naranjas en el punto exacto donde el filo del hacha (+X, leve -Y) raspa la obsidiana
+      if (Math.random() < dt * 110) {
+        const sparkX = boss.x + 148 + (Math.random() - 0.5) * 24;
+        const sparkY = boss.y - 34 + (Math.random() - 0.5) * 20;
         world.particles.push({
-          x: boss.x - 42 + (Math.random() - 0.5) * 14,
-          y: boss.y - 26 + (Math.random() - 0.5) * 14,
-          vx: (Math.random() - 0.5) * 55,
-          vy: -35 - Math.random() * 55,
-          size: 2.0 + Math.random() * 2.2,
-          color: Math.random() < 0.65 ? '#FDE68A' : '#F59E0B',
-          life: 0.35 + Math.random() * 0.25,
-          maxLife: 0.6,
+          x: sparkX,
+          y: sparkY,
+          vx: 55 + Math.random() * 145,
+          vy: -45 - Math.random() * 115,
+          size: 3.0 + Math.random() * 3.8,
+          color: Math.random() < 0.35 ? '#FFF8DC' : Math.random() < 0.72 ? '#FDE047' : '#F97316',
+          life: 0.38 + Math.random() * 0.38,
+          maxLife: 0.76,
         });
       }
     } else {
-      // Acto 4: Se detiene, empuña el hacha con ambas manos y desata explosión de poder + leve camera shake
+      // Acto 4: Se detiene, empuña el hacha y desata explosión de poder + leve camera shake
       boss.x = world.bossArena.centerX;
       boss.y = endY;
-      const p = Math.min(1, (el - 36.5) / (intro.duration - 36.5));
+      const p = Math.min(1, (el - 20.4) / (intro.duration - 20.4));
       boss.bossAnimKind = 'intro_axe_empower';
       boss.bossAnimDuration = 1;
       boss.bossAnimTimer = Math.max(0.0001, 1 - p);
 
-      // Momento épico al empuñar el hacha (t = 39.8s): ondas solares, chispas y leve camera shake
-      if (prevElapsed < 39.8 && el >= 39.8) {
+      // Momento épico al empuñar el hacha (t = 23.6s): ondas solares, chispas y leve camera shake
+      if (prevElapsed < 23.6 && el >= 23.6) {
         combat.sound.playBossHorn();
         triggerShake(world, 0.55, 3.2);
         world.shockwaves.push({

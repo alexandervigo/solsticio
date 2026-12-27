@@ -253,6 +253,7 @@ export class GameEngine {
 
   public setPaused(paused: boolean): void {
     this.world.paused = paused;
+    this.sound.setPaused(paused);
     if (paused) {
       this.input.clear();
     } else if (this.world.running) {

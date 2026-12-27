@@ -27,11 +27,12 @@ export class SoundEngine {
   // Soundtrack de Jefe Final (/audio/music/boss1.mp3) en HTMLAudioElement dedicado para reproducción instantánea
   private bossAudio: HTMLAudioElement | null = null;
   private bossFadeRaf: number | null = null;
-  // Voces de Ultimate y del Jefe decodificadas directamente en Web Audio API (0ms latencia, 100% fiables)
+  // Voces de Ultimate decodificadas directamente en Web Audio API (0ms latencia, 100% fiables)
   private ultVoiceBuffers = new Map<'vaelen' | 'lyra' | 'kael', AudioBuffer>();
   private ultVoiceLoading = new Set<'vaelen' | 'lyra' | 'kael'>();
-  private bossIntroVoiceBuffer: AudioBuffer | null = null;
-  private bossIntroVoiceLoading = false;
+  // Voz cinematográfica del Jefe Final (/audio/sfx/boss_voice.mp3) en HTMLAudioElement para pause/resume exacto
+  private bossVoiceAudio: HTMLAudioElement | null = null;
+  private bossVoicePausedByGame = false;
   private bossDialogueDuck = false;
   private activeVoiceSource: AudioBufferSourceNode | null = null;
 
@@ -60,6 +61,13 @@ export class SoundEngine {
       bossAudio.volume = 0;
       this.bossAudio = bossAudio;
 
+      // Precargar voz del Jefe Final (/audio/sfx/boss_voice.mp3)
+      const bossVoice = new Audio('/audio/sfx/boss_voice.mp3');
+      bossVoice.loop = false;
+      bossVoice.preload = 'auto';
+      bossVoice.volume = Math.min(1, this.sfxVolume * 1.15);
+      this.bossVoiceAudio = bossVoice;
+
       // Precargar inmediatamente los SFX reales de /audio/sfx/ para que estén listos desde el primer ataque
       this.sfxPreloaded = true;
       void this.preloadCustomSfx();
@@ -85,6 +93,9 @@ export class SoundEngine {
     }
     if (this.bossAudio) {
       this.bossAudio.muted = muted;
+    }
+    if (this.bossVoiceAudio) {
+      this.bossVoiceAudio.muted = muted;
     }
     if (muted && this.activeVoiceSource) {
       try {
@@ -133,6 +144,30 @@ export class SoundEngine {
     this.sfxVolume = Math.max(0, Math.min(1, volume));
     if (this.masterGain && this.ctx && !this.muted) {
       this.masterGain.gain.setTargetAtTime(0.42 * this.sfxVolume, this.ctx.currentTime, 0.04);
+    }
+    if (this.bossVoiceAudio) {
+      this.bossVoiceAudio.volume = Math.min(1, this.sfxVolume * 1.15);
+    }
+  }
+
+  /** Pausa o reanuda la reproducción de voces activas (ej. monólogo del Jefe) junto con la pausa del juego */
+  public setPaused(paused: boolean): void {
+    const bv = this.bossVoiceAudio;
+    if (!bv) return;
+    if (paused) {
+      if (!bv.paused && !bv.ended) {
+        bv.pause();
+        this.bossVoicePausedByGame = true;
+      }
+    } else if (this.bossVoicePausedByGame) {
+      this.bossVoicePausedByGame = false;
+      if (this.bossDialogueDuck && !bv.ended) {
+        bv.muted = this.muted;
+        bv.volume = Math.min(1, this.sfxVolume * 1.15);
+        void bv.play().catch(() => {
+          // ignore
+        });
+      }
     }
   }
 
@@ -200,27 +235,6 @@ export class SoundEngine {
     (['vaelen', 'lyra', 'kael'] as const).forEach((hero) => {
       void this.loadUltimateVoiceBuffer(hero);
     });
-    void this.loadBossIntroVoiceBuffer();
-  }
-
-  private async loadBossIntroVoiceBuffer(): Promise<AudioBuffer | null> {
-    if (this.bossIntroVoiceBuffer) return this.bossIntroVoiceBuffer;
-    if (!this.ctx || this.bossIntroVoiceLoading) return null;
-    this.bossIntroVoiceLoading = true;
-    try {
-      const res = await fetch('/audio/sfx/boss_intro_voice.wav?v=1', { cache: 'no-store' });
-      const ct = res.headers.get('content-type') ?? '';
-      if (!res.ok || ct.includes('text/html')) return null;
-      const arr = await res.arrayBuffer();
-      if (!this.ctx) return null;
-      const decoded = await this.ctx.decodeAudioData(arr);
-      this.bossIntroVoiceBuffer = decoded;
-      return decoded;
-    } catch {
-      return null;
-    } finally {
-      this.bossIntroVoiceLoading = false;
-    }
   }
 
   private async loadUltimateVoiceBuffer(hero: 'vaelen' | 'lyra' | 'kael'): Promise<AudioBuffer | null> {
@@ -990,21 +1004,28 @@ export class SoundEngine {
 
   public playBossIntroVoice(): void {
     this.bossDialogueDuck = true;
+    this.bossVoicePausedByGame = false;
     if (this.bossAudio && this.bossMusicActive) {
       this.fadeBossVolume(Math.min(1, this.musicVolume * 0.24), 420);
     }
-    if (this.muted || this.sfxVolume <= 0.001 || !this.ctx) return;
-    if (this.bossIntroVoiceBuffer) {
-      this.playVoiceBufferNow(this.bossIntroVoiceBuffer);
-      return;
-    }
-    void this.loadBossIntroVoiceBuffer().then((buf) => {
-      if (buf && this.bossDialogueDuck) this.playVoiceBufferNow(buf);
+    const bv = this.bossVoiceAudio;
+    if (!bv) return;
+    bv.muted = this.muted;
+    bv.volume = Math.min(1, this.sfxVolume * 1.15);
+    bv.currentTime = 0;
+    if (this.muted || this.sfxVolume <= 0.001) return;
+    void bv.play().catch(() => {
+      // fallback silencioso si el navegador bloquea
     });
   }
 
   public stopBossIntroVoice(): void {
     this.bossDialogueDuck = false;
+    this.bossVoicePausedByGame = false;
+    if (this.bossVoiceAudio) {
+      this.bossVoiceAudio.pause();
+      this.bossVoiceAudio.currentTime = 0;
+    }
     if (this.activeVoiceSource) {
       try {
         this.activeVoiceSource.stop();
@@ -1336,6 +1357,11 @@ export class SoundEngine {
       this.bossAudio.pause();
       this.bossAudio.src = '';
       this.bossAudio = null;
+    }
+    if (this.bossVoiceAudio) {
+      this.bossVoiceAudio.pause();
+      this.bossVoiceAudio.src = '';
+      this.bossVoiceAudio = null;
     }
     if (this.activeVoiceSource) {
       try {

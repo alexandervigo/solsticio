@@ -16,5 +16,6 @@
 ## Skills del Workspace
 Activa los skills en `.agents/skills/` según corresponda:
 - `solsticio-art-bible`: al diseñar o modificar héroes, skins, enemigos o materiales PBR.
+- `solsticio-3d-character-craft`: al modelar, esculpir o refinar geometría 3D procedural de personajes, jefes, armaduras, capas/telas y armas en Three.js.
 - `threejs-procedural-animation`: al crear o ajustar rigs articulados, locomoción, roll/esquive o ataques.
 - `solsticio-skins-qa`: al integrar nuevas skins, modelos `.glb` opcionales o ejecutar pruebas visuales.

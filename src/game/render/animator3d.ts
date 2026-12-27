@@ -657,75 +657,107 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
     const bp = clamp01(bossAnimProgress);
 
     if (bossAnimKind === 'intro_throne_rise') {
-      // Acto 1: Sentado en el trono (0..0.34) y levantándose lentamente con peso monumental (0.34..1.0)
-      const riseT = easeInOutCubic((bp - 0.34) / 0.66);
-      const sit = 1 - riseT;
-      motionRoot.position.y = baseY - 0.42 * sit + heave * 0.025;
-      motionRoot.rotation.x = 0.08 * Math.sin(riseT * Math.PI);
+      // Acto 1: Levantamiento biomecánico articulado en 4 fases (Sentado -> Inclinación y empuje -> Impulso -> Erguido)
+      // Fase A (0.00..0.36): Sentado en el trono, muslos horizontales, antebrazos apoyados
+      // Fase B (0.36..0.56): Inclina el torso hacia adelante, apoya la mano izquierda en el apoyabrazos y retrae pie de impulso
+      // Fase C (0.56..0.84): Despega caderas del asiento, extiende rodillas progresivamente con peso monumental
+      // Fase D (0.84..1.00): Se yergue por completo, acomoda hombros y asienta el paso al frente del trono
+      const leanT = easeInOutCubic((bp - 0.36) / 0.2);
+      const liftT = easeInOutCubic((bp - 0.56) / 0.28);
+      const settleT = easeOutCubic((bp - 0.84) / 0.16);
+      const sit = 1 - liftT;
+
+      // Inclinación biomecánica del torso hacia adelante al empujar para levantarse, luego se endereza
+      const forwardPitch = leanT * (1 - settleT) * 0.34;
+
+      // Calibración exacta contra el asiento (y_seat = 1.56, z_front = -3.98):
+      // Caderas apoyadas ENCIMA del asiento y rodillas/pantorrillas 100% por delante (CERO clipping)
+      motionRoot.position.y = baseY + lerp(-0.16, 0.1, liftT) + heave * 0.02;
+      motionRoot.position.z = lerp(-0.08, 0.44, liftT) + settleT * 0.08;
+      motionRoot.rotation.x = forwardPitch * 0.35;
+
       if (rig.torso) {
-        rig.torso.rotation.x = 0.06 * sit + 0.1 * Math.sin(riseT * Math.PI) + heave * 0.02;
+        rig.torso.rotation.x = lerp(-0.07, 0.03, liftT) + forwardPitch * 0.78 + heave * 0.018;
+        rig.torso.rotation.y = Math.sin(leanT * Math.PI) * 0.08 * (1 - settleT);
       }
       if (rig.head) {
-        rig.head.rotation.x = 0.12 * sit - 0.04 * riseT;
+        // La mirada se mantiene clavada en el intruso mientras el torso se inclina
+        rig.head.rotation.x = lerp(0.14, 0.02, liftT) - forwardPitch * 0.65;
       }
-      if (rig.leftLeg) rig.leftLeg.rotation.x = -1.18 * sit;
-      if (rig.rightLeg) rig.rightLeg.rotation.x = -1.18 * sit;
-      if (rig.leftShin) rig.leftShin.rotation.x = 1.24 * sit;
-      if (rig.rightShin) rig.rightShin.rotation.x = 1.24 * sit;
+
+      // Piernas articuladas: sentadas a ~78°, pierna derecha retrocede un poco en Fase B para hacer palanca
+      const rightFootPlant = leanT * (1 - settleT) * 0.26;
+      if (rig.leftLeg) rig.leftLeg.rotation.x = -1.34 * sit + settleT * 0.04;
+      if (rig.leftShin) rig.leftShin.rotation.x = 1.42 * sit;
+      if (rig.rightLeg) rig.rightLeg.rotation.x = (-1.34 + rightFootPlant) * sit - settleT * 0.06;
+      if (rig.rightShin) rig.rightShin.rotation.x = (1.42 + rightFootPlant * 0.5) * sit;
+
+      // Brazo izquierdo: apoyado sobre el apoyabrazos izquierdo, empuja hacia abajo en Fase B/C y cae natural en Fase D
       if (rig.leftArm) {
-        rig.leftArm.rotation.x = lerp(-0.55, -0.14, riseT);
-        rig.leftArm.rotation.z = lerp(-0.36, -0.16, riseT);
+        rig.leftArm.rotation.x = lerp(-0.62, -0.14, liftT) + leanT * (1 - liftT) * 0.22;
+        rig.leftArm.rotation.z = lerp(-0.48, -0.22, liftT);
       }
-      if (rig.leftForearm) rig.leftForearm.rotation.x = lerp(-0.68, -0.24, riseT);
+      if (rig.leftForearm) {
+        rig.leftForearm.rotation.x = lerp(-0.82, -0.22, liftT) + leanT * (1 - liftT) * 0.35;
+      }
+
+      // Brazo derecho: apoya el asta del hacha verticalmente junto al apoyabrazos derecho (siempre afuera del cuerpo)
       if (rig.rightArm) {
-        rig.rightArm.rotation.x = lerp(-0.48, -0.16, riseT);
-        rig.rightArm.rotation.z = lerp(0.38, 0.22, riseT);
+        rig.rightArm.rotation.x = lerp(-0.48, -0.12, liftT) + leanT * (1 - liftT) * 0.14;
+        rig.rightArm.rotation.z = lerp(0.46, 0.32, liftT);
       }
-      if (rig.rightForearm) rig.rightForearm.rotation.x = lerp(-0.62, -0.26, riseT);
+      if (rig.rightForearm) {
+        rig.rightForearm.rotation.x = lerp(-0.66, -0.18, liftT);
+      }
       if (rig.weaponPivot) {
-        rig.weaponPivot.rotation.set(lerp(0.55, 0.28, riseT), 0, lerp(-0.18, -0.08, riseT));
+        rig.weaponPivot.rotation.set(lerp(0.62, 0.25, liftT), 0.12, lerp(-0.26, -0.24, liftT));
       }
-      if (rig.cape) rig.cape.rotation.x = lerp(0.08, 0.24, riseT) + heave * 0.03;
+      if (rig.cape) {
+        rig.cape.rotation.x = lerp(0.06, 0.24, liftT) + forwardPitch * 0.25 + heave * 0.025;
+      }
     } else if (bossAnimKind === 'intro_shoulder_gaze') {
-      // Acto 2: Erguido mirando hacia abajo al héroe mientras prepara su agarre sobre el hacha
+      // Acto 2: Erguido delante del trono mirando al héroe (mantiene z = +0.52 para no volver atrás hacia el asiento)
       const reach = easeInOutCubic(bp);
-      motionRoot.position.y = baseY + heave * 0.03;
+      motionRoot.position.y = baseY + 0.1 + heave * 0.025;
+      motionRoot.position.z = 0.52;
       if (rig.torso) {
-        rig.torso.rotation.x = 0.04 + heave * 0.025;
-        rig.torso.rotation.y = -0.1 * reach;
+        rig.torso.rotation.x = 0.04 + heave * 0.02;
+        rig.torso.rotation.y = -0.08 * reach;
       }
       if (rig.head) {
-        rig.head.rotation.x = 0.1;
-        rig.head.rotation.y = 0.08 * reach;
+        rig.head.rotation.x = 0.08;
+        rig.head.rotation.y = 0.06 * reach;
       }
       if (rig.leftArm) {
-        rig.leftArm.rotation.x = -0.16;
-        rig.leftArm.rotation.z = -0.18;
+        rig.leftArm.rotation.x = -0.14;
+        rig.leftArm.rotation.z = -0.22;
       }
-      if (rig.leftForearm) rig.leftForearm.rotation.x = -0.22;
+      if (rig.leftForearm) rig.leftForearm.rotation.x = -0.2;
       if (rig.rightArm) {
-        rig.rightArm.rotation.x = lerp(-0.16, 0.28, reach);
-        rig.rightArm.rotation.z = lerp(0.22, 0.3, reach);
+        rig.rightArm.rotation.x = lerp(-0.12, 0.36, reach);
+        rig.rightArm.rotation.z = lerp(0.32, 0.38, reach);
       }
-      if (rig.rightForearm) rig.rightForearm.rotation.x = lerp(-0.26, -0.12, reach);
+      if (rig.rightForearm) rig.rightForearm.rotation.x = lerp(-0.18, -0.08, reach);
       if (rig.weaponPivot) {
-        rig.weaponPivot.rotation.set(lerp(0.28, 0.88, reach), 0, lerp(-0.08, -0.22, reach));
+        rig.weaponPivot.rotation.set(lerp(0.25, 1.35, reach), 0.14, lerp(-0.24, -0.34, reach));
       }
       if (rig.cape) rig.cape.rotation.x = 0.24 + heave * 0.04;
     } else if (bossAnimKind === 'intro_walk_drag') {
-      // Acto 3: Paso lento y pesado avanzando mientras desenfunda y arrastra el hacha por el suelo
+      // Acto 3: Paso lento y pesado arrastrando la hoja del hacha por la piedra (fuera del cuerpo, +X/-Z)
       const slowStep = Math.sin(bp * Math.PI * 10);
       const slowCos = Math.cos(bp * Math.PI * 10);
       const dragWeight = easeOutCubic(Math.min(1, bp * 3.0));
-      motionRoot.position.y = baseY + Math.abs(slowStep) * 0.065;
-      motionRoot.rotation.x = 0.12;
+      const stepDown = 1 - easeOutCubic(Math.min(1, bp * 4.0));
+      motionRoot.position.y = baseY + 0.1 * stepDown + Math.abs(slowStep) * 0.06;
+      motionRoot.position.z = 0.52 * stepDown;
+      motionRoot.rotation.x = 0.1;
       if (rig.torso) {
         rig.torso.rotation.x = 0.08 + heave * 0.02;
-        rig.torso.rotation.y = -0.18 * dragWeight + slowStep * 0.09;
+        rig.torso.rotation.y = -0.16 * dragWeight + slowStep * 0.08;
       }
       if (rig.head) {
-        rig.head.rotation.x = -0.06;
-        rig.head.rotation.y = 0.12 * dragWeight;
+        rig.head.rotation.x = -0.04;
+        rig.head.rotation.y = 0.1 * dragWeight;
       }
       if (rig.leftLeg) rig.leftLeg.rotation.x = slowStep * 0.36;
       if (rig.rightLeg) rig.rightLeg.rotation.x = -slowStep * 0.36;
@@ -733,50 +765,51 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
       if (rig.rightShin) rig.rightShin.rotation.x = Math.max(0, slowCos) * 0.42;
       if (rig.leftArm) {
         rig.leftArm.rotation.x = -0.18 - slowStep * 0.16;
-        rig.leftArm.rotation.z = -0.22;
+        rig.leftArm.rotation.z = -0.24;
       }
-      if (rig.leftForearm) rig.leftForearm.rotation.x = -0.28;
-      // Brazo derecho extendido hacia atrás y abajo arrastrando el hacha contra la piedra
+      if (rig.leftForearm) rig.leftForearm.rotation.x = -0.26;
+      // Brazo derecho abierto hacia afuera (+Z = 0.46) y hacha en diagonal afuera-abajo exponiendo la cara solar a la cámara y raspando el piso
       if (rig.rightArm) {
-        rig.rightArm.rotation.x = 0.56 + slowStep * 0.06;
-        rig.rightArm.rotation.z = 0.32;
+        rig.rightArm.rotation.x = 0.28 + slowStep * 0.05;
+        rig.rightArm.rotation.z = 0.46;
       }
-      if (rig.rightForearm) rig.rightForearm.rotation.x = -0.08;
+      if (rig.rightForearm) rig.rightForearm.rotation.x = -0.14;
       if (rig.weaponPivot) {
-        rig.weaponPivot.rotation.set(1.18, 0.18, -0.24);
+        rig.weaponPivot.rotation.set(-0.42, 0.32, -2.02);
       }
-      if (rig.cape) rig.cape.rotation.x = 0.38 + Math.abs(slowStep) * 0.12;
+      if (rig.cape) rig.cape.rotation.x = 0.36 + Math.abs(slowStep) * 0.1;
     } else if (bossAnimKind === 'intro_axe_empower') {
-      // Acto 4: Empuña el hacha con fuerza, la alza en guardia imperial y desata el estallido solar
+      // Acto 4: Alza el hacha hacia afuera y arriba en postura imperial (0 clipping con el torso) + estallido de poder
       const hoist = easeInOutCubic(Math.min(1, bp / 0.42));
       const surge = bp > 0.4 ? Math.sin(Math.min(1, (bp - 0.4) / 0.38) * Math.PI) : 0;
       motionRoot.position.y = baseY + 0.08 * surge + heave * 0.025;
-      motionRoot.rotation.x = lerp(0.12, -0.06, hoist) - 0.08 * surge;
+      motionRoot.rotation.x = lerp(0.1, -0.06, hoist) - 0.07 * surge;
       if (rig.torso) {
-        rig.torso.rotation.x = lerp(0.08, -0.1, hoist) - 0.12 * surge;
-        rig.torso.rotation.y = lerp(-0.18, 0.22, hoist);
+        rig.torso.rotation.x = lerp(0.08, -0.08, hoist) - 0.1 * surge;
+        rig.torso.rotation.y = lerp(-0.16, 0.18, hoist);
       }
       if (rig.head) rig.head.rotation.x = -0.1 * surge;
-      if (rig.leftLeg) rig.leftLeg.rotation.x = -0.18 * hoist;
-      if (rig.rightLeg) rig.rightLeg.rotation.x = 0.18 * hoist;
+      if (rig.leftLeg) rig.leftLeg.rotation.x = -0.16 * hoist;
+      if (rig.rightLeg) rig.rightLeg.rotation.x = 0.16 * hoist;
       if (rig.leftArm) {
-        rig.leftArm.rotation.x = lerp(-0.2, -1.05, hoist) - 0.35 * surge;
-        rig.leftArm.rotation.z = lerp(-0.22, 0.28, hoist);
+        rig.leftArm.rotation.x = lerp(-0.2, -0.78, hoist) - 0.3 * surge;
+        rig.leftArm.rotation.z = lerp(-0.24, -0.52, hoist) - 0.18 * surge;
       }
-      if (rig.leftForearm) rig.leftForearm.rotation.x = lerp(-0.28, -0.58, hoist);
+      if (rig.leftForearm) rig.leftForearm.rotation.x = lerp(-0.26, -0.46, hoist);
+      // Brazo derecho se abre hacia afuera (+Z = 0.62) y arriba (-X = -1.18) con el hacha inclinada afuera (-Z = -0.44)
       if (rig.rightArm) {
-        rig.rightArm.rotation.x = lerp(0.56, -1.28, hoist) - 0.42 * surge;
-        rig.rightArm.rotation.z = lerp(0.32, 0.42, hoist) + 0.22 * surge;
+        rig.rightArm.rotation.x = lerp(0.28, -1.18, hoist) - 0.36 * surge;
+        rig.rightArm.rotation.z = lerp(0.46, 0.62, hoist) + 0.18 * surge;
       }
-      if (rig.rightForearm) rig.rightForearm.rotation.x = lerp(-0.08, -0.42, hoist);
+      if (rig.rightForearm) rig.rightForearm.rotation.x = lerp(-0.14, -0.32, hoist);
       if (rig.weaponPivot) {
         rig.weaponPivot.rotation.set(
-          lerp(1.18, 0.12, hoist) - 0.25 * surge,
-          lerp(0.18, -0.25, hoist),
-          lerp(-0.24, 0.18, hoist)
+          lerp(-0.42, 0.42, hoist) - 0.18 * surge,
+          lerp(0.32, 0.18, hoist),
+          lerp(-2.02, -0.46, hoist)
         );
       }
-      if (rig.cape) rig.cape.rotation.x = 0.35 + 0.65 * surge;
+      if (rig.cape) rig.cape.rotation.x = 0.35 + 0.62 * surge;
     } else if (bossAnimKind === 'spiral_cast') {
       // Corona del Solsticio: giro solar lanzando ráfagas de orbes con ambos brazos abiertos
       const spin = easeInOutCubic(bp);

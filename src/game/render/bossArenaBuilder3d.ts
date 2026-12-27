@@ -59,34 +59,34 @@ const CHAOTIC_SKY_FRAG = /* glsl */ `
     float n2 = fbm(q * 1.95 + vec3(n1 * 2.1, -uTime * 0.16, n1 * 1.5));
     float ridge = pow(1.0 - abs(n2 * 2.0 - 1.0), 3.4);
 
-    // Paleta Solsticio (Verano Oro + Invierno Blanco/Negro Eclipse)
-    vec3 voidBlack = vec3(0.015, 0.014, 0.018);
-    vec3 ashCloud = vec3(0.085, 0.078, 0.072);
-    vec3 solarGold = vec3(0.86, 0.58, 0.18);
-    vec3 eclipseWhite = vec3(0.95, 0.93, 0.88);
+    // Paleta Solsticio sombría (Ash & Cinder — sin resplandor blanco cegador)
+    vec3 voidBlack = vec3(0.014, 0.013, 0.018);
+    vec3 ashCloud = vec3(0.068, 0.062, 0.058);
+    vec3 solarGold = vec3(0.62, 0.4, 0.14);
+    vec3 eclipseWhite = vec3(0.76, 0.72, 0.64);
 
-    vec3 col = mix(voidBlack, ashCloud, smoothstep(0.22, 0.72, n1));
-    col = mix(col, solarGold * 0.55, smoothstep(0.52, 0.9, n2) * 0.75);
-    col += mix(solarGold, eclipseWhite, smoothstep(0.5, 0.95, ridge)) * ridge * 0.78 * (0.7 + 0.3 * sin(uTime * 2.2 + n1 * 6.0));
+    vec3 col = mix(voidBlack, ashCloud, smoothstep(0.24, 0.75, n1));
+    col = mix(col, solarGold * 0.36, smoothstep(0.55, 0.92, n2) * 0.52);
+    col += mix(solarGold, eclipseWhite, smoothstep(0.55, 0.95, ridge)) * ridge * 0.3 * (0.72 + 0.28 * sin(uTime * 2.0 + n1 * 6.0));
 
-    // Sol Eclipsado monumental ardiendo en el cielo norte del escenario
-    vec3 sunDir = normalize(vec3(0.0, 0.36, -0.93));
+    // Sol Eclipsado monumental con corona controlada y legible
+    vec3 sunDir = normalize(vec3(0.0, 0.38, -0.92));
     float sunDot = dot(d, sunDir);
     float sunAngle = acos(clamp(sunDot, -1.0, 1.0));
     float eclipseDisc = smoothstep(0.155, 0.142, sunAngle);
-    float coronaRing = exp(-abs(sunAngle - 0.16) * 26.0) * 1.85;
-    float outerFlare = exp(-abs(sunAngle - 0.18) * 6.5) * (0.45 + 0.35 * n2);
+    float coronaRing = exp(-abs(sunAngle - 0.16) * 28.0) * 0.85;
+    float outerFlare = exp(-abs(sunAngle - 0.18) * 7.5) * (0.22 + 0.18 * n2);
     col = mix(col, vec3(0.008, 0.008, 0.01), eclipseDisc);
-    col += mix(solarGold, eclipseWhite, 0.55) * coronaRing;
-    col += solarGold * outerFlare * 0.65;
+    col += mix(solarGold, eclipseWhite, 0.35) * coronaRing;
+    col += solarGold * outerFlare * 0.36;
 
-    // Resplandor dorado-blanco en el horizonte
-    float horizon = exp(-abs(d.y + 0.05) * 4.8);
-    col += mix(solarGold, eclipseWhite, 0.3) * horizon * (0.35 + 0.3 * n1);
+    // Resplandor ámbar sobrio en el horizonte
+    float horizon = exp(-abs(d.y + 0.05) * 5.4);
+    col += mix(solarGold, eclipseWhite, 0.2) * horizon * (0.14 + 0.12 * n1);
 
-    // Chispas de ceniza estelar blanca/dorada
-    float star = step(0.993, hash(floor(d * 140.0)));
-    col += eclipseWhite * star * smoothstep(0.0, 0.5, d.y);
+    // Chispas de ceniza estelar sutiles
+    float star = step(0.994, hash(floor(d * 140.0)));
+    col += eclipseWhite * star * 0.65 * smoothstep(0.0, 0.5, d.y);
 
     gl_FragColor = vec4(col, 1.0);
   }
@@ -560,11 +560,11 @@ export function buildChaoticBossArena(
   root.add(chaosSparks);
 
   // =========================================================================
-  // TRONO GÓTICO DEL ARCONTE DEL SOLSTICIO (Obsidiana forjada + Bronce + Halo)
-  // Posicionado al norte (z = -4.25) mirando hacia el sur (+Z) hacia el héroe
+  // TRONO COLOSAL DEL ARCONTE DEL SOLSTICIO (proporcionado a escala 2.25× del Jefe)
+  // Posicionado al norte (z = -4.55) mirando hacia el sur (+Z) hacia el héroe
   // =========================================================================
   const throneGroup = new THREE.Group();
-  throneGroup.position.set(0, 0, -4.25);
+  throneGroup.position.set(0, 0, -4.55);
 
   const throneObsidianMat = trackMat(
     new THREE.MeshStandardMaterial({
@@ -579,91 +579,97 @@ export function buildChaoticBossArena(
       roughness: 0.34,
       metalness: 0.72,
       emissive: 0x3b2408,
-      emissiveIntensity: 0.32,
+      emissiveIntensity: 0.28,
     })
   );
   const throneGlowMat = trackMat(
     new THREE.MeshBasicMaterial({
       color: 0xf6d38b,
       transparent: true,
-      opacity: 0.62,
+      opacity: 0.52,
       side: THREE.DoubleSide,
     })
   );
 
-  // Estrado escalonado de obsidiana (2 peldaños bajos para que el Arconte descienda al caminar)
-  const dais1 = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(2.65, 2.95, 0.2, 8)), throneObsidianMat);
-  dais1.position.set(0, 0.1, 0.25);
+  // Estrado escalonado bajo y amplio (altura total 0.36u para que los pies apoyen sin atravesar)
+  const dais1 = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(4.5, 4.9, 0.12, 8)), throneObsidianMat);
+  dais1.position.set(0, 0.06, 0.45);
   dais1.receiveShadow = true;
   throneGroup.add(dais1);
 
-  const dais2 = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(2.05, 2.3, 0.18, 8)), throneObsidianMat);
-  dais2.position.set(0, 0.28, 0.05);
+  const dais2 = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(3.55, 3.9, 0.12, 8)), throneObsidianMat);
+  dais2.position.set(0, 0.18, 0.15);
   dais2.receiveShadow = true;
   throneGroup.add(dais2);
 
-  // Asiento monolítico + base
-  const seatBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.25, 1.05, 1.55)), throneObsidianMat);
-  seatBase.position.set(0, 0.88, -0.2);
+  const dais3 = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(2.75, 3.05, 0.12, 8)), throneObsidianMat);
+  dais3.position.set(0, 0.3, -0.15);
+  dais3.receiveShadow = true;
+  throneGroup.add(dais3);
+
+  // Asiento monolítico calibrado (top y = 1.56, borde frontal en z_local = +0.57 -> z_world = -3.98)
+  // Así las caderas apoyan ENCIMA del asiento y las rodillas/pantorrillas caen limpias por delante sin clipping
+  const seatBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.1, 1.12, 1.84)), throneObsidianMat);
+  seatBase.position.set(0, 0.92, -0.35);
   seatBase.castShadow = true;
   seatBase.receiveShadow = true;
   throneGroup.add(seatBase);
 
-  const seatTrim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.35, 0.1, 1.65)), throneBronzeMat);
-  seatTrim.position.set(0, 1.42, -0.2);
+  const seatTrim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.26, 0.14, 1.94)), throneBronzeMat);
+  seatTrim.position.set(0, 1.5, -0.35);
   throneGroup.add(seatTrim);
 
-  // Apoyabrazos monumentales (izquierdo y derecho)
-  const armGeo = trackGeo(new THREE.BoxGeometry(0.42, 1.05, 1.72));
-  const armTrimGeo = trackGeo(new THREE.BoxGeometry(0.48, 0.1, 1.8));
-  const armCapGeo = trackGeo(new THREE.OctahedronGeometry(0.24, 0));
+  // Apoyabrazos amplios exteriores (x = ±2.18) acompañando la profundidad real del asiento
+  const armGeo = trackGeo(new THREE.BoxGeometry(0.62, 1.44, 2.05));
+  const armTrimGeo = trackGeo(new THREE.BoxGeometry(0.7, 0.14, 2.16));
+  const armCapGeo = trackGeo(new THREE.OctahedronGeometry(0.34, 0));
   for (const side of [-1, 1]) {
     const arm = new THREE.Mesh(armGeo, throneObsidianMat);
-    arm.position.set(side * 1.18, 1.62, -0.12);
+    arm.position.set(side * 2.18, 1.84, -0.28);
     arm.castShadow = true;
     throneGroup.add(arm);
 
     const trim = new THREE.Mesh(armTrimGeo, throneBronzeMat);
-    trim.position.set(side * 1.18, 2.16, -0.12);
+    trim.position.set(side * 2.18, 2.58, -0.28);
     throneGroup.add(trim);
 
     const cap = new THREE.Mesh(armCapGeo, throneBronzeMat);
-    cap.position.set(side * 1.18, 2.26, 0.74);
+    cap.position.set(side * 2.18, 2.72, 0.72);
     throneGroup.add(cap);
   }
 
-  // Respaldo gótico altísimo con agujas y filigrana de bronce
-  const backMain = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.2, 4.3, 0.42)), throneObsidianMat);
-  backMain.position.set(0, 3.25, -0.88);
+  // Respaldo catedralicio altísimo con 5 agujas góticas y arco del Eclipse
+  const backMain = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.2, 6.2, 0.58)), throneObsidianMat);
+  backMain.position.set(0, 4.35, -1.25);
   backMain.castShadow = true;
   throneGroup.add(backMain);
 
-  const spireGeo = trackGeo(new THREE.ConeGeometry(0.24, 1.85, 4));
+  const spireGeo = trackGeo(new THREE.ConeGeometry(0.36, 2.6, 4));
   const spireSpecs: Array<[number, number, number]> = [
-    [0, 6.15, 1.32],
-    [-0.78, 5.75, 1.05],
-    [0.78, 5.75, 1.05],
-    [-1.22, 5.15, 0.85],
-    [1.22, 5.15, 0.85],
+    [0, 8.65, 1.38],
+    [-1.18, 8.05, 1.1],
+    [1.18, 8.05, 1.1],
+    [-2.08, 7.25, 0.88],
+    [2.08, 7.25, 0.88],
   ];
   for (const [sx, sy, sc] of spireSpecs) {
     const spire = new THREE.Mesh(spireGeo, sx === 0 ? throneBronzeMat : throneObsidianMat);
-    spire.position.set(sx, sy, -0.88);
+    spire.position.set(sx, sy, -1.25);
     spire.scale.set(sc, sc, sc);
     spire.rotation.y = Math.PI * 0.25;
     throneGroup.add(spire);
   }
 
-  // Columnas laterales del respaldo + aro de Eclipse detrás de la corona
-  const pillarGeo = trackGeo(new THREE.CylinderGeometry(0.14, 0.18, 4.6, 6));
+  // Columnas laterales del respaldo + aro monumental de Eclipse detrás de la corona
+  const pillarGeo = trackGeo(new THREE.CylinderGeometry(0.22, 0.26, 6.6, 8));
   for (const side of [-1, 1]) {
     const p = new THREE.Mesh(pillarGeo, throneBronzeMat);
-    p.position.set(side * 1.12, 3.3, -0.78);
+    p.position.set(side * 2.12, 4.5, -1.08);
     throneGroup.add(p);
   }
 
-  const throneHalo = new THREE.Mesh(trackGeo(new THREE.RingGeometry(1.15, 1.32, 36)), throneGlowMat);
-  throneHalo.position.set(0, 4.35, -0.62);
+  const throneHalo = new THREE.Mesh(trackGeo(new THREE.RingGeometry(1.75, 1.98, 40)), throneGlowMat);
+  throneHalo.position.set(0, 5.75, -0.92);
   throneGroup.add(throneHalo);
 
   root.add(throneGroup);

@@ -9,6 +9,13 @@ import {
   type Rig3D,
   type SharedMaterials,
 } from './materials3d';
+import {
+  buildLoftedAnatomy,
+  buildOrganicCapeAO,
+  buildPleatedSkirt,
+  buildTaperedHorn,
+  normalizePlanarUVs,
+} from './sculptPrimitives3d';
 
 export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
   if (kind === 'miniboss') {
@@ -36,7 +43,12 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
   }
 
   if (kind === 'boss') {
-    // Arconte del Solsticio — Soberano del Último Eclipse (silueta colosal Battle Axe + paleta Solsticio Oro/Negro/Blanco)
+    // =========================================================================
+    // ARCONTE DEL SOLSTICIO — Fiel al Concept Art (solsticio-3d-character-craft)
+    // Yelmo de 4 cuernos, hombreras-ala altas, medallón solar de 12 rayos en pecho,
+    // faldón dividido negro-oro + tabardo solar estrecho, capa negra desgarrada con AO,
+    // brazal izquierdo en diamante y Gran Hacha Solar de hoja única con rayos dorados.
+    // =========================================================================
     const root = new THREE.Group();
     const body = new THREE.Group();
     root.add(body);
@@ -47,367 +59,657 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
       return mat;
     };
 
-    // Paleta PBR del Solsticio: Obsidiana forjada negra + Alabastro/Blanco Eclipse + Oro Solar incandescente
-    const darkusPlate = trackMat(
+    // 1. Materiales PBR calibrados (Hierro forjado negro + Oro envejecido + Acero bruñido + Lana mate con Vertex AO)
+    const armorIronMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0x2a2a33,
+        color: 0x262830,
         normalMap: m.steelDark.normalMap,
-        normalScale: new THREE.Vector2(0.55, 0.55),
+        normalScale: new THREE.Vector2(0.5, 0.5),
+        roughnessMap: m.steelDark.roughnessMap,
+        roughness: 0.36,
+        metalness: 0.68,
+        flatShading: false,
+      })
+    );
+    const armorIronAoMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x2c2f38,
+        normalMap: m.steelDark.normalMap,
+        normalScale: new THREE.Vector2(0.48, 0.48),
+        roughnessMap: m.steelDark.roughnessMap,
+        roughness: 0.36,
+        metalness: 0.68,
+        vertexColors: true,
+        flatShading: false,
+      })
+    );
+    const gambesonAoMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x201e24,
+        normalMap: m.ashCloth.normalMap,
+        normalScale: new THREE.Vector2(0.38, 0.38),
+        roughnessMap: m.ashCloth.roughnessMap,
+        roughness: 0.78,
+        metalness: 0.06,
+        vertexColors: true,
+        flatShading: false,
+      })
+    );
+    const cloakAoMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x19181d,
+        normalMap: m.ashCloth.normalMap,
+        normalScale: new THREE.Vector2(0.44, 0.44),
+        roughnessMap: m.ashCloth.roughnessMap,
+        roughness: 0.94,
+        metalness: 0.03,
+        side: THREE.DoubleSide,
+        vertexColors: true,
+        flatShading: false,
+      })
+    );
+    const agedGoldMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xc89b54,
+        normalMap: m.steelDark.normalMap,
+        normalScale: new THREE.Vector2(0.32, 0.32),
         roughnessMap: m.steelDark.roughnessMap,
         roughness: 0.34,
-        metalness: 0.68,
+        metalness: 0.74,
+        flatShading: false,
       })
     );
-    const darkusViolet = trackMat(
+    const honedEdgeMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0xe6dfd3,
-        emissive: 0x3b362e,
-        emissiveIntensity: 0.22,
-        roughness: 0.38,
-        metalness: 0.28,
+        color: 0x9ea5b2,
+        normalMap: m.steelDark.normalMap,
+        normalScale: new THREE.Vector2(0.34, 0.34),
+        roughnessMap: m.steelDark.roughnessMap,
+        roughness: 0.24,
+        metalness: 0.76,
+        flatShading: false,
       })
     );
-    const hornCrimson = trackMat(
+    const visorEmberMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0xebcb86,
-        emissive: 0x5c3c0e,
-        emissiveIntensity: 0.38,
-        roughness: 0.28,
-        metalness: 0.62,
-      })
-    );
-    const rubyCoreMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xfff8e6,
-        emissive: 0xf5b342,
-        emissiveIntensity: 1.48,
-        roughness: 0.14,
+        color: 0xf0be6a,
+        emissive: 0xc88224,
+        emissiveIntensity: 0.75,
+        roughness: 0.25,
         metalness: 0.2,
       })
     );
-    const violetGlowMat = trackMat(
+    const celestialHaloMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0xf7f5f0,
-        emissive: 0xe6dfd3,
-        emissiveIntensity: 1.25,
-        roughness: 0.18,
-        metalness: 0.15,
+        color: 0xc89b54,
+        emissive: 0x8f6b32,
+        emissiveIntensity: 0.42,
+        roughness: 0.3,
+        metalness: 0.55,
       })
     );
-    const trimGold = m.bronze;
 
-    // --- PIERNAS ACORAZADAS DE COLOSO ---
+    // Helper: medallón solar esculpido (disco central + N rayos cónicos afilados)
+    const buildSunburstMedallion = (radius: number, rayCount: number, rayLen: number): THREE.Group => {
+      const grp = new THREE.Group();
+      const disc = new THREE.Mesh(new THREE.SphereGeometry(radius, 14, 10), agedGoldMat);
+      disc.scale.set(1, 1, 0.42);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(radius * 1.08, radius * 0.14, 6, 18), agedGoldMat);
+      grp.add(disc, ring);
+
+      const rayGeo = new THREE.ConeGeometry(radius * 0.22, rayLen, 4);
+      for (let i = 0; i < rayCount; i++) {
+        const a = (Math.PI * 2 * i) / rayCount;
+        const isCardinal = i % 3 === 0;
+        const rMesh = new THREE.Mesh(rayGeo, agedGoldMat);
+        const lenScale = isCardinal ? 1.28 : 0.92;
+        rMesh.scale.set(1, lenScale, 0.45);
+        const dist = radius + (rayLen * lenScale) * 0.45;
+        rMesh.position.set(Math.sin(a) * dist, Math.cos(a) * dist, 0);
+        rMesh.rotation.z = -a;
+        grp.add(rMesh);
+      }
+      return grp;
+    };
+
+    // --- 2. PIERNAS ESCULPIDAS (LOFTED ANATOMY + RODILLERAS DIAMANTE + ESCARPES ACAMPANADOS) ---
     const makeBossLeg = (side: number) => {
-      const leg = makePivot(side * 0.26, 0.88, 0);
-      const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.14, 0.48, 8), darkusPlate);
-      thigh.position.y = -0.22;
-      const knee = new THREE.Mesh(new THREE.OctahedronGeometry(0.15, 0), trimGold);
-      knee.scale.set(1.0, 1.15, 0.9);
-      knee.position.set(0, -0.46, 0.08);
+      const leg = makePivot(side * 0.27, 0.92, 0);
+
+      // Muslera elíptica anatómica (buildLoftedAnatomy con AO)
+      const thigh = buildLoftedAnatomy(
+        [
+          { y: 0.02, rx: 0.16, rz: 0.17, ao: 0.65 },
+          { y: -0.14, rx: 0.185, rz: 0.195, zOffset: 0.015, ao: 0.92 },
+          { y: -0.3, rx: 0.165, rz: 0.175, ao: 0.98 },
+          { y: -0.46, rx: 0.13, rz: 0.14, ao: 0.85 },
+        ],
+        16,
+        armorIronAoMat
+      );
+
+      // Rodillera gótica puntiaguda con ribete dorado en V (fiel al concept art)
+      const kneeShape = new THREE.Shape();
+      kneeShape.moveTo(0, 0.16);
+      kneeShape.lineTo(0.12, 0.04);
+      kneeShape.lineTo(0.09, -0.1);
+      kneeShape.lineTo(0, -0.16);
+      kneeShape.lineTo(-0.09, -0.1);
+      kneeShape.lineTo(-0.12, 0.04);
+      kneeShape.closePath();
+      const kneeGeo = new THREE.ExtrudeGeometry(kneeShape, {
+        depth: 0.048,
+        bevelEnabled: true,
+        bevelThickness: 0.02,
+        bevelSize: 0.016,
+        bevelSegments: 2,
+      });
+      normalizePlanarUVs(kneeGeo);
+      const kneeGuard = new THREE.Mesh(kneeGeo, armorIronMat);
+      kneeGuard.position.set(0, -0.45, 0.11);
+      const kneeRim = new THREE.Mesh(kneeGeo, agedGoldMat);
+      kneeRim.scale.set(1.08, 1.06, 0.72);
+      kneeRim.position.set(0, -0.45, 0.098);
+
       const shin = makePivot(0, -0.46, 0);
-      const greave = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.46, 8), darkusPlate);
-      greave.position.y = -0.23;
-      const greaveFin = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.24, 4), hornCrimson);
-      greaveFin.position.set(side * 0.14, -0.2, -0.02);
-      greaveFin.rotation.z = -side * 0.65;
-      const boot = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.36), m.obsidian);
-      boot.position.set(0, -0.45, 0.06);
-      const bootTrim = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.05, 0.38), trimGold);
-      bootTrim.position.set(0, -0.41, 0.06);
-      shin.add(greave, greaveFin, boot, bootTrim);
-      leg.add(thigh, knee, shin);
+      // Greba esculpida con ensanchamiento de pantorrilla
+      const greave = buildLoftedAnatomy(
+        [
+          { y: 0.02, rx: 0.13, rz: 0.14, ao: 0.78 },
+          { y: -0.14, rx: 0.155, rz: 0.165, zOffset: -0.01, ao: 0.96 },
+          { y: -0.3, rx: 0.14, rz: 0.15, ao: 0.92 },
+          { y: -0.43, rx: 0.175, rz: 0.19, zOffset: 0.03, ao: 0.84 },
+        ],
+        16,
+        armorIronAoMat
+      );
+
+      // Escarpe / guardatobillo acampanado gótico con cresta triangular dorada (firma del concept art)
+      const cuffShape = new THREE.Shape();
+      cuffShape.moveTo(0, 0.18);
+      cuffShape.lineTo(0.18, -0.08);
+      cuffShape.lineTo(0.14, -0.12);
+      cuffShape.lineTo(-0.14, -0.12);
+      cuffShape.lineTo(-0.18, -0.08);
+      cuffShape.closePath();
+      const cuffGeo = new THREE.ExtrudeGeometry(cuffShape, {
+        depth: 0.05,
+        bevelEnabled: true,
+        bevelThickness: 0.02,
+        bevelSize: 0.016,
+        bevelSegments: 2,
+      });
+      normalizePlanarUVs(cuffGeo);
+      const frontAnkleCrest = new THREE.Mesh(cuffGeo, agedGoldMat);
+      frontAnkleCrest.position.set(0, -0.36, 0.16);
+      frontAnkleCrest.rotation.x = -0.36;
+
+      const sabatonShape = new THREE.Shape();
+      sabatonShape.moveTo(-0.13, -0.13);
+      sabatonShape.lineTo(0.13, -0.13);
+      sabatonShape.quadraticCurveTo(0.16, 0.08, 0.1, 0.25);
+      sabatonShape.quadraticCurveTo(0, 0.34, -0.1, 0.25);
+      sabatonShape.quadraticCurveTo(-0.16, 0.08, -0.13, -0.13);
+      const sabatonGeo = new THREE.ExtrudeGeometry(sabatonShape, {
+        depth: 0.11,
+        bevelEnabled: true,
+        bevelThickness: 0.024,
+        bevelSize: 0.018,
+        bevelSegments: 2,
+      });
+      sabatonGeo.rotateX(Math.PI * 0.5);
+      normalizePlanarUVs(sabatonGeo);
+      const sabaton = new THREE.Mesh(sabatonGeo, armorIronMat);
+      sabaton.position.set(0, -0.39, 0.07);
+
+      const sabatonRim = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.018, 6, 14, Math.PI), agedGoldMat);
+      sabatonRim.position.set(0, -0.41, 0.16);
+      sabatonRim.rotation.x = 0.32;
+
+      shin.add(greave, frontAnkleCrest, sabaton, sabatonRim);
+      leg.add(thigh, kneeGuard, kneeRim, shin);
       return { leg, shin };
     };
     const leftLegRig = makeBossLeg(-1);
     const rightLegRig = makeBossLeg(1);
     body.add(leftLegRig.leg, rightLegRig.leg);
 
-    // --- TORSO COLOSAL CON NÚCLEO RUBÍ, COSTILLAS DARKUS Y FALDONES DORADOS ---
+    // --- 3. TORSO ANATÓMICO LOFTED + MEDALLÓN SOLAR 12 RAYOS + FALDÓN DIVIDIDO + TABARDO NEGRO-ORO ---
     const torso = makePivot(0, 0.92, 0);
     body.add(torso);
 
-    // Cintura blindada + faldón central y tassets laterales con bordes dorados (firma de Vladitor)
-    const waistCore = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.34, 0.34, 8), darkusViolet);
-    waistCore.position.y = 0.08;
-    const beltBand = new THREE.Mesh(new THREE.CylinderGeometry(0.41, 0.42, 0.16, 8), darkusPlate);
-    beltBand.position.y = 0.02;
-    const beltGoldTop = new THREE.Mesh(new THREE.TorusGeometry(0.41, 0.028, 6, 16), trimGold);
+    // Coraza pectoral elíptica en V (buildLoftedAnatomy con AO)
+    const cuirass = buildLoftedAnatomy(
+      [
+        { y: -0.04, rx: 0.3, rz: 0.25, ao: 0.65 },
+        { y: 0.14, rx: 0.33, rz: 0.28, ao: 0.8 },
+        { y: 0.34, rx: 0.4, rz: 0.33, zOffset: 0.02, ao: 0.92 },
+        { y: 0.58, rx: 0.53, rz: 0.4, zOffset: 0.04, chestPinch: 0.06, ao: 1.0 },
+        { y: 0.8, rx: 0.58, rz: 0.41, zOffset: 0.02, chestPinch: 0.05, ao: 1.02 },
+        { y: 0.96, rx: 0.42, rz: 0.32, ao: 0.88 },
+        { y: 1.07, rx: 0.28, rz: 0.25, ao: 0.72 },
+      ],
+      22,
+      armorIronAoMat
+    );
+    torso.add(cuirass);
+
+    // Peto frontal esculpido en punta + Medallón Solar de 12 rayos en el pecho (centro visual del concept art)
+    const breastplateShape = new THREE.Shape();
+    breastplateShape.moveTo(0, 0.36);
+    breastplateShape.quadraticCurveTo(0.28, 0.24, 0.32, 0.04);
+    breastplateShape.quadraticCurveTo(0.18, -0.22, 0, -0.36);
+    breastplateShape.quadraticCurveTo(-0.18, -0.22, -0.32, 0.04);
+    breastplateShape.quadraticCurveTo(-0.28, 0.24, 0, 0.36);
+    const bpGeo = new THREE.ExtrudeGeometry(breastplateShape, {
+      depth: 0.055,
+      bevelEnabled: true,
+      bevelThickness: 0.024,
+      bevelSize: 0.018,
+      bevelSegments: 2,
+    });
+    normalizePlanarUVs(bpGeo);
+    const breastplate = new THREE.Mesh(bpGeo, armorIronMat);
+    breastplate.position.set(0, 0.68, 0.38);
+    const breastplateRim = new THREE.Mesh(bpGeo, agedGoldMat);
+    breastplateRim.scale.set(1.04, 1.03, 0.68);
+    breastplateRim.position.set(0, 0.68, 0.368);
+    torso.add(breastplate, breastplateRim);
+
+    const chestSun = buildSunburstMedallion(0.115, 12, 0.16);
+    chestSun.position.set(0, 0.72, 0.465);
+    torso.add(chestSun);
+
+    // Cinturón blindado multipieza con hebilla dorada grabada
+    const beltBand = buildLoftedAnatomy(
+      [
+        { y: -0.07, rx: 0.36, rz: 0.31, ao: 0.78 },
+        { y: 0.02, rx: 0.37, rz: 0.32, ao: 0.96 },
+        { y: 0.1, rx: 0.35, rz: 0.3, ao: 0.85 },
+      ],
+      20,
+      armorIronAoMat
+    );
+    const beltGoldTop = new THREE.Mesh(new THREE.TorusGeometry(0.355, 0.02, 8, 22), agedGoldMat);
     beltGoldTop.rotation.x = Math.PI * 0.5;
-    beltGoldTop.position.y = 0.1;
+    beltGoldTop.scale.set(1.03, 0.88, 1);
+    beltGoldTop.position.y = 0.095;
     const beltGoldBot = beltGoldTop.clone();
-    beltGoldBot.position.y = -0.06;
-    torso.add(waistCore, beltBand, beltGoldTop, beltGoldBot);
+    beltGoldBot.position.y = -0.055;
+    const beltBuckle = new THREE.Mesh(new THREE.OctahedronGeometry(0.095, 0), agedGoldMat);
+    beltBuckle.scale.set(1.25, 0.82, 0.42);
+    beltBuckle.position.set(0, 0.02, 0.34);
+    torso.add(beltBand, beltGoldTop, beltGoldBot, beltBuckle);
 
-    // Faldón frontal acorazado (panel oscuro + tiras moradas + bordes dorados gruesos)
-    const frontTabard = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.78, 0.07), darkusPlate);
-    frontTabard.position.set(0, -0.42, 0.36);
-    frontTabard.rotation.x = -0.14;
-    const frontTabardCenter = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.74, 0.082), darkusViolet);
-    frontTabardCenter.position.set(0, -0.42, 0.365);
-    frontTabardCenter.rotation.x = -0.14;
+    // Faldón de batalla dividido (split pleated battle skirt) abriéndose al frente sobre los muslos
     for (const side of [-1, 1]) {
-      const trim = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.8, 0.085), trimGold);
-      trim.position.set(side * 0.175, -0.42, 0.365);
-      trim.rotation.x = -0.14;
-      torso.add(trim);
-    }
-    torso.add(frontTabard, frontTabardCenter);
+      const skirtPanel = buildPleatedSkirt({
+        rTop: 0.36,
+        rBot: 0.58,
+        length: 0.68,
+        pleats: 8,
+        pleatDepth: 0.032,
+        tatterAmp: 0.045,
+        thetaStart: side > 0 ? Math.PI * 0.14 : Math.PI * 1.16,
+        thetaLength: Math.PI * 0.7,
+        radialSegs: 16,
+        heightSegs: 12,
+        mat: cloakAoMat,
+      });
+      skirtPanel.position.y = -0.02;
+      torso.add(skirtPanel);
 
-    // Tassets laterales acorazados con borde dorado
-    for (const side of [-1, 1]) {
-      const tasset = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.64, 0.38), darkusPlate);
-      tasset.position.set(side * 0.38, -0.34, 0.02);
-      tasset.rotation.z = side * 0.24;
-      const tassetTrim = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.055, 0.4), trimGold);
-      tassetTrim.position.set(side * 0.43, -0.62, 0.02);
-      tassetTrim.rotation.z = side * 0.24;
-      torso.add(tasset, tassetTrim);
-    }
-
-    // Abdomen acanalado con costillas oscuras sobre energía violeta (exacto a la referencia)
-    const midriff = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.36, 0.34, 8), darkusViolet);
-    midriff.position.y = 0.3;
-    torso.add(midriff);
-    for (let r = -2; r <= 2; r++) {
-      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.26, 0.14), m.obsidian);
-      rib.position.set(r * 0.105, 0.31, 0.33 - Math.abs(r) * 0.03);
-      torso.add(rib);
-    }
-
-    // Coraza pectoral masiva en V + bordes dorados + gran gema rubí carmesí en el pecho
-    const chestMain = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.42, 0.56, 8), darkusPlate);
-    chestMain.scale.set(1.12, 1.0, 0.86);
-    chestMain.position.set(0, 0.68, 0.02);
-    torso.add(chestMain);
-
-    // Filigrana dorada en V en el pecho
-    for (const side of [-1, 1]) {
-      const vBar = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.44, 0.08), trimGold);
-      vBar.position.set(side * 0.22, 0.64, 0.42);
-      vBar.rotation.z = side * 0.68;
-      const upperCollar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.06, 0.12), trimGold);
-      upperCollar.position.set(side * 0.26, 0.9, 0.34);
-      upperCollar.rotation.z = -side * 0.24;
-      torso.add(vBar, upperCollar);
+      // Ribete dorado curvo en el borde del faldón
+      const skirtTrim = new THREE.Mesh(
+        new THREE.TorusGeometry(0.49, 0.015, 6, 16, Math.PI * 0.68),
+        agedGoldMat
+      );
+      skirtTrim.rotation.x = Math.PI * 0.5;
+      skirtTrim.rotation.z = side > 0 ? -Math.PI * 0.34 : Math.PI * 0.68;
+      skirtTrim.position.y = -0.52;
+      torso.add(skirtTrim);
     }
 
-    // Gran Gema Rubí Carmesí en el centro del pecho (icónica de Battle Axe Vladitor)
-    const rubyBezel = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.036, 8, 18), trimGold);
-    rubyBezel.scale.set(1.25, 0.88, 1.0);
-    rubyBezel.position.set(0, 0.78, 0.44);
-    const rubyCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 1), rubyCoreMat);
-    rubyCore.scale.set(1.22, 0.82, 0.62);
-    rubyCore.position.set(0, 0.78, 0.48);
-    torso.add(rubyBezel, rubyCore);
+    // Tabardo frontal estrecho NEGRO-ORO con emblema solar en miniatura y punta en V (idéntico al concept art)
+    const tabardShape = new THREE.Shape();
+    tabardShape.moveTo(-0.115, 0);
+    tabardShape.lineTo(0.115, 0);
+    tabardShape.lineTo(0.125, -0.66);
+    tabardShape.lineTo(0, -0.84);
+    tabardShape.lineTo(-0.125, -0.66);
+    tabardShape.closePath();
+    const tabardGeo = new THREE.ExtrudeGeometry(tabardShape, {
+      depth: 0.024,
+      bevelEnabled: true,
+      bevelThickness: 0.008,
+      bevelSize: 0.008,
+      bevelSegments: 2,
+    });
+    normalizePlanarUVs(tabardGeo);
+    const frontTabard = new THREE.Mesh(tabardGeo, armorIronMat);
+    frontTabard.position.set(0, -0.02, 0.33);
+    frontTabard.rotation.x = -0.08;
+    const tabardBorder = new THREE.Mesh(tabardGeo, agedGoldMat);
+    tabardBorder.scale.set(1.12, 1.02, 0.65);
+    tabardBorder.position.set(0, -0.02, 0.322);
+    tabardBorder.rotation.x = -0.08;
+    const miniSun = buildSunburstMedallion(0.036, 8, 0.055);
+    miniSun.position.set(0, -0.44, 0.39);
+    miniSun.rotation.x = -0.08;
+    torso.add(frontTabard, tabardBorder, miniSun);
 
-    // Capa trasera oscura con caída majestuosa
-    const cape = makePivot(0, 0.9, -0.34);
-    const capeSheet = makeDrapedSheet(0.95, 1.42, 1.65, 0.22, 0.06, true, m.obsidian);
-    cape.add(capeSheet);
+    // --- 4. CAPA MONUMENTAL DESGARRADA DE LANA OBSIDIANA CON VERTEX AO ---
+    const cape = makePivot(0, 0.98, -0.32);
+    const capeOuter = buildOrganicCapeAO({
+      widthTop: 1.15,
+      widthBot: 2.08,
+      length: 1.88,
+      mat: cloakAoMat,
+    });
+    cape.add(capeOuter);
     torso.add(cape);
 
-    // --- HOMBRERAS COLOSALES DE VLADITOR (púrpura + placas negras + crestas carmesí) ---
+    // --- 5. HOMBRERAS-ALA GÓTICAS ALTAS (High Upturned Wing Pauldrons del Concept Art) ---
     for (const side of [-1, 1]) {
       const pauldronGrp = new THREE.Group();
-      pauldronGrp.position.set(side * 0.72, 0.86, 0);
+      pauldronGrp.position.set(side * 0.58, 0.88, 0.02);
 
-      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.36, 12, 10), darkusViolet);
-      dome.scale.set(1.18, 0.92, 1.08);
-      const outerPlate = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.26, 0.56), darkusPlate);
-      outerPlate.position.set(side * 0.1, 0.12, 0);
-      outerPlate.rotation.z = -side * 0.34;
-      const plateTrim = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.055, 0.58), trimGold);
-      plateTrim.position.set(side * 0.12, -0.02, 0);
-      plateTrim.rotation.z = -side * 0.34;
+      // Gran ala gótica curva elevándose a ambos lados del yelmo
+      const wingShape = new THREE.Shape();
+      wingShape.moveTo(0, -0.14);
+      wingShape.quadraticCurveTo(0.32 * side, -0.16, 0.44 * side, 0.08);
+      wingShape.quadraticCurveTo(0.42 * side, 0.38, 0.28 * side, 0.62);
+      wingShape.quadraticCurveTo(0.16 * side, 0.36, 0.04 * side, 0.16);
+      wingShape.closePath();
+      const wingGeo = new THREE.ExtrudeGeometry(wingShape, {
+        depth: 0.28,
+        bevelEnabled: true,
+        bevelThickness: 0.028,
+        bevelSize: 0.022,
+        bevelSegments: 2,
+        curveSegments: 16,
+      });
+      wingGeo.translate(0, 0, -0.14);
+      normalizePlanarUVs(wingGeo);
+      const wingPlate = new THREE.Mesh(wingGeo, armorIronMat);
+      wingPlate.rotation.y = -side * 0.28;
+      const wingRim = new THREE.Mesh(wingGeo, agedGoldMat);
+      wingRim.scale.set(1.04, 1.03, 0.88);
+      wingRim.rotation.y = -side * 0.28;
+      wingRim.position.y = 0.012;
 
-      // Crestas rojas arqueadas sobre la hombrera (como en la imagen de referencia)
-      const crestMain = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.065, 6, 14, Math.PI * 0.85), hornCrimson);
-      crestMain.position.set(side * 0.06, 0.16, 0);
-      crestMain.rotation.z = side > 0 ? -0.45 : Math.PI - 0.9;
-      crestMain.rotation.y = Math.PI * 0.5;
+      // Lama inferior articulada cubriendo el hombro
+      const lowerBell = lathe(
+        [
+          [0.08, 0.14],
+          [0.24, 0.06],
+          [0.32, -0.08],
+          [0.28, -0.2],
+        ],
+        armorIronMat,
+        14
+      );
+      lowerBell.position.set(side * 0.14, -0.08, 0);
+      lowerBell.rotation.z = -side * 0.32;
 
-      const shoulderSpike = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.52, 5), hornCrimson);
-      shoulderSpike.position.set(side * 0.28, 0.36, -0.04);
-      shoulderSpike.rotation.z = -side * 0.58;
+      const bellTrim = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.02, 8, 16), agedGoldMat);
+      bellTrim.rotation.x = Math.PI * 0.5;
+      bellTrim.rotation.y = -side * 0.32;
+      bellTrim.position.set(side * 0.16, -0.16, 0);
 
-      const backFin = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.36, 0.08), hornCrimson);
-      backFin.position.set(side * 0.18, 0.34, -0.22);
-      backFin.rotation.z = -side * 0.35;
-
-      pauldronGrp.add(dome, outerPlate, plateTrim, crestMain, shoulderSpike, backFin);
+      pauldronGrp.add(wingPlate, wingRim, lowerBell, bellTrim);
       torso.add(pauldronGrp);
     }
 
-    // --- YELMO CON CUERNOS SEGMENTADOS GIGANTES CARMESÍ (firma visual de Vladitor) ---
-    const head = makePivot(0, 1.08, 0.06);
+    // --- 6. YELMO GÓTICO CON CORONA DE 4 CUERNOS (2 interiores altos + 2 exteriores curvos) ---
+    const head = makePivot(0, 1.14, 0.05);
 
-    const helmBase = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 1), darkusPlate);
-    helmBase.scale.set(0.96, 1.06, 1.05);
-    const browRidge = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.09, 0.26), darkusPlate);
-    browRidge.position.set(0, 0.07, 0.14);
-    const jawGuard = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.15, 0.18, 6), m.obsidian);
-    jawGuard.position.set(0, -0.1, 0.08);
-    // Cresta metálica central plateada/bronce entre los cuernos
-    const centerCrest = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.24, 0.14), m.steelBright);
-    centerCrest.position.set(0, 0.22, 0.08);
-    // Visor rojo ardiente amenazante
-    const visorSlit = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.055, 0.08), rubyCoreMat);
-    visorSlit.position.set(0, 0.01, 0.23);
-    head.add(helmBase, browRidge, jawGuard, centerCrest, visorSlit);
+    const helm = buildLoftedAnatomy(
+      [
+        { y: -0.18, rx: 0.13, rz: 0.14, ao: 0.68 },
+        { y: -0.04, rx: 0.175, rz: 0.19, ao: 0.88 },
+        { y: 0.1, rx: 0.195, rz: 0.21, zOffset: 0.01, ao: 0.98 },
+        { y: 0.24, rx: 0.16, rz: 0.17, ao: 1.0 },
+        { y: 0.38, rx: 0.05, rz: 0.06, ao: 0.96 },
+      ],
+      16,
+      armorIronAoMat
+    );
 
-    // Cuernos principales gigantes curvos y segmentados en carmesí (curva continua sin huecos)
+    // Cresta nasal dorada vertical + ceja gótica + visor T oscuro con brasa sutil
+    const nasalCrest = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.44, 4), agedGoldMat);
+    nasalCrest.position.set(0, 0.12, 0.2);
+    nasalCrest.scale.set(0.65, 1, 0.9);
+    const browArc = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.02, 6, 14, Math.PI * 0.72), agedGoldMat);
+    browArc.rotation.x = Math.PI * 0.5;
+    browArc.rotation.z = Math.PI * 0.14;
+    browArc.position.set(0, 0.08, 0.04);
+    const visorSlit = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.013, 6, 14, Math.PI * 0.48), visorEmberMat);
+    visorSlit.rotation.x = Math.PI * 0.5;
+    visorSlit.rotation.z = Math.PI * 0.26;
+    visorSlit.position.set(0, 0.03, 0.045);
+
+    head.add(helm, nasalCrest, browArc, visorSlit);
+
+    // 4 CUERNOS DE LA CORONA (2 agujas internas altas + 2 cuernos externos abiertos, fieles al concept art)
     for (const side of [-1, 1]) {
-      const hornSegs = 8;
-      let prevX = side * 0.14;
-      let prevY = 0.14;
-      let prevZ = 0.02;
-      for (let s = 1; s <= hornSegs; s++) {
-        const f = s / hornSegs;
-        const hx = side * (0.14 + Math.sin(f * Math.PI * 0.72) * 0.36);
-        const hy = 0.14 + f * 0.92;
-        const hz = 0.02 + Math.sin(f * Math.PI * 0.55) * 0.1 - f * 0.08;
-
-        const dx = hx - prevX;
-        const dy = hy - prevY;
-        const dz = hz - prevZ;
-        const segLen = Math.hypot(dx, dy, dz) * 1.18; // solapamiento para curva continua sin huecos
-        const radBot = 0.082 * (1 - ((s - 1) / hornSegs) * 0.78);
-        const radTop = Math.max(0.008, 0.082 * (1 - f * 0.82));
-
-        const seg = new THREE.Mesh(
-          new THREE.CylinderGeometry(radTop, radBot, segLen, 8),
-          hornCrimson
-        );
-        seg.position.set((prevX + hx) * 0.5, (prevY + hy) * 0.5, (prevZ + hz) * 0.5);
-        seg.quaternion.setFromUnitVectors(
-          new THREE.Vector3(0, 1, 0),
-          new THREE.Vector3(dx, dy, dz).normalize()
-        );
-        head.add(seg);
-
-        // Aro oscuro de segmentación ceñido alrededor del cuerno
-        if (s < hornSegs) {
-          const ring = new THREE.Mesh(new THREE.TorusGeometry(radTop * 1.03, 0.011, 5, 10), m.obsidian);
-          ring.position.set(hx, hy, hz);
-          ring.quaternion.copy(seg.quaternion);
-          ring.rotateX(Math.PI * 0.5);
-          head.add(ring);
-        }
-
-        prevX = hx;
-        prevY = hy;
-        prevZ = hz;
-      }
-
-      // Cuernos secundarios inferiores (flancos de las mejillas, tal como en la referencia)
-      const lowerHorn = new THREE.Mesh(new THREE.ConeGeometry(0.058, 0.42, 7), hornCrimson);
-      lowerHorn.position.set(side * 0.32, 0.08, 0.02);
-      lowerHorn.rotation.z = -side * 1.18;
-      lowerHorn.rotation.y = side * 0.22;
-      head.add(lowerHorn);
+      // Cuerno interno alto casi vertical ligeramente curvado hacia adentro
+      const innerHorn = buildTaperedHorn(
+        [
+          new THREE.Vector3(side * 0.09, 0.18, 0.04),
+          new THREE.Vector3(side * 0.14, 0.48, 0.06),
+          new THREE.Vector3(side * 0.18, 0.78, 0.02),
+          new THREE.Vector3(side * 0.15, 1.06, -0.02),
+        ],
+        0.044,
+        agedGoldMat
+      );
+      // Cuerno externo amplio barriendo hacia afuera y arriba
+      const outerHorn = buildTaperedHorn(
+        [
+          new THREE.Vector3(side * 0.15, 0.14, 0.02),
+          new THREE.Vector3(side * 0.34, 0.28, 0.04),
+          new THREE.Vector3(side * 0.48, 0.54, -0.02),
+          new THREE.Vector3(side * 0.5, 0.82, -0.06),
+        ],
+        0.042,
+        agedGoldMat
+      );
+      head.add(innerHorn, outerHorn);
     }
     torso.add(head);
 
-    // Halo rúnico Darkus giratorio detrás de la espalda (más sutil, dejando protagonismo a los cuernos)
+    // Halo celestial ultrafino de latón con meridiano vertical (exacto al fondo del concept art)
     const halo = new THREE.Group();
-    halo.position.set(0, 1.18, -0.44);
-    const outerHalo = new THREE.Mesh(new THREE.TorusGeometry(0.88, 0.028, 8, 32), violetGlowMat);
-    const innerHalo = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.022, 8, 28), trimGold);
-    halo.add(outerHalo, innerHalo);
-    for (let s = 0; s < 6; s++) {
-      const a = (Math.PI * 2 * s) / 6;
-      const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.075, 0), rubyCoreMat);
-      shard.position.set(Math.cos(a) * 0.88, Math.sin(a) * 0.88, 0);
-      halo.add(shard);
-    }
+    halo.position.set(0, 1.18, -0.46);
+    const outerHalo = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.011, 8, 48), celestialHaloMat);
+    const meridianLine = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 2.5, 6), celestialHaloMat);
+    halo.add(outerHalo, meridianLine);
     torso.add(halo);
 
-    // --- BRAZO DERECHO + COLOSAL HACHA DE BATALLA (BATTLE AXE VLADITOR) ---
-    const rightArm = makePivot(0.74, 0.72, 0.04);
-    const rUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.14, 0.56, 8), darkusViolet);
-    rUpper.position.y = -0.26;
+    // --- 7. BRAZO DERECHO + GRAN HACHA SOLAR DE HOJA ÚNICA CON RAYOS DORADOS (Fiel al Concept Art) ---
+    const rightArm = makePivot(0.72, 0.72, 0.04);
+    const rUpper = buildLoftedAnatomy(
+      [
+        { y: 0.02, rx: 0.135, rz: 0.14, ao: 0.72 },
+        { y: -0.22, rx: 0.15, rz: 0.155, ao: 0.94 },
+        { y: -0.5, rx: 0.12, rz: 0.125, ao: 0.85 },
+      ],
+      14,
+      gambesonAoMat
+    );
+    const rElbow = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 1), agedGoldMat);
+    rElbow.position.set(0.03, -0.52, -0.03);
     const rightForearm = makePivot(0, -0.54, 0);
-    const rGauntlet = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.14, 0.54, 8), darkusPlate);
-    rGauntlet.position.y = -0.24;
-    const rCuff = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.028, 6, 12), trimGold);
+    const rGauntlet = buildLoftedAnatomy(
+      [
+        { y: 0.02, rx: 0.13, rz: 0.135, ao: 0.82 },
+        { y: -0.2, rx: 0.145, rz: 0.15, ao: 0.98 },
+        { y: -0.46, rx: 0.115, rz: 0.12, ao: 0.88 },
+      ],
+      14,
+      armorIronAoMat
+    );
+    const rCuff = new THREE.Mesh(new THREE.TorusGeometry(0.122, 0.02, 8, 14), agedGoldMat);
     rCuff.rotation.x = Math.PI * 0.5;
-    rCuff.position.y = -0.46;
-    // 3 púas/aletas carmesí en el guantelete (visibles en la referencia)
-    for (let f = 0; f < 3; f++) {
-      const fin = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.24 - f * 0.03, 4), hornCrimson);
-      fin.position.set(0.18, -0.14 - f * 0.13, -0.02);
-      fin.rotation.z = -1.2;
-      rightForearm.add(fin);
-    }
+    rCuff.position.y = -0.44;
+    const rFist = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 1), armorIronMat);
+    rFist.position.set(0, -0.5, 0.04);
 
-    // Hacha de Batalla Monumental (Battle Axe)
+    // GRAN HACHA SOLAR DE HOJA ÚNICA (Single-bladed Monumental Sunburst Great-Axe)
     const weaponPivot = makePivot(0, -0.48, 0.1);
-    const axeShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.052, 2.55, 10), m.obsidian);
-    axeShaft.position.y = 0.65;
-    const axePommel = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.28, 5), trimGold);
-    axePommel.position.y = -0.72;
-    axePommel.rotation.x = Math.PI;
-    const axeCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.08, 0.26, 8), trimGold);
-    axeCollar.position.y = 1.62;
-    const axeHubCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), rubyCoreMat);
-    axeHubCore.position.set(0, 1.64, 0);
+    const axeShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.052, 2.86, 12), armorIronMat);
+    axeShaft.position.y = 0.66;
 
-    // Doble hoja gigante en media luna de obsidiana + filo carmesí + ribete dorado
-    for (const side of [-1, 1]) {
-      const bladeScale = side > 0 ? 1.0 : 0.78;
-      const axeBlade = new THREE.Mesh(
-        new THREE.BoxGeometry(0.74 * bladeScale, 0.96 * bladeScale, 0.055),
-        darkusPlate
-      );
-      axeBlade.position.set(side * 0.42 * bladeScale, 1.66, 0);
-      axeBlade.rotation.z = -side * 0.16;
-
-      const axeEdge = new THREE.Mesh(
-        new THREE.TorusGeometry(0.56 * bladeScale, 0.048, 6, 16, Math.PI * 0.85),
-        hornCrimson
-      );
-      axeEdge.position.set(side * 0.34 * bladeScale, 1.66, 0);
-      axeEdge.rotation.z = side > 0 ? -Math.PI * 0.42 : Math.PI * 0.58;
-
-      const axeTrim = new THREE.Mesh(
-        new THREE.BoxGeometry(0.68 * bladeScale, 0.06, 0.075),
-        trimGold
-      );
-      axeTrim.position.set(side * 0.38 * bladeScale, 1.66, 0);
-      weaponPivot.add(axeBlade, axeEdge, axeTrim);
+    // 3 collares esculpidos de bronce + pomo diamante abajo + punta piramidal arriba
+    for (const gy of [-0.62, -0.18, 0.22, 1.18, 1.54, 1.94]) {
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.018, 8, 14), agedGoldMat);
+      collar.rotation.x = Math.PI * 0.5;
+      collar.position.y = gy;
+      weaponPivot.add(collar);
     }
-    const axeTopSpike = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.54, 4), m.steelBright);
-    axeTopSpike.position.set(0, 2.16, 0);
+    const axePommel = new THREE.Mesh(new THREE.OctahedronGeometry(0.095, 0), agedGoldMat);
+    axePommel.scale.set(0.95, 1.55, 0.95);
+    axePommel.position.y = -0.82;
+    const axeTopSpike = new THREE.Mesh(new THREE.ConeGeometry(0.088, 0.42, 4), agedGoldMat);
+    axeTopSpike.position.set(0, 2.24, 0);
     axeTopSpike.rotation.y = Math.PI * 0.25;
 
-    weaponPivot.add(axeShaft, axePommel, axeCollar, axeHubCore, axeTopSpike);
-    rightForearm.add(rGauntlet, rCuff, weaponPivot);
-    rightArm.add(rUpper, rightForearm);
+    // Hoja ÚNICA monumental en media luna (+X) con cuerpo obsidiana, filo plateado bruñido y 9 rayos solares dorados
+    const bladeBodyShape = new THREE.Shape();
+    bladeBodyShape.moveTo(0.05, 0.44);
+    bladeBodyShape.quadraticCurveTo(0.46, 0.48, 0.78, 0.76);
+    bladeBodyShape.quadraticCurveTo(1.06, 0.36, 1.12, 0.0);
+    bladeBodyShape.quadraticCurveTo(1.06, -0.38, 0.76, -0.78);
+    bladeBodyShape.quadraticCurveTo(0.46, -0.48, 0.05, -0.44);
+    bladeBodyShape.closePath();
+
+    const bladeBodyGeo = new THREE.ExtrudeGeometry(bladeBodyShape, {
+      depth: 0.044,
+      bevelEnabled: true,
+      bevelThickness: 0.018,
+      bevelSize: 0.02,
+      bevelSegments: 2,
+      curveSegments: 18,
+    });
+    bladeBodyGeo.translate(0, 0, -0.022);
+    normalizePlanarUVs(bladeBodyGeo);
+    const axeBladeBody = new THREE.Mesh(bladeBodyGeo, armorIronMat);
+    axeBladeBody.position.set(0, 1.56, 0);
+
+    // Filo curvo de acero bruñido más ancho en el borde cortante exterior
+    const edgeShape = new THREE.Shape();
+    edgeShape.moveTo(0.72, 0.72);
+    edgeShape.quadraticCurveTo(1.06, 0.36, 1.14, 0.0);
+    edgeShape.quadraticCurveTo(1.06, -0.38, 0.7, -0.74);
+    edgeShape.lineTo(0.84, -0.86);
+    edgeShape.quadraticCurveTo(1.24, -0.42, 1.32, 0.0);
+    edgeShape.quadraticCurveTo(1.24, 0.42, 0.86, 0.84);
+    edgeShape.closePath();
+    const edgeGeo = new THREE.ExtrudeGeometry(edgeShape, {
+      depth: 0.024,
+      bevelEnabled: true,
+      bevelThickness: 0.014,
+      bevelSize: 0.012,
+      bevelSegments: 2,
+      curveSegments: 18,
+    });
+    edgeGeo.translate(0, 0, -0.012);
+    normalizePlanarUVs(edgeGeo);
+    const axeCuttingEdge = new THREE.Mesh(edgeGeo, honedEdgeMat);
+    axeCuttingEdge.position.set(0, 1.56, 0);
+
+    // Doble arco de bronce separando el filo del cuerpo de la hoja
+    const grooveArc = new THREE.Mesh(
+      new THREE.TorusGeometry(0.92, 0.02, 6, 22, Math.PI * 0.68),
+      agedGoldMat
+    );
+    grooveArc.position.set(0.18, 1.56, 0);
+    grooveArc.rotation.z = -Math.PI * 0.34;
+
+    // Medio-Sol dorado con 9 rayos afilados en alto relieve sobre AMBAS caras de la hoja
+    const halfSunHub = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.115, 16), agedGoldMat);
+    halfSunHub.rotation.x = Math.PI * 0.5;
+    halfSunHub.position.set(0.08, 1.56, 0);
+    weaponPivot.add(halfSunHub);
+
+    const sunRayGeo = new THREE.ConeGeometry(0.036, 0.68, 4);
+    for (let i = 0; i < 9; i++) {
+      const f = i / 8; // 0..1
+      const ang = -Math.PI * 0.36 + f * Math.PI * 0.72;
+      const isCenter = i === 4;
+      const dist = 0.46 + (isCenter ? 0.08 : 0);
+      for (const zSide of [-1, 1]) {
+        const ray = new THREE.Mesh(sunRayGeo, agedGoldMat);
+        ray.scale.set(1, isCenter ? 1.24 : 0.96, 0.52);
+        ray.position.set(0.08 + Math.cos(ang) * dist, 1.56 + Math.sin(ang) * dist, zSide * 0.044);
+        ray.rotation.z = ang - Math.PI * 0.5;
+        weaponPivot.add(ray);
+      }
+    }
+
+    weaponPivot.add(axeShaft, axePommel, axeTopSpike, axeBladeBody, axeCuttingEdge, grooveArc);
+    rightForearm.add(rGauntlet, rCuff, rFist, weaponPivot);
+    rightArm.add(rUpper, rElbow, rightForearm);
     torso.add(rightArm);
 
-    // --- BRAZO IZQUIERDO + GUANTELETE CON PÚAS CARMESÍ Y SELLO DARKUS ---
-    const leftArm = makePivot(-0.74, 0.72, 0.04);
-    const lUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.14, 0.56, 8), darkusViolet);
-    lUpper.position.y = -0.26;
+    // --- 8. BRAZO IZQUIERDO + BRAZAL GÓTICO ESCULPIDO EN DIAMANTE (fiel al concept art) ---
+    const leftArm = makePivot(-0.72, 0.72, 0.04);
+    const lUpper = buildLoftedAnatomy(
+      [
+        { y: 0.02, rx: 0.135, rz: 0.14, ao: 0.72 },
+        { y: -0.22, rx: 0.15, rz: 0.155, ao: 0.94 },
+        { y: -0.5, rx: 0.12, rz: 0.125, ao: 0.85 },
+      ],
+      14,
+      gambesonAoMat
+    );
+    const lElbow = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 1), agedGoldMat);
+    lElbow.position.set(-0.03, -0.52, -0.03);
     const leftForearm = makePivot(0, -0.54, 0);
-    const lGauntlet = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.14, 0.54, 8), darkusPlate);
-    lGauntlet.position.y = -0.24;
-    const lCuff = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.028, 6, 12), trimGold);
+    const lGauntlet = buildLoftedAnatomy(
+      [
+        { y: 0.02, rx: 0.13, rz: 0.135, ao: 0.82 },
+        { y: -0.2, rx: 0.15, rz: 0.155, ao: 0.98 },
+        { y: -0.46, rx: 0.115, rz: 0.12, ao: 0.88 },
+      ],
+      14,
+      armorIronAoMat
+    );
+    // Escudo-brazal gótico en diamante con ribete dorado en el antebrazo izquierdo (exacto al concept art)
+    const vambraceShape = new THREE.Shape();
+    vambraceShape.moveTo(0, 0.24);
+    vambraceShape.lineTo(0.16, 0.08);
+    vambraceShape.lineTo(0.13, -0.14);
+    vambraceShape.lineTo(0, -0.24);
+    vambraceShape.lineTo(-0.13, -0.14);
+    vambraceShape.lineTo(-0.16, 0.08);
+    vambraceShape.closePath();
+    const vambraceGeo = new THREE.ExtrudeGeometry(vambraceShape, {
+      depth: 0.048,
+      bevelEnabled: true,
+      bevelThickness: 0.02,
+      bevelSize: 0.016,
+      bevelSegments: 2,
+    });
+    normalizePlanarUVs(vambraceGeo);
+    const lVambracePlate = new THREE.Mesh(vambraceGeo, armorIronMat);
+    lVambracePlate.position.set(-0.13, -0.2, 0.02);
+    lVambracePlate.rotation.y = -Math.PI * 0.48;
+    const lVambraceRim = new THREE.Mesh(vambraceGeo, agedGoldMat);
+    lVambraceRim.scale.set(1.08, 1.05, 0.72);
+    lVambraceRim.position.set(-0.12, -0.2, 0.02);
+    lVambraceRim.rotation.y = -Math.PI * 0.48;
+
+    const lCuff = new THREE.Mesh(new THREE.TorusGeometry(0.122, 0.02, 8, 14), agedGoldMat);
     lCuff.rotation.x = Math.PI * 0.5;
-    lCuff.position.y = -0.46;
-    for (let f = 0; f < 3; f++) {
-      const fin = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.24 - f * 0.03, 4), hornCrimson);
-      fin.position.set(-0.18, -0.14 - f * 0.13, -0.02);
-      fin.rotation.z = 1.2;
-      leftForearm.add(fin);
-    }
-    const darkusOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.17, 1), violetGlowMat);
-    darkusOrb.position.set(0, -0.58, 0.22);
-    const darkusRing = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.024, 8, 18), rubyCoreMat);
-    darkusRing.position.set(0, -0.58, 0.22);
-    darkusRing.rotation.x = Math.PI * 0.42;
-    leftForearm.add(lGauntlet, lCuff, darkusOrb, darkusRing);
-    leftArm.add(lUpper, leftForearm);
+    lCuff.position.y = -0.44;
+    const lFist = new THREE.Mesh(new THREE.OctahedronGeometry(0.115, 1), armorIronMat);
+    lFist.scale.set(0.95, 1.15, 1.05);
+    lFist.position.set(0, -0.52, 0.02);
+
+    leftForearm.add(lGauntlet, lVambracePlate, lVambraceRim, lCuff, lFist);
+    leftArm.add(lUpper, lElbow, leftForearm);
     torso.add(leftArm);
 
     root.scale.setScalar(2.25);
