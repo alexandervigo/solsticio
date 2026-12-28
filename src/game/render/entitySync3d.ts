@@ -31,6 +31,7 @@ export class EntitySync3D {
   private heroSkinId: string | null = null;
   private heroLoadSeq = 0;
   private heroAngle = 0;
+  private fallenBossRig: Rig3D | null = null;
 
   private readonly activeEnemies = new Map<number, { rig: Rig3D; kind: EnemyKind }>();
   private readonly freeEnemyPools = new Map<EnemyKind, Rig3D[]>();
@@ -205,28 +206,31 @@ export class EntitySync3D {
     this.heroAngle += diff * (1 - Math.exp(-24 * dt));
 
     const inBossIntro = Boolean(state.bossIntro?.active);
+    const inVictory = Boolean(state.victoryCinematic?.active);
+    const inCinematic = inBossIntro || inVictory;
     this.heroRig.root.position.set(px, 0, pz);
     this.heroRig.root.rotation.y = this.heroAngle;
     animateRig(this.heroRig, {
       time: state.elapsed,
-      walkPhase: inBossIntro ? 0 : state.player.walkPhase,
-      isMoving: inBossIntro ? false : state.player.isMoving,
-      attackProgress: inBossIntro ? 0 : state.player.attackProgress,
-      attackAnimKind: inBossIntro ? 'normal' : state.player.attackAnimKind,
-      spinProgress: inBossIntro ? 0 : state.player.spinProgress,
-      dodgeProgress: inBossIntro ? 0 : state.player.dodgeProgress,
-      ultProgress: inBossIntro ? 0 : state.player.ultProgress,
-      ultReady: inBossIntro ? false : state.player.ultReady,
-      voidBladeActive: inBossIntro ? false : state.player.voidBladeActive,
-      moveForwardDot: inBossIntro ? 1 : state.player.moveForwardDot,
-      moveRightDot: inBossIntro ? 0 : state.player.moveRightDot,
+      walkPhase: inCinematic ? 0 : state.player.walkPhase,
+      isMoving: inCinematic ? false : state.player.isMoving,
+      attackProgress: inCinematic ? 0 : state.player.attackProgress,
+      attackAnimKind: inCinematic ? 'normal' : state.player.attackAnimKind,
+      spinProgress: inCinematic ? 0 : state.player.spinProgress,
+      dodgeProgress: inCinematic ? 0 : state.player.dodgeProgress,
+      ultProgress: inCinematic ? 0 : state.player.ultProgress,
+      ultReady: inCinematic ? false : state.player.ultReady,
+      voidBladeActive: inCinematic ? false : state.player.voidBladeActive,
+      moveForwardDot: inCinematic ? 1 : state.player.moveForwardDot,
+      moveRightDot: inCinematic ? 0 : state.player.moveRightDot,
       rootYaw: this.heroAngle,
       characterId: state.player.characterId,
-      hitFlash: inBossIntro ? false : state.player.hurtFlash,
+      hitFlash: inCinematic ? false : state.player.hurtFlash,
       flashMat: this.materials.hitFlash,
       dt,
     });
 
+    this.heroRingGroup.visible = !inVictory;
     this.heroRingGroup.position.set(px, 0.04, pz);
     this.heroRingGroup.rotation.y = this.heroAngle;
     const ringMat = this.heroRing.material as THREE.MeshBasicMaterial;
@@ -264,6 +268,7 @@ export class EntitySync3D {
   }
 
   private syncEnemies(state: RenderState3D, px: number, pz: number): void {
+    this.syncFallenBoss(state);
     this.aliveIds.clear();
 
     for (const e of state.enemies) {
@@ -331,6 +336,43 @@ export class EntitySync3D {
       this.freeEnemyPools.set(kind, pool);
     }
     pool.push(rig);
+  }
+
+  private syncFallenBoss(state: RenderState3D): void {
+    const vc = state.victoryCinematic;
+    if (!vc || !vc.active) {
+      if (this.fallenBossRig) {
+        this.fallenBossRig.root.visible = false;
+      }
+      return;
+    }
+
+    if (!this.fallenBossRig) {
+      this.fallenBossRig = buildEnemyRig('boss', this.materials);
+      this.scene.add(this.fallenBossRig.root);
+    }
+
+    const rig = this.fallenBossRig;
+    rig.root.visible = true;
+    const fallT = Math.min(1, vc.elapsed / 0.75);
+    const collapseEase = 1 - Math.pow(1 - fallT, 3);
+    const bx = vc.bossX * WORLD_SCALE;
+    const bz = vc.bossY * WORLD_SCALE;
+
+    // El Arconte colapsa de espaldas/costado sobre las losas de obsidiana y queda tendido
+    rig.root.position.set(bx, 0.34 * collapseEase, bz);
+    rig.root.rotation.set(
+      -Math.PI * 0.46 * collapseEase,
+      vc.bossAngle,
+      0.24 * collapseEase
+    );
+    if (rig.torso) rig.torso.rotation.set(0.12 * collapseEase, 0.08 * collapseEase, 0);
+    if (rig.head) rig.head.rotation.set(0.28 * collapseEase, -0.32 * collapseEase, 0.14 * collapseEase);
+    if (rig.rightArm) rig.rightArm.rotation.set(-0.35 * collapseEase, 0, -0.95 * collapseEase);
+    if (rig.leftArm) rig.leftArm.rotation.set(-0.22 * collapseEase, 0, 0.85 * collapseEase);
+    if (rig.leftLeg) rig.leftLeg.rotation.set(0.18 * collapseEase, 0, 0.16 * collapseEase);
+    if (rig.rightLeg) rig.rightLeg.rotation.set(-0.12 * collapseEase, 0, -0.18 * collapseEase);
+    if (rig.cape) rig.cape.rotation.x = 0.08 + Math.sin(state.elapsed * 1.6) * 0.03;
   }
 
   public dispose(): void {

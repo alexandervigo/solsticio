@@ -4979,3 +4979,223 @@ body {
     line-height: 1.24;
   }
 }
+
+
+/* ==========================================================================
+   1. CURSOR INMERSIVO EN COMBATE (Oculto sobre el lienzo cuando hay retícula)
+   ========================================================================== */
+.app-shell[data-combat-cursor='hidden'],
+.app-shell[data-combat-cursor='hidden'] .game-canvas,
+.app-shell[data-combat-cursor='hidden'] canvas {
+  cursor: none !important;
+}
+
+.app-shell[data-combat-cursor='hidden'] button,
+.app-shell[data-combat-cursor='hidden'] .hud-right,
+.app-shell[data-combat-cursor='hidden'] .hud-right *,
+.app-shell[data-combat-cursor='hidden'] .studio-drawer,
+.app-shell[data-combat-cursor='hidden'] .studio-drawer *,
+.app-shell[data-combat-cursor='hidden'] .slot-dock,
+.app-shell[data-combat-cursor='hidden'] .slot-dock * {
+  cursor: pointer !important;
+}
+
+/* ==========================================================================
+   2. BOTÓN DE PANTALLA COMPLETA (PC + MÓVIL)
+   ========================================================================== */
+.ds-btn--fs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ds-btn--fs[aria-pressed='true'],
+#btn-hud-fullscreen[aria-pressed='true'] {
+  border-color: rgba(200, 155, 84, 0.55);
+  color: #f0d290;
+}
+
+@media (max-width: 640px) {
+  .ds-btn--fs span {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+   3. RELICARIO DE SANGRE — CORAZONES GÓTICOS FACETADOS EN EL HUD
+   ========================================================================== */
+.hud-hearts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-height: 24px;
+  padding: 2px 0;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.72));
+}
+
+.hud-heart {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 21px;
+  height: 21px;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease;
+}
+
+.hud-heart__svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hud-heart--full {
+  filter: drop-shadow(0 0 6px rgba(196, 62, 62, 0.45));
+}
+
+.hud-heart--half {
+  filter: drop-shadow(0 0 5px rgba(200, 155, 84, 0.35));
+}
+
+.hud-heart--empty {
+  opacity: 0.68;
+}
+
+@keyframes heart-hit-shake {
+  0% { transform: translateX(0); }
+  25% { transform: translateX(-3px); }
+  55% { transform: translateX(3px); }
+  80% { transform: translateX(-1.5px); }
+  100% { transform: translateX(0); }
+}
+
+.hud-hearts--hit {
+  animation: heart-hit-shake 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes heart-critical-pulse {
+  0%, 100% { transform: scale(1); }
+  45% { transform: scale(1.18); }
+}
+
+.hud-heart--pulse {
+  animation: heart-critical-pulse 860ms ease-in-out infinite;
+  filter: drop-shadow(0 0 10px rgba(228, 72, 78, 0.75));
+}
+
+@media (max-width: 760px) {
+  .hud-heart {
+    width: 17px;
+    height: 17px;
+  }
+  .hud-hearts {
+    gap: 3px;
+  }
+}
+
+/* ==========================================================================
+   4. EPÍLOGO CINEMATOGRÁFICO — VICTORIA SOBRE ESCENA 3D VIVA (Alternativa A)
+   ========================================================================== */
+.ceremony-stage[data-outcome='victory'] {
+  justify-content: flex-end;
+  align-items: center;
+  padding: clamp(20px, 4vw, 48px) clamp(20px, 5vw, 64px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: linear-gradient(
+    96deg,
+    rgba(8, 8, 11, 0.04) 0%,
+    rgba(8, 8, 11, 0.16) 40%,
+    rgba(8, 8, 11, 0.84) 64%,
+    rgba(8, 8, 11, 0.96) 100%
+  );
+  transition: opacity 650ms cubic-bezier(0.22, 1, 0.36, 1), visibility 650ms ease;
+}
+
+.ceremony-stage[data-outcome='victory'] .ceremony-card {
+  width: min(500px, 92vw);
+  margin-left: auto;
+  padding: var(--space-5) var(--space-5);
+  background: linear-gradient(160deg, rgba(16, 15, 20, 0.76) 0%, rgba(10, 10, 14, 0.88) 100%);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(200, 155, 84, 0.28);
+  border-top: 2px solid #e4b86e;
+  border-bottom: 1px solid rgba(200, 155, 84, 0.38);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.75), 0 0 42px rgba(200, 155, 84, 0.16);
+  text-align: left;
+  transition: opacity 620ms cubic-bezier(0.22, 1, 0.36, 1), transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ceremony-stage[data-outcome='victory'] .ceremony-card::before {
+  display: none;
+}
+
+.ceremony-stage[data-outcome='victory'] .ceremony-portrait {
+  display: none;
+}
+
+.ceremony-stage[data-outcome='victory'] .ceremony-eyebrow {
+  background: rgba(200, 155, 84, 0.12);
+  border: 1px solid rgba(200, 155, 84, 0.32);
+  color: #f0d290;
+}
+
+.ceremony-stage[data-outcome='victory'] .ceremony-title--victory {
+  font-size: clamp(1.7rem, 3vw, 2.35rem);
+  letter-spacing: 0.14em;
+  margin: 6px 0 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(200, 155, 84, 0.28);
+}
+
+.ceremony-stage[data-outcome='victory'] .ceremony-subtitle {
+  margin: 0 0 var(--space-4);
+  font-size: 0.98rem;
+  max-width: 44ch;
+  color: rgba(230, 223, 211, 0.86);
+}
+
+.ceremony-stage[data-outcome='victory'] .ceremony-stats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ceremony-stage[data-outcome='victory'] .ceremony-actions {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: var(--space-4);
+}
+
+@media (max-width: 760px) {
+  .ceremony-stage[data-outcome='victory'] {
+    justify-content: center;
+    align-items: flex-end;
+    padding: 12px;
+    background: linear-gradient(
+      180deg,
+      rgba(8, 8, 11, 0.04) 0%,
+      rgba(8, 8, 11, 0.24) 38%,
+      rgba(8, 8, 11, 0.92) 66%,
+      rgba(8, 8, 11, 0.98) 100%
+    );
+  }
+  .ceremony-stage[data-outcome='victory'] .ceremony-card {
+    margin-left: 0;
+    width: 100%;
+    max-height: 62dvh;
+    overflow-y: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-hearts--hit,
+  .hud-heart--pulse {
+    animation: none;
+  }
+  .ceremony-stage[data-outcome='victory'],
+  .ceremony-stage[data-outcome='victory'] .ceremony-card {
+    transition: opacity 200ms ease;
+    transform: none;
+  }
+}

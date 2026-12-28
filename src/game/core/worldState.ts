@@ -117,6 +117,16 @@ export interface BossArenaState {
   radius: number;
 }
 
+export interface VictoryCinematicState {
+  active: boolean;
+  elapsed: number;
+  duration: number;
+  bossX: number;
+  bossY: number;
+  bossAngle: number;
+  summaryShown: boolean;
+}
+
 export interface BossIntroState {
   active: boolean;
   elapsed: number;
@@ -166,6 +176,7 @@ export interface WorldState {
   bossPortal: BossPortal | null;
   bossArena: BossArenaState | null;
   bossIntro: BossIntroState | null;
+  victoryCinematic: VictoryCinematicState | null;
   thrownFlasks: ThrownFlask[];
   shockwaves: Shockwave[];
   bolts: LightningBolt[];
@@ -284,6 +295,7 @@ export function createWorldState(reducedMotion = false): WorldState {
     bossPortal: null,
     bossArena: null,
     bossIntro: null,
+    victoryCinematic: null,
     thrownFlasks: [],
     shockwaves: [],
     bolts: [],
@@ -383,6 +395,7 @@ export function resetWorldForRun(
   world.bossPortal = null;
   world.bossArena = null;
   world.bossIntro = null;
+  world.victoryCinematic = null;
   world.thrownFlasks.length = 0;
   world.shockwaves.length = 0;
   world.bolts.length = 0;

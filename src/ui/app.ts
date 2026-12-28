@@ -11,6 +11,7 @@ import type {
   UpgradeChoice,
 } from '../game/types';
 import { buildAppShellHtml } from './template';
+import { renderIcon } from './icons';
 import { GameOverView } from './views/gameOverView';
 import { HudView } from './views/hudView';
 import { LevelUpView } from './views/levelUpView';
@@ -149,6 +150,11 @@ export function mountApp(root: HTMLElement): () => void {
         hudView.setVisible(true);
       }
     },
+    onVictoryCinematicStart: () => {
+      hudView.setVisible(false);
+      studioView.toggle(false);
+      ultLetterbox.dataset.open = 'true';
+    },
   });
 
   const titleView = new TitleView(root, {
@@ -204,6 +210,7 @@ export function mountApp(root: HTMLElement): () => void {
 
   const hudView = new HudView(root, {
     onToggleStudio: () => studioView.toggle(undefined, lastHudSnap),
+    onToggleFullscreen: () => void toggleFullscreen(),
     onToggleMute: () => toggleMute(),
     onTogglePause: () => togglePause(),
     onTriggerUltimate: () => engine.triggerUltimate(),
@@ -250,11 +257,19 @@ export function mountApp(root: HTMLElement): () => void {
   });
 
   const gameOverView = new GameOverView(root, {
-    onMenu: () => returnToMenu(),
-    onRetry: () => startRun(),
+    onMenu: () => {
+      ultLetterbox.dataset.open = 'false';
+      returnToMenu();
+    },
+    onRetry: () => {
+      ultLetterbox.dataset.open = 'false';
+      startRun();
+    },
     onEndless: () => {
+      ultLetterbox.dataset.open = 'false';
       gameOverView.close();
       activeModal = 'none';
+      hudView.setVisible(true);
       engine.continueEndless();
     },
   });
@@ -302,6 +317,79 @@ export function mountApp(root: HTMLElement): () => void {
     onTriggerBossPhase2: () => engine.debugTriggerBossPhase2(),
     onToggleLowHp: () => engine.debugToggleLowHp(),
   });
+
+  const btnTitleFs = root.querySelector<HTMLButtonElement>('#btn-title-fullscreen')!;
+  const btnStartFs = root.querySelector<HTMLButtonElement>('#btn-start-fullscreen')!;
+  const btnHudFs = root.querySelector<HTMLButtonElement>('#btn-hud-fullscreen')!;
+
+  function isFullscreenActive(): boolean {
+    const doc = document as Document & { webkitFullscreenElement?: Element | null };
+    return Boolean(document.fullscreenElement || doc.webkitFullscreenElement);
+  }
+
+  function syncFullscreenButtons(): void {
+    const active = isFullscreenActive();
+    const iconName = active ? 'fullscreen_exit' : 'fullscreen';
+    const label = active ? 'Salir de pantalla completa' : 'Pantalla completa';
+    btnTitleFs.innerHTML = `${renderIcon(iconName, 15)} <span>${active ? 'Salir' : 'Pantalla completa'}</span>`;
+    btnStartFs.innerHTML = renderIcon(iconName, 15);
+    btnHudFs.innerHTML = renderIcon(iconName, 16);
+    for (const btn of [btnTitleFs, btnStartFs, btnHudFs]) {
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      btn.setAttribute('aria-label', label);
+      btn.title = label;
+    }
+  }
+
+  async function toggleFullscreen(): Promise<void> {
+    sound.playUiClick();
+    const doc = document as Document & {
+      webkitExitFullscreen?: () => Promise<void> | void;
+      webkitFullscreenElement?: Element | null;
+    };
+    const rootEl = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    };
+    const isCoarse = window.matchMedia('(pointer: coarse)').matches;
+
+    try {
+      if (isFullscreenActive()) {
+        if (document.exitFullscreen) {
+          await document.exitFullscreen();
+        } else if (doc.webkitExitFullscreen) {
+          await doc.webkitExitFullscreen();
+        }
+      } else {
+        if (rootEl.requestFullscreen) {
+          await rootEl.requestFullscreen({ navigationUI: 'hide' } as FullscreenOptions);
+        } else if (rootEl.webkitRequestFullscreen) {
+          await rootEl.webkitRequestFullscreen();
+        } else {
+          showToast('En iOS: tocá Compartir → «Agregar a inicio» para pantalla completa');
+          return;
+        }
+        // En móvil, intentar bloquear orientación horizontal automáticamente al entrar en pantalla completa
+        if (isCoarse) {
+          const orient = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+          orient?.lock?.('landscape').catch(() => {});
+        }
+      }
+    } catch {
+      if (isCoarse) {
+        showToast('Tocá Compartir → «Agregar a inicio» para jugar sin barra del navegador');
+      }
+    } finally {
+      syncFullscreenButtons();
+    }
+  }
+
+  btnTitleFs.addEventListener('click', (e) => {
+    e.stopPropagation();
+    void toggleFullscreen();
+  });
+  btnStartFs.addEventListener('click', () => void toggleFullscreen());
+  document.addEventListener('fullscreenchange', syncFullscreenButtons);
+  document.addEventListener('webkitfullscreenchange', syncFullscreenButtons);
 
   function syncAllMuteButtons(): void {
     titleView.syncMuteButton(save.muted);
@@ -599,6 +687,7 @@ export function mountApp(root: HTMLElement): () => void {
   window.addEventListener('click', onFirstUserGesture, true);
 
   syncAllMuteButtons();
+  syncFullscreenButtons();
   syncVolumeUI();
   syncGraphicsUI();
   engine.setGraphicsQuality(save.graphicsQuality);
@@ -613,6 +702,8 @@ export function mountApp(root: HTMLElement): () => void {
   return () => {
     window.clearTimeout(preloadTimer);
     window.removeEventListener('keydown', onWindowKeyDown);
+    document.removeEventListener('fullscreenchange', syncFullscreenButtons);
+    document.removeEventListener('webkitfullscreenchange', syncFullscreenButtons);
     window.removeEventListener('pointerdown', onFirstUserGesture, true);
     window.removeEventListener('touchstart', onFirstUserGesture, true);
     window.removeEventListener('keydown', onFirstUserGesture, true);

@@ -99,6 +99,7 @@ export class GameOverView {
     }
 
     this.btnEndless.hidden = !summary.victory;
+    this.btnRetry.textContent = summary.victory ? '✦ Nueva Vigilia ✦' : '✦ Intentar de Nuevo ✦';
 
     if (this.openRafId !== null) {
       cancelAnimationFrame(this.openRafId);

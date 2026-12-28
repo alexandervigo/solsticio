@@ -108,6 +108,10 @@ const SVG_PATHS: Record<string, string> = {
     '<path d="M5 9.5v5h4l5 4v-13l-5 4H5Z"/><path d="M17 9l5 6M22 9l-5 6"/>',
   pause:
     '<path d="M8.5 5v14M15.5 5v14"/>',
+  fullscreen:
+    '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+  fullscreen_exit:
+    '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
   feather:
     '<path d="M19 5c-4.5 0-9.5 3-12 8.5L5 19l5.5-2c5.5-2.5 8.5-7.5 8.5-12Z"/><path d="M5 19l9-9"/>',
 };
@@ -115,4 +119,31 @@ const SVG_PATHS: Record<string, string> = {
 export function renderIcon(name: string, size = 18): string {
   const inner = SVG_PATHS[name] ?? SVG_PATHS.eclipse;
   return `<svg class="sigil" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+}
+
+export type HeartFillState = 'full' | 'half' | 'empty';
+
+/** Corazón gótico facetado (Relicario de Sangre) con estados lleno, medio y vacío */
+export function renderGothicHeart(state: HeartFillState, idx: number): string {
+  const clipId = `gh-clip-${idx}`;
+  const path = 'M12 21.4L4.2 13.1 3.1 8.1 6.7 4.2 10.6 5.4 12 7.4 13.4 5.4 17.3 4.2 20.9 8.1 19.8 13.1 12 21.4Z';
+  const innerFill =
+    state === 'full'
+      ? `<path d="${path}" fill="url(#gh-crimson)" />
+         <path d="M6.8 6.4L9.7 7.4 8.2 11.4 5.6 9.1Z" fill="rgba(255,224,208,0.34)" />
+         <path d="M12 8.5L15.4 6.2 17.6 8.5 12 18.2Z" fill="rgba(28,6,10,0.28)" />`
+      : state === 'half'
+        ? `<defs><clipPath id="${clipId}"><rect x="0" y="0" width="12" height="24"/></clipPath></defs>
+           <path d="${path}" fill="rgba(16,14,18,0.86)" />
+           <path d="${path}" fill="url(#gh-crimson)" clip-path="url(#${clipId})" />
+           <path d="M6.8 6.4L9.7 7.4 8.2 11.4 5.6 9.1Z" fill="rgba(255,224,208,0.3)" clip-path="url(#${clipId})" />
+           <path d="M12 7.2V20.6" stroke="#C89B54" stroke-width="1.1" opacity="0.9"/>`
+        : `<path d="${path}" fill="rgba(14,13,17,0.78)" />
+           <path d="M9.6 10.2l2.3 2.8-1.4 2.6" stroke="rgba(156,148,136,0.36)" stroke-width="1.1" fill="none"/>`;
+
+  return `<svg class="hud-heart__svg" width="21" height="21" viewBox="0 0 24 24" aria-hidden="true">
+    ${idx === 0 ? `<defs><linearGradient id="gh-crimson" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#D94B4E"/><stop offset="55%" stop-color="#9A2328"/><stop offset="100%" stop-color="#571016"/></linearGradient></defs>` : ''}
+    ${innerFill}
+    <path d="${path}" fill="none" stroke="${state === 'empty' ? 'rgba(130,122,112,0.42)' : '#C89B54'}" stroke-width="1.35" stroke-linejoin="miter"/>
+  </svg>`;
 }

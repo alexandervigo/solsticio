@@ -64,6 +64,7 @@ export interface EngineCallbacks {
   onBossIntroStart?: (bossName: string, bossTitle: string) => void;
   onBossIntroDialogue?: (text: string | null) => void;
   onBossIntroEnd?: () => void;
+  onVictoryCinematicStart?: () => void;
 }
 
 /**
@@ -270,6 +271,7 @@ export class GameEngine {
   }
 
   public continueEndless(): void {
+    this.world.victoryCinematic = null;
     this.world.endlessMode = true;
     this.world.paused = false;
     this.lastFrameTime = performance.now();
@@ -516,6 +518,34 @@ export class GameEngine {
   }
 
   private update(dt: number): void {
+    // Si la cinemática de Victoria está activa, mantener escena viva (héroe + Arconte caído) y abrir el cartel al completar
+    if (this.world.victoryCinematic && this.world.victoryCinematic.active) {
+      const vc = this.world.victoryCinematic;
+      vc.elapsed += dt;
+      this.world.elapsed += dt;
+      this.world.player.isMoving = false;
+      this.world.player.facingX = 0.16;
+      this.world.player.facingY = 0.98;
+      if (Math.random() < dt * 10) {
+        this.world.particles.push({
+          x: vc.bossX + (Math.random() - 0.5) * 90,
+          y: vc.bossY + (Math.random() - 0.5) * 65,
+          vx: (Math.random() - 0.5) * 24,
+          vy: -18 - Math.random() * 28,
+          size: 2.2 + Math.random() * 2.4,
+          color: Math.random() < 0.55 ? '#C89B54' : '#9C9488',
+          life: 1.25,
+          maxLife: 1.25,
+        });
+      }
+      updateEffects(this.world, dt);
+      if (!vc.summaryShown && vc.elapsed >= vc.duration) {
+        vc.summaryShown = true;
+        this.emitRunSummary(true);
+      }
+      return;
+    }
+
     // Si la cinemática de presentación del Jefe Final está activa, congelar combate y avanzar cámara + VFX
     if (stepBossIntro(this.world, dt, this.combatContext, this.ritualHooks)) {
       this.world.elapsed += dt;
@@ -637,15 +667,54 @@ export class GameEngine {
   }
 
   private finishRun(victory: boolean): void {
-    if (this.world.paused) return;
+    if (this.world.paused || this.world.victoryCinematic?.active) return;
     this.upgradeModalOpen = false;
     this.activeUpgrade = null;
     this.deferredUpgrade = null;
     this.pendingUpgrades.length = 0;
-    this.world.paused = true;
     this.input.clear();
     this.sound.stopBossIntroVoice();
     this.sound.setBossMusic(false);
+
+    if (victory) {
+      // Iniciar cinemática de victoria: el Arconte queda tendido detrás del héroe y la cámara gira al plano heroico
+      const p = this.world.player;
+      p.isMoving = false;
+      p.facingX = 0.16;
+      p.facingY = 0.98;
+      p.dodgeTimer = 0;
+      p.attackAnimTimer = 0;
+      p.spinAnimTimer = 0;
+      p.ultTimer = 0;
+
+      // Limpiar enemigos menores y proyectiles para dejar el cuadro limpio con el Arconte caído
+      this.world.enemies.length = 0;
+      this.world.projectiles.length = 0;
+      this.world.telegraphs.length = 0;
+      this.world.slashes.length = 0;
+      this.world.beams.length = 0;
+
+      // Posicionar al Arconte tendido detrás-derecha del héroe (encuadre garantizado en cámara 3/4)
+      const bossX = p.x + 84;
+      const bossY = p.y - 165;
+      this.world.victoryCinematic = {
+        active: true,
+        elapsed: 0,
+        duration: this.world.reducedMotion ? 0.45 : 2.5,
+        bossX,
+        bossY,
+        bossAngle: -0.35,
+        summaryShown: false,
+      };
+      this.callbacks.onVictoryCinematicStart?.();
+      return;
+    }
+
+    this.world.paused = true;
+    this.emitRunSummary(false);
+  }
+
+  private emitRunSummary(victory: boolean): void {
     const char = CHARACTER_MAP[this.world.player.characterId];
     const isNewRecord = this.world.elapsed > this.world.saveSnapshot.bestTime;
     const totalDmg = Array.from(this.world.weaponDamage.values()).reduce((a, b) => a + b, 0) || 1;
@@ -699,6 +768,19 @@ export class GameEngine {
     const shakeY = this.world.shakeTime > 0 ? (Math.random() - 0.5) * this.world.shakeMag * 2 : 0;
     const touch = this.input.getTouchState();
     const mouse = this.input.getMouseState();
+    const hideSystemCursor =
+      mouse.active &&
+      this.world.running &&
+      !this.world.paused &&
+      !this.world.bossIntro?.active &&
+      !this.world.victoryCinematic?.active;
+    const stage = this.canvas.parentElement;
+    if (stage) {
+      const nextVal = hideSystemCursor ? 'hidden' : 'visible';
+      if (stage.dataset.combatCursor !== nextVal) {
+        stage.dataset.combatCursor = nextVal;
+      }
+    }
 
     if (this.renderer3d) {
       this.renderer3d.setVisible(true);

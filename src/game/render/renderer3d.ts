@@ -496,6 +496,64 @@ export class Renderer3D {
       return;
     }
 
+    // Cinemática de Victoria: cámara baja 3/4 mirando al héroe en primer plano con el Arconte caído atrás
+    if (state.victoryCinematic && state.victoryCinematic.active) {
+      const vc = state.victoryCinematic;
+      const t = Math.min(1, vc.elapsed / Math.max(0.25, vc.duration));
+      const ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+      const startX = px;
+      const startY = 14.5;
+      const startZ = pz + 12.2;
+
+      // Encuadre asimétrico (Alternativa A): héroe en tercio izquierdo-central, jefe tendido detrás-centro, aire derecho para el epílogo
+      const drift = Math.sin(vc.elapsed * 0.45) * 0.22;
+      const endX = px + 0.85 + drift;
+      const endY = 2.05;
+      const endZ = pz + 5.35;
+
+      const posX = startX + (endX - startX) * ease;
+      const posY = startY + (endY - startY) * ease;
+      const posZ = startZ + (endZ - startZ) * ease;
+
+      const lookX = px + 1.15 * ease;
+      const lookY = 0.78 + (1.35 - 0.78) * ease;
+      const lookZ = pz - 1.45 * ease;
+
+      this.camera.position.set(posX, posY, posZ);
+      this.camera.lookAt(lookX, lookY, lookZ);
+      this.camX = px;
+      this.camZ = pz;
+
+      const targetVicFov = 42;
+      this.currentFov += (targetVicFov - this.currentFov) * (1 - Math.exp(-8 * dt));
+      if (Math.abs(this.camera.fov - this.currentFov) > 0.03) {
+        this.camera.fov = this.currentFov;
+        this.camera.updateProjectionMatrix();
+      }
+
+      // Luz solemne de amanecer de ceniza sobre el héroe y brasas suaves sobre el Arconte caído
+      this.hemiLight.color.setHex(0xe8dfd1);
+      this.hemiLight.groundColor.setHex(0x16120e);
+      this.hemiLight.intensity = 0.68;
+      this.sunLight.color.setHex(0xfff1d6);
+      this.sunLight.intensity = 1.38;
+      this.rimLight.color.setHex(0xe4a84e);
+      this.rimLight.intensity = 1.65;
+      this.heroLight.position.set(px - 0.8, 3.1, pz + 2.4);
+      this.heroLight.color.setHex(0xf8e2bc);
+      this.heroLight.intensity = 14;
+      this.bossAuraLight.position.set(vc.bossX * WORLD_SCALE, 1.35, vc.bossY * WORLD_SCALE);
+      this.bossAuraLight.color.setHex(0xc87432);
+      this.bossAuraLight.intensity = 7 + Math.sin(state.elapsed * 3.5) * 1.8;
+      if (this.scene.fog instanceof THREE.FogExp2) {
+        this.domainFogColor.setHex(0x0b0a0e);
+        this.scene.fog.color.copy(this.domainFogColor);
+        this.scene.fog.density = 0.014;
+      }
+      return;
+    }
+
     const ult = state.ultimate;
     const isPhonePortrait = this.lastWidth < 680 && this.lastHeight > this.lastWidth;
     const isPhoneLandscape = this.lastHeight < 540 && this.lastWidth >= this.lastHeight;

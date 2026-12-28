@@ -76,6 +76,14 @@ export interface RenderState3D {
     playerX: number;
     playerY: number;
   } | null;
+  victoryCinematic: {
+    active: boolean;
+    elapsed: number;
+    duration: number;
+    bossX: number;
+    bossY: number;
+    bossAngle: number;
+  } | null;
   orbs: Array<{ x: number; y: number; evolved: boolean }>;
   thrownFlasks: Array<{ x: number; y: number; height: number; progress: number }>;
   beams: Array<{

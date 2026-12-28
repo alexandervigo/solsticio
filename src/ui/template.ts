@@ -13,9 +13,7 @@ export function buildAppShellHtml(): string {
           </div>
           <div class="hud-top">
             <div class="ds-vitality">
-              <div class="ds-hp-frame">
-                <div class="ds-hp-fill" id="hud-hp-fill"></div>
-              </div>
+              <div class="hud-hearts" id="hud-hearts" role="meter" aria-label="Vitalidad" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"></div>
               <div class="ds-stamina-frame" title="Esquive [Espacio]">
                 <div class="ds-stamina-fill" id="hud-dodge-fill"></div>
               </div>
@@ -56,6 +54,9 @@ export function buildAppShellHtml(): string {
               </span>
               <span class="hud-fps tabular" id="hud-fps">60 FPS</span>
               <button type="button" class="ds-btn ds-btn--quiet" id="btn-hud-studio" title="Abrir Campo de Pruebas en vivo">Pruebas</button>
+              <button type="button" class="ds-btn ds-btn--icon" id="btn-hud-fullscreen" aria-label="Pantalla completa" aria-pressed="false" title="Pantalla completa [F]">
+                ${renderIcon('fullscreen', 16)}
+              </button>
               <button type="button" class="ds-btn ds-btn--icon" id="btn-hud-mute" aria-label="Silenciar o activar sonido"></button>
               <button type="button" class="ds-btn ds-btn--icon" id="btn-hud-pause" aria-label="Pausar partida">
                 ${renderIcon('pause', 16)}
@@ -290,7 +291,12 @@ export function buildAppShellHtml(): string {
 
         <header class="title-stage__topbar">
           <span class="title-stage__edition">Catedral de Ceniza · Acto I</span>
-          <button type="button" class="ds-btn ds-btn--quiet" id="btn-title-mute" aria-label="Silenciar o activar sonido"></button>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <button type="button" class="ds-btn ds-btn--quiet ds-btn--fs" id="btn-title-fullscreen" aria-label="Pantalla completa" aria-pressed="false" title="Pantalla completa">
+              ${renderIcon('fullscreen', 15)} <span>Pantalla completa</span>
+            </button>
+            <button type="button" class="ds-btn ds-btn--quiet" id="btn-title-mute" aria-label="Silenciar o activar sonido"></button>
+          </div>
         </header>
 
         <div class="title-stage__spacer" aria-hidden="true"></div>
@@ -332,6 +338,9 @@ export function buildAppShellHtml(): string {
               <button type="button" class="ds-btn ds-btn--quiet" id="btn-start-studio">✦ Campo de Pruebas</button>
             </div>
             <div class="audio-menu-wrap">
+              <button type="button" class="ds-btn ds-btn--quiet ds-btn--fs" id="btn-start-fullscreen" aria-label="Pantalla completa" aria-pressed="false" title="Pantalla completa">
+                ${renderIcon('fullscreen', 15)}
+              </button>
               <button type="button" class="ds-btn ds-btn--quiet" id="btn-start-audio" aria-expanded="false" aria-controls="start-audio-popover">
                 Ajustes
               </button>

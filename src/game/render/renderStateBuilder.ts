@@ -45,6 +45,7 @@ export class RenderStateBuilder {
     bossPortal: null,
     bossArena: null,
     bossIntro: null,
+    victoryCinematic: null,
     orbs: [],
     thrownFlasks: [],
     beams: [],
@@ -201,6 +202,18 @@ export class RenderStateBuilder {
             bossY: world.bossIntro.bossY,
             playerX: world.bossIntro.playerX,
             playerY: world.bossIntro.playerY,
+          }
+        : null;
+
+    s.victoryCinematic =
+      world.victoryCinematic && world.victoryCinematic.active
+        ? {
+            active: true,
+            elapsed: world.victoryCinematic.elapsed,
+            duration: world.victoryCinematic.duration,
+            bossX: world.victoryCinematic.bossX,
+            bossY: world.victoryCinematic.bossY,
+            bossAngle: world.victoryCinematic.bossAngle,
           }
         : null;
 

@@ -1,10 +1,11 @@
 import { PASSIVES, WEAPONS } from '../../game/catalog';
 import type { CharacterId, HudSnapshot } from '../../game/types';
 import { formatTime, ROMAN } from '../format';
-import { renderIcon } from '../icons';
+import { renderGothicHeart, renderIcon, type HeartFillState } from '../icons';
 
 export interface HudViewCallbacks {
   onToggleStudio: () => void;
+  onToggleFullscreen: () => void;
   onToggleMute: () => void;
   onTogglePause: () => void;
   onTriggerUltimate: () => void;
@@ -22,7 +23,7 @@ export class HudView {
   private readonly hudTimer: HTMLElement;
   private readonly hudFps: HTMLElement;
   private readonly hudHpText: HTMLElement;
-  private readonly hudHpFill: HTMLElement;
+  private readonly hudHearts: HTMLElement;
   private readonly hudDodgeFill: HTMLElement;
   private readonly hudUltBtn: HTMLButtonElement;
   private readonly hudUltTouchBtn: HTMLButtonElement;
@@ -44,6 +45,9 @@ export class HudView {
   private readonly pendingUpgradeLabel: HTMLElement;
 
   private lastSlotsSignature = '';
+  private lastHeartsSignature = '';
+  private lastHpValue = -1;
+  private heartDamageTimer: number | null = null;
 
   constructor(root: HTMLElement, callbacks: HudViewCallbacks) {
     this.hudEl = root.querySelector<HTMLElement>('#hud')!;
@@ -55,7 +59,7 @@ export class HudView {
     this.hudTimer = root.querySelector<HTMLElement>('#hud-timer')!;
     this.hudFps = root.querySelector<HTMLElement>('#hud-fps')!;
     this.hudHpText = root.querySelector<HTMLElement>('#hud-hp-text')!;
-    this.hudHpFill = root.querySelector<HTMLElement>('#hud-hp-fill')!;
+    this.hudHearts = root.querySelector<HTMLElement>('#hud-hearts')!;
     this.hudDodgeFill = root.querySelector<HTMLElement>('#hud-dodge-fill')!;
     this.hudUltBtn = root.querySelector<HTMLButtonElement>('#hud-ult-btn')!;
     this.hudUltTouchBtn = root.querySelector<HTMLButtonElement>('#btn-hud-ult-touch')!;
@@ -77,6 +81,7 @@ export class HudView {
     this.pendingUpgradeLabel = root.querySelector<HTMLElement>('#hud-pending-upgrade-label')!;
 
     root.querySelector('#btn-hud-studio')!.addEventListener('click', () => callbacks.onToggleStudio());
+    root.querySelector('#btn-hud-fullscreen')!.addEventListener('click', () => callbacks.onToggleFullscreen());
     this.btnMute.addEventListener('click', () => callbacks.onToggleMute());
     root.querySelector('#btn-hud-pause')!.addEventListener('click', () => callbacks.onTogglePause());
     this.hudUltBtn.addEventListener('click', () => callbacks.onTriggerUltimate());
@@ -113,6 +118,8 @@ export class HudView {
     this.hudEl.hidden = !visible;
     if (!visible) {
       this.lastSlotsSignature = '';
+      this.lastHeartsSignature = '';
+      this.lastHpValue = -1;
       this.lowHpVeil.style.setProperty('--low-hp', '0');
       this.lowHpVeil.dataset.critical = 'false';
       this.btnPendingUpgrade.hidden = true;
@@ -150,7 +157,7 @@ export class HudView {
     }
 
     const hpPct = Math.max(0, Math.min(100, (snap.hp / Math.max(1, snap.maxHp)) * 100));
-    this.hudHpFill.style.width = `${hpPct}%`;
+    this.updateHearts(snap.hp, snap.maxHp);
     this.hudHpText.textContent = `${snap.hp} / ${snap.maxHp}`;
     this.hudDodgeFill.style.width = `${Math.round(snap.dodgeReady * 100)}%`;
 
@@ -173,6 +180,56 @@ export class HudView {
     this.updateAltarDisplay(snap);
     this.updateBossDisplay(snap);
     this.updateSlots(snap);
+  }
+
+  private updateHearts(hp: number, maxHp: number): void {
+    const safeMax = Math.max(20, maxHp);
+    const totalHearts = Math.max(1, Math.min(12, Math.ceil(safeMax / 20)));
+    const hpPerHeart = safeMax / totalHearts;
+    const states: HeartFillState[] = [];
+    let filledUnits = 0;
+
+    for (let i = 0; i < totalHearts; i++) {
+      const rem = hp - i * hpPerHeart;
+      if (rem >= hpPerHeart * 0.72) {
+        states.push('full');
+        filledUnits += 1;
+      } else if (rem >= hpPerHeart * 0.22) {
+        states.push('half');
+        filledUnits += 0.5;
+      } else {
+        states.push('empty');
+      }
+    }
+
+    const isCritical = hp > 0 && filledUnits <= 1.5;
+    const tookDamage = this.lastHpValue >= 0 && hp < this.lastHpValue;
+    this.lastHpValue = hp;
+
+    const sig = `${states.join(',')}|${isCritical ? 1 : 0}`;
+    if (sig !== this.lastHeartsSignature) {
+      this.lastHeartsSignature = sig;
+      this.hudHearts.setAttribute('aria-valuemax', String(Math.round(safeMax)));
+      this.hudHearts.setAttribute('aria-valuenow', String(Math.max(0, Math.round(hp))));
+      this.hudHearts.dataset.critical = isCritical ? 'true' : 'false';
+      this.hudHearts.innerHTML = states
+        .map((st, idx) => {
+          const isLastActive = isCritical && st !== 'empty' && (idx === states.length - 1 || states[idx + 1] === 'empty');
+          return `<span class="hud-heart hud-heart--${st}${isLastActive ? ' hud-heart--pulse' : ''}">${renderGothicHeart(st, idx)}</span>`;
+        })
+        .join('');
+    }
+
+    if (tookDamage) {
+      this.hudHearts.classList.remove('hud-hearts--hit');
+      void this.hudHearts.offsetWidth;
+      this.hudHearts.classList.add('hud-hearts--hit');
+      if (this.heartDamageTimer !== null) window.clearTimeout(this.heartDamageTimer);
+      this.heartDamageTimer = window.setTimeout(() => {
+        this.heartDamageTimer = null;
+        this.hudHearts.classList.remove('hud-hearts--hit');
+      }, 220);
+    }
   }
 
   private updateAltarDisplay(snap: HudSnapshot): void {

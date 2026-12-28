@@ -88,7 +88,13 @@ export class Renderer2D {
     this.drawTouchJoystick(touch, true);
 
     // Retícula gótica sutil en la posición del mouse durante el combate activo (estilo Hades)
-    if (mouse?.active && world.running && !world.paused && !world.bossIntro?.active) {
+    if (
+      mouse?.active &&
+      world.running &&
+      !world.paused &&
+      !world.bossIntro?.active &&
+      !world.victoryCinematic?.active
+    ) {
       const accent = getSkinDef(world.player.characterId, world.player.skinId).accentColor;
       const mx = mouse.x;
       const my = mouse.y;
