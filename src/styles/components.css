@@ -1632,8 +1632,8 @@ body {
   .metaphor-triptych {
     flex-direction: row;
     align-items: stretch;
-    gap: var(--space-4);
-    height: clamp(380px, calc(100dvh - 258px), 660px);
+    gap: var(--space-3);
+    height: clamp(290px, calc(100dvh - 330px), 520px);
   }
 }
 
@@ -2220,7 +2220,443 @@ body {
   color: var(--color-text-muted);
 }
 
-/* Zócalo Editorial de 3 Columnas (Récords | CTA Protagonista | Controles kbd) */
+/* Zócalo Editorial de 3 Columnas / Hub Mesa 3D Interactiva */
+.start-stage--table3d {
+  background: #09080b;
+}
+
+.hub-table-3d-host {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.hub-table-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Capa de pins diegéticos proyectados sobre los objetos 3D de la mesa */
+.table-pins-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.table-pins-layer[hidden] {
+  display: none;
+}
+
+.table-pins-layer[data-projected='false'] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  padding: 96px var(--space-5) 140px;
+}
+
+.table-pin {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  background: rgba(12, 11, 15, 0.86);
+  border: 1px solid rgba(200, 155, 84, 0.48);
+  border-radius: var(--radius-subtle);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.72), inset 0 0 0 1px rgba(230, 223, 211, 0.08);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out),
+    opacity 200ms var(--ease-out);
+}
+
+.table-pins-layer[data-projected='true'] .table-pin {
+  position: fixed;
+  top: 0;
+  left: 0;
+  will-change: transform;
+}
+
+.table-pin:hover {
+  border-color: var(--hero-theme-bright, var(--color-accent-hover));
+  background: rgba(20, 18, 24, 0.94);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.85), 0 0 22px -6px var(--hero-theme);
+}
+
+.table-pin__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sharp);
+  border: 1px solid rgba(200, 155, 84, 0.34);
+  background: rgba(200, 155, 84, 0.12);
+  color: var(--color-accent-hover);
+  flex-shrink: 0;
+}
+
+.table-pin__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.table-pin__title {
+  font-family: var(--font-display);
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #f4efe6;
+}
+
+.table-pin__sub {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+  line-height: 1.15;
+}
+
+.hub-dashboard {
+  position: relative;
+  z-index: 3;
+  max-width: 1180px;
+  gap: var(--space-3);
+  pointer-events: none;
+}
+
+.hub-topbar,
+.hub-panel--overlay,
+.hub-footer {
+  pointer-events: auto;
+}
+
+.hub-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 8px 14px;
+  background: rgba(11, 10, 14, 0.78);
+  border: 1px solid var(--color-border-iron);
+  border-radius: var(--radius-subtle);
+  backdrop-filter: blur(8px);
+}
+
+.hub-brand {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-size: 0.96rem;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--color-text);
+}
+
+.hub-brand__star {
+  color: var(--hero-theme-bright, var(--color-accent-hover));
+  transition: color 360ms var(--ease-out);
+}
+
+.hub-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  background: rgba(10, 10, 14, 0.88);
+  border: 1px solid var(--color-border-iron);
+  border-radius: var(--radius-subtle);
+}
+
+.hub-nav__btn {
+  min-height: 32px;
+  padding: 5px 16px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sharp);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    transform var(--duration-press) var(--ease-out);
+}
+
+.hub-nav__btn:hover {
+  color: var(--color-text);
+}
+
+.hub-nav__btn:active {
+  transform: scale(0.97);
+}
+
+.hub-nav__btn[aria-selected='true'] {
+  background: color-mix(in srgb, var(--hero-theme) 20%, rgba(17, 17, 21, 0.94));
+  border-color: color-mix(in srgb, var(--hero-theme) 72%, transparent);
+  color: #f6f0e4;
+}
+
+.hub-utils {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.hub-gold-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid rgba(200, 155, 84, 0.36);
+  border-radius: var(--radius-subtle);
+  background: rgba(200, 155, 84, 0.12);
+  color: var(--color-accent-hover);
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.hub-stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 0;
+}
+
+.hub-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.hub-panel--overlay {
+  padding: var(--space-4);
+  background: rgba(11, 10, 14, 0.78);
+  border: 1px solid rgba(200, 155, 84, 0.24);
+  border-radius: var(--radius-subtle);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.78);
+  backdrop-filter: blur(6px);
+}
+
+.hub-panel[hidden] {
+  display: none;
+}
+
+/* Barra superior interna de sub-vistas (Volver a la Mesa) */
+.hub-subbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.hub-subbar__title {
+  font-family: var(--font-display);
+  font-size: 0.86rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--color-text);
+}
+
+.hub-subbar__hint {
+  font-size: 0.88rem;
+  font-style: italic;
+  color: var(--color-text-muted);
+}
+
+/* Selector mejorado: badge "Elegido" y atenuación limpia de pilares no elegidos */
+.archetype-col__badge {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+  z-index: 2;
+  padding: 2px 9px;
+  border-radius: var(--radius-sharp);
+  background: var(--col-accent);
+  color: #0b0b0e;
+  font-family: var(--font-display);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0;
+  transform: translateY(-4px);
+  pointer-events: none;
+  transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out);
+}
+
+.archetype-col[aria-pressed='true'] .archetype-col__badge {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.start-stage[data-has-hero='true'] .archetype-col[aria-pressed='false'] {
+  opacity: 0.62;
+  filter: saturate(0.74);
+}
+
+.start-stage[data-has-hero='true'] .archetype-col[aria-pressed='false']:hover {
+  opacity: 0.92;
+  filter: saturate(0.95);
+}
+
+/* Vista integrada de Ajustes dentro del Hub */
+.hub-settings-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-4);
+}
+
+@media (min-width: 760px) {
+  .hub-settings-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.hub-settings-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  background: rgba(17, 17, 21, 0.9);
+  border: 1px solid var(--color-border-iron);
+  border-radius: var(--radius-subtle);
+}
+
+.hub-settings-card__title {
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--color-text);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--color-border-iron);
+}
+
+.hub-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.hub-settings-note {
+  margin: 0;
+  font-size: 0.9rem;
+  font-style: italic;
+  color: var(--color-text-muted);
+  line-height: 1.45;
+}
+
+/* Banda inferior Bento: Estadísticas | Personaje activo + CTA | Controles */
+.hub-footer {
+  display: grid;
+  grid-template-columns: 1fr;
+  align-items: stretch;
+  gap: var(--space-3);
+  width: 100%;
+  padding-top: var(--space-2);
+}
+
+@media (min-width: 920px) {
+  .hub-footer {
+    grid-template-columns: 1fr auto 1fr;
+    align-items: end;
+    gap: var(--space-4);
+  }
+}
+
+.hub-dock-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+  background: rgba(12, 11, 15, 0.82);
+  border: 1px solid var(--color-border-iron);
+  border-radius: var(--radius-subtle);
+  backdrop-filter: blur(6px);
+}
+
+.hub-dock-card__label {
+  font-family: var(--font-display);
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--color-text-faint);
+}
+
+.hub-cta-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  padding: 0 var(--space-2);
+}
+
+.hub-disclaimer {
+  margin: 0;
+  padding: 4px 12px;
+  border-radius: var(--radius-subtle);
+  background: rgba(11, 10, 14, 0.82);
+  border: 1px solid rgba(230, 223, 211, 0.14);
+  font-size: 0.86rem;
+  line-height: 1.3;
+  color: var(--color-text-muted);
+}
+
+.hub-disclaimer[data-state='warning'] {
+  color: var(--color-accent-hover);
+  border-color: rgba(200, 155, 84, 0.34);
+}
+
+.hub-disclaimer[data-state='ready'] {
+  border-color: color-mix(in srgb, var(--hero-theme) 50%, transparent);
+  color: var(--color-text);
+}
+
+.hub-disclaimer[data-state='ready'] strong {
+  color: var(--hero-theme-bright, var(--color-accent-hover));
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hub-brand__star,
+  .hub-nav__btn,
+  .archetype-col__badge,
+  .table-pin {
+    transition: none;
+  }
+}
+
 .start-footer {
   width: 100%;
   margin-top: var(--space-4);

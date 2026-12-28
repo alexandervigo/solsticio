@@ -55,9 +55,57 @@ export function mountApp(root: HTMLElement): () => void {
   const btnBossIntroSkip = root.querySelector<HTMLButtonElement>('#btn-boss-intro-skip')!;
   let ultBannerTimer: number | null = null;
   let ultImpactTimer: number | null = null;
+  let ultPortraitReqId = 0;
   let bossDialogueSwapTimer: number | null = null;
   let bossBannerHideTimer: number | null = null;
   let lastBossDialogue: string | null = null;
+
+  // Precargar y decodificar los 4 retratos de Ultimate para evitar cualquier flash del héroe anterior
+  const preloadedPortraits = new Map<CharacterId, HTMLImageElement>();
+  const HERO_IDS: CharacterId[] = ['vaelen', 'lyra', 'kael', 'tsuki'];
+  for (const id of HERO_IDS) {
+    const img = new Image();
+    img.decoding = 'sync';
+    img.src = `/portraits/${id}.webp`;
+    preloadedPortraits.set(id, img);
+    img.decode?.().catch(() => {});
+  }
+
+  function syncUltimatePortrait(charId: CharacterId): void {
+    const targetSrc = `/portraits/${charId}.webp`;
+    ultBanner.dataset.char = charId;
+    if (ultBannerPortrait.dataset.loadedChar === charId && ultBannerPortrait.getAttribute('src') === targetSrc) {
+      ultBannerPortrait.style.opacity = '';
+      return;
+    }
+    const reqId = ++ultPortraitReqId;
+    ultBannerPortrait.dataset.loadedChar = '';
+    ultBannerPortrait.style.opacity = '0';
+    ultBannerPortrait.src = targetSrc;
+
+    const reveal = () => {
+      if (reqId !== ultPortraitReqId) return;
+      ultBannerPortrait.dataset.loadedChar = charId;
+      ultBannerPortrait.style.opacity = '';
+    };
+
+    if (ultBannerPortrait.complete && ultBannerPortrait.naturalWidth > 0) {
+      if (typeof ultBannerPortrait.decode === 'function') {
+        ultBannerPortrait.decode().then(reveal).catch(reveal);
+      } else {
+        reveal();
+      }
+    } else {
+      ultBannerPortrait.onload = () => {
+        if (typeof ultBannerPortrait.decode === 'function') {
+          ultBannerPortrait.decode().then(reveal).catch(reveal);
+        } else {
+          reveal();
+        }
+      };
+      ultBannerPortrait.onerror = reveal;
+    }
+  }
 
   function setBossDialogueText(text: string | null): void {
     if (text === lastBossDialogue) return;
@@ -94,8 +142,7 @@ export function mountApp(root: HTMLElement): () => void {
     onPauseRequest: () => togglePause(),
     onUltimate: (charId, callout, subtitle) => {
       ultLetterbox.dataset.open = 'true';
-      ultBanner.dataset.char = charId;
-      ultBannerPortrait.src = `/portraits/${charId}.webp`;
+      syncUltimatePortrait(charId);
       ultBannerCallout.textContent = callout;
       ultBannerSub.textContent = subtitle;
       ultBanner.dataset.open = 'true';
@@ -166,6 +213,7 @@ export function mountApp(root: HTMLElement): () => void {
     onBeginEnter: () => {
       selectedChar = null;
       sound.playUiClick();
+      startView.setTab('table');
       startView.render(save);
       startView.setVisible(true, true);
     },
@@ -178,6 +226,7 @@ export function mountApp(root: HTMLElement): () => void {
     getSelectedChar: () => selectedChar,
     onSelectChar: (id) => {
       selectedChar = id;
+      syncUltimatePortrait(id);
       sound.unlock();
       sound.startMenuMusic();
       sound.playUiClick();
@@ -280,6 +329,7 @@ export function mountApp(root: HTMLElement): () => void {
     onSwitchHero: (id) => {
       selectedChar = id;
       hudView.setCharacter(id);
+      syncUltimatePortrait(id);
       engine.debugSwitchCharacter(id);
       studioView.renderWeapons(lastHudSnap);
     },
@@ -398,9 +448,7 @@ export function mountApp(root: HTMLElement): () => void {
     hudView.syncMuteButton(save.muted);
   }
 
-  // Controles sincronizados de volumen (Menú Principal + Pausa)
-  const btnStartAudio = root.querySelector<HTMLButtonElement>('#btn-start-audio')!;
-  const startAudioPopover = root.querySelector<HTMLElement>('#start-audio-popover')!;
+  // Controles sincronizados de volumen (Hub Ajustes + Pausa)
   const musicSliders = [
     root.querySelector<HTMLInputElement>('#vol-start-music')!,
     root.querySelector<HTMLInputElement>('#vol-pause-music')!,
@@ -427,14 +475,6 @@ export function mountApp(root: HTMLElement): () => void {
     sfxLabels.forEach((el) => { el.textContent = `${sPct}%`; });
   }
 
-  btnStartAudio.addEventListener('click', () => {
-    const open = startAudioPopover.hidden;
-    startAudioPopover.hidden = !open;
-    btnStartAudio.setAttribute('aria-expanded', String(open));
-    sound.unlock();
-    sound.playUiClick();
-  });
-
   musicSliders.forEach((slider) => {
     slider.addEventListener('input', () => {
       const val = Math.max(0, Math.min(1, Number(slider.value) / 100));
@@ -448,6 +488,7 @@ export function mountApp(root: HTMLElement): () => void {
       sound.setMusicVolume(val);
       persistSave(save);
       syncVolumeUI();
+      startView.syncTableSummaries(save);
     });
   });
 
@@ -464,6 +505,7 @@ export function mountApp(root: HTMLElement): () => void {
       sound.setSfxVolume(val);
       persistSave(save);
       syncVolumeUI();
+      startView.syncTableSummaries(save);
     });
     slider.addEventListener('change', () => {
       sound.playUiClick();
@@ -497,6 +539,7 @@ export function mountApp(root: HTMLElement): () => void {
       persistSave(save);
       engine.setGraphicsQuality(q);
       syncGraphicsUI();
+      startView.syncTableSummaries(save);
       sound.unlock();
       sound.playUiClick();
     });
@@ -507,6 +550,7 @@ export function mountApp(root: HTMLElement): () => void {
     sound.setMuted(save.muted);
     persistSave(save);
     syncAllMuteButtons();
+    startView.syncTableSummaries(save);
   }
 
   function showToast(msg: string): void {
@@ -522,14 +566,13 @@ export function mountApp(root: HTMLElement): () => void {
     const heroId: CharacterId = selectedChar ?? 'vaelen';
     selectedChar = heroId;
     activeModal = 'none';
-    startAudioPopover.hidden = true;
-    btnStartAudio.setAttribute('aria-expanded', 'false');
     startView.setVisible(false);
     gameOverView.close();
     pauseView.close();
     tutorialView.close();
     levelUpView.closeImmediate();
     hudView.setCharacter(heroId);
+    syncUltimatePortrait(heroId);
     hudView.setVisible(true);
     syncAllMuteButtons();
     engine.startRun(heroId, save);
@@ -709,6 +752,7 @@ export function mountApp(root: HTMLElement): () => void {
     window.removeEventListener('keydown', onFirstUserGesture, true);
     window.removeEventListener('click', onFirstUserGesture, true);
     titleView.dispose();
+    startView.dispose();
     if (toastTimeout !== null) window.clearTimeout(toastTimeout);
     if (pauseResumeTimer !== null) window.clearTimeout(pauseResumeTimer);
     if (ultBannerTimer !== null) window.clearTimeout(ultBannerTimer);

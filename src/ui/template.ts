@@ -141,10 +141,10 @@ export function buildAppShellHtml(): string {
       </div>
 
       <!-- Cut-in Cinematográfico de Ultimate (Estilo Metaphor × Dark Souls III) -->
-      <div id="ult-banner" class="ult-banner" data-open="false" data-char="vaelen" aria-hidden="true">
+      <div id="ult-banner" class="ult-banner" data-open="false" data-char="" aria-hidden="true">
         <div class="ult-banner__inner">
           <div class="ult-banner__cutin">
-            <img id="ult-banner-portrait" class="ult-banner__portrait" src="/portraits/vaelen.webp" alt="" decoding="async" />
+            <img id="ult-banner-portrait" class="ult-banner__portrait" alt="" decoding="sync" />
           </div>
           <div class="ult-banner__copy">
             <div class="ult-banner__eyebrow">✦ CENIT DEL PERIHELIO ✦</div>
@@ -318,112 +318,162 @@ export function buildAppShellHtml(): string {
         </div>
       </section>
 
-      <!-- Pantalla de Inicio Full-Bleed (Estética Editorial Metaphor × DS3) -->
-      <div id="screen-start" class="start-stage" data-char="none" role="dialog" aria-modal="true" aria-labelledby="game-title" hidden>
+      <!-- Pantalla de Inicio Full-Bleed: Mesa de Planeación Medieval 3D Interactiva -->
+      <div id="screen-start" class="start-stage start-stage--table3d" data-char="none" data-view="table" role="dialog" aria-modal="true" aria-labelledby="game-title" hidden>
         <div class="start-backdrop" aria-hidden="true">
           <div class="start-backdrop__slash"></div>
-          <svg class="start-backdrop__svg" viewBox="0 0 1440 820" preserveAspectRatio="xMidYMid slice" fill="none">
-            <circle cx="720" cy="40" r="190" stroke="rgba(230,222,200,0.16)" stroke-width="1"/>
-            <circle class="start-backdrop__orbit" cx="1180" cy="240" r="280" stroke-width="1.2"/>
-            <circle cx="1180" cy="240" r="220" stroke="rgba(230,222,200,0.08)" stroke-width="1" stroke-dasharray="6 8"/>
-            <path d="M0 820V510l26-72 26 72v-50l18-92 18 92v32l24-138 24 138v45l22-64 22 64v110l30-42 30 42v175H0Z" fill="#070709" opacity="0.88"/>
-            <path d="M1440 820V540l-28-88-28 88v-36l-22-118-22 118v44l-26-74-26 74v102l-32-52-32 52v170h242Z" fill="#070709" opacity="0.82"/>
-            <path class="start-backdrop__wedge" d="M0 640L190 820H90L0 730V640Z"/>
-          </svg>
+        </div>
+        <div id="hub-table-3d-host" class="hub-table-3d-host"></div>
+
+        <!-- Pins diegéticos interactivos proyectados sobre los objetos 3D de la mesa -->
+        <div id="panel-table" class="table-pins-layer" role="tabpanel" aria-labelledby="tab-table">
+          <button type="button" class="table-pin" id="table-pin-expedition" data-zone="expedition">
+            <span class="table-pin__icon">${renderIcon('vaelen', 16)}</span>
+            <span class="table-pin__text">
+              <strong class="table-pin__title">Arquetipos</strong>
+              <span class="table-pin__sub" id="table-pin-hero-sub">Elegir portador</span>
+            </span>
+          </button>
+
+          <button type="button" class="table-pin" id="table-pin-sanctuary" data-zone="sanctuary">
+            <span class="table-pin__icon">${renderIcon('altar', 16)}</span>
+            <span class="table-pin__text">
+              <strong class="table-pin__title">Santuario</strong>
+              <span class="table-pin__sub tabular" id="table-pin-sanctuary-sub">0/20 rangos</span>
+            </span>
+          </button>
+
+          <button type="button" class="table-pin" id="table-pin-settings" data-zone="settings">
+            <span class="table-pin__icon">${renderIcon('sound_on', 16)}</span>
+            <span class="table-pin__text">
+              <strong class="table-pin__title">Ajustes</strong>
+              <span class="table-pin__sub" id="table-pin-settings-sub">Gráficos Altos</span>
+            </span>
+          </button>
         </div>
 
-        <div class="start-inner">
-          <div class="title-topbar">
-            <div style="display:flex;gap:8px;align-items:center;">
-              <button type="button" class="ds-btn ds-btn--quiet" id="btn-start-studio">✦ Campo de Pruebas</button>
-            </div>
-            <div class="audio-menu-wrap">
+        <div class="start-inner hub-dashboard">
+          <header class="hub-topbar">
+            <h1 id="game-title" class="hub-brand">
+              <span class="hub-brand__star" aria-hidden="true">✦</span>
+              <span>Solsticio</span>
+            </h1>
+
+            <nav class="hub-nav" id="ribbon-tabs" data-active="table" role="tablist" aria-label="Secciones de la mesa de planeación">
+              <button type="button" class="hub-nav__btn" role="tab" id="tab-table" aria-selected="true" aria-controls="panel-table">
+                Mesa
+              </button>
+              <button type="button" class="hub-nav__btn" role="tab" id="tab-expedition" aria-selected="false" aria-controls="panel-expedition">
+                Arquetipos
+              </button>
+              <button type="button" class="hub-nav__btn" role="tab" id="tab-sanctuary" aria-selected="false" aria-controls="panel-sanctuary">
+                Santuario
+              </button>
+              <button type="button" class="hub-nav__btn" role="tab" id="tab-settings" aria-selected="false" aria-controls="panel-settings">
+                Ajustes
+              </button>
+            </nav>
+
+            <div class="hub-utils">
+              <span class="hub-gold-pill tabular" id="hub-gold-pill" title="Oro acumulado">${renderIcon('coin', 14)} <span>0</span></span>
+              <button type="button" class="ds-btn ds-btn--quiet" id="btn-start-studio" title="Abrir Campo de Pruebas">Pruebas</button>
               <button type="button" class="ds-btn ds-btn--quiet ds-btn--fs" id="btn-start-fullscreen" aria-label="Pantalla completa" aria-pressed="false" title="Pantalla completa">
                 ${renderIcon('fullscreen', 15)}
               </button>
-              <button type="button" class="ds-btn ds-btn--quiet" id="btn-start-audio" aria-expanded="false" aria-controls="start-audio-popover">
-                Ajustes
-              </button>
-              <button type="button" class="ds-btn ds-btn--quiet" id="btn-start-mute"></button>
-              <div id="start-audio-popover" class="audio-popover" hidden>
-                <div class="audio-slider-row">
-                  <label class="audio-slider-label" for="vol-start-music">
-                    <span>Música</span>
-                    <strong class="tabular" id="vol-start-music-val">45%</strong>
-                  </label>
-                  <input type="range" id="vol-start-music" class="ds-range" min="0" max="100" value="45" />
-                </div>
-                <div class="audio-slider-row">
-                  <label class="audio-slider-label" for="vol-start-sfx">
-                    <span>Efectos (SFX)</span>
-                    <strong class="tabular" id="vol-start-sfx-val">75%</strong>
-                  </label>
-                  <input type="range" id="vol-start-sfx" class="ds-range" min="0" max="100" value="75" />
-                </div>
-                <div class="quality-group">
-                  <div class="audio-slider-label">
-                    <span>Gráficos</span>
-                    <strong class="quality-hint" data-gfx-hint>Bloom · Sombras HD</strong>
-                  </div>
-                  <div class="quality-seg" role="group" aria-label="Calidad gráfica">
-                    <button type="button" class="quality-seg__btn" data-gfx-quality="low" aria-pressed="false">Bajos</button>
-                    <button type="button" class="quality-seg__btn" data-gfx-quality="medium" aria-pressed="false">Medios</button>
-                    <button type="button" class="quality-seg__btn" data-gfx-quality="high" aria-pressed="true">Altos</button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <header class="title-hero title-hero--compact">
-            <div class="choreo-lead title-hero__head">
-              <span class="title-hero__eyebrow">✦ Solsticio ✦</span>
-              <h1 id="game-title" class="title-display title-display--compact">Elige tu Arquetipo</h1>
-            </div>
-            <div class="choreo-support">
-              <div class="ribbon-tabs-wrap">
-                <span class="ribbon-rule" aria-hidden="true"></span>
-                <div class="ribbon-tabs" id="ribbon-tabs" data-active="expedition" role="tablist" aria-label="Secciones del santuario">
-                  <span class="ribbon-tabs__slider" aria-hidden="true"></span>
-                  <button type="button" class="ribbon-tab" role="tab" id="tab-expedition" aria-selected="true" aria-controls="panel-expedition">
-                    Expedición
-                  </button>
-                  <button type="button" class="ribbon-tab" role="tab" id="tab-sanctuary" aria-selected="false" aria-controls="panel-sanctuary">
-                    Santuario
-                  </button>
-                </div>
-                <span class="ribbon-rule ribbon-rule--right" aria-hidden="true"></span>
-              </div>
             </div>
           </header>
 
-          <!-- Pestaña 1: Selección de Arquetipo (Tríptico estilo Metaphor) -->
-          <section id="panel-expedition" role="tabpanel" aria-labelledby="tab-expedition">
-            <div class="metaphor-triptych" id="char-grid"></div>
-          </section>
-
-          <!-- Pestaña 2: Santuario de Mejoras Permanentes -->
-          <section id="panel-sanctuary" role="tabpanel" aria-labelledby="tab-sanctuary" hidden>
-            <div class="sanctuary-scope">
-              <div>
-                <div class="sanctuary-scope__title">Bendiciones Globales · Se aplican a todos los arquetipos (Vaelen · Lyra · Kael · Tsuki)</div>
-                <div class="sanctuary-scope__preview" id="sanctuary-active-preview"></div>
+          <div class="hub-stage">
+            <!-- Vista 1: Selector de Arquetipos (se despliega al ir a Arquetipos) -->
+            <section id="panel-expedition" class="hub-panel hub-panel--overlay" role="tabpanel" aria-labelledby="tab-expedition" hidden>
+              <div class="hub-subbar">
+                <button type="button" class="ds-btn ds-btn--quiet hub-back-btn" data-hub-back>← Volver a la Mesa</button>
+                <span class="hub-subbar__title">Elegí tu Arquetipo</span>
+                <span class="hub-subbar__hint">Clic en un pilar para juramentar</span>
               </div>
-              <span class="hud-stat hud-stat--gold tabular" id="start-gold-pill"></span>
-            </div>
-            <div class="card-grid card-grid--two" id="meta-grid"></div>
-          </section>
+              <div class="metaphor-triptych" id="char-grid"></div>
+            </section>
 
-          <footer class="start-footer choreo-cta">
-            <div class="start-footer__grid">
+            <!-- Vista 2: Santuario de Mejoras Permanentes -->
+            <section id="panel-sanctuary" class="hub-panel hub-panel--overlay" role="tabpanel" aria-labelledby="tab-sanctuary" hidden>
+              <div class="hub-subbar">
+                <button type="button" class="ds-btn ds-btn--quiet hub-back-btn" data-hub-back>← Volver a la Mesa</button>
+                <span class="hub-subbar__title">Santuario de Bendiciones</span>
+                <span class="hud-stat hud-stat--gold tabular" id="start-gold-pill">${renderIcon('coin', 15)} <span>0 Oro</span></span>
+              </div>
+              <div class="sanctuary-scope">
+                <div>
+                  <div class="sanctuary-scope__title">Bendiciones Globales · Se aplican a todos los arquetipos (Vaelen · Lyra · Kael · Tsuki)</div>
+                  <div class="sanctuary-scope__preview" id="sanctuary-active-preview"></div>
+                </div>
+              </div>
+              <div class="card-grid card-grid--two" id="meta-grid"></div>
+            </section>
+
+            <!-- Vista 3: Ajustes Integrados -->
+            <section id="panel-settings" class="hub-panel hub-panel--overlay" role="tabpanel" aria-labelledby="tab-settings" hidden>
+              <div class="hub-subbar">
+                <button type="button" class="ds-btn ds-btn--quiet hub-back-btn" data-hub-back>← Volver a la Mesa</button>
+                <span class="hub-subbar__title">Ajustes de la Vigilia</span>
+                <span class="hub-subbar__hint">Guardado automático</span>
+              </div>
+              <div class="hub-settings-grid">
+                <div class="hub-settings-card">
+                  <div class="hub-settings-card__title">Audio de la Vigilia</div>
+                  <div class="audio-slider-row">
+                    <label class="audio-slider-label" for="vol-start-music">
+                      <span>Música</span>
+                      <strong class="tabular" id="vol-start-music-val">45%</strong>
+                    </label>
+                    <input type="range" id="vol-start-music" class="ds-range" min="0" max="100" value="45" />
+                  </div>
+                  <div class="audio-slider-row">
+                    <label class="audio-slider-label" for="vol-start-sfx">
+                      <span>Efectos (SFX)</span>
+                      <strong class="tabular" id="vol-start-sfx-val">75%</strong>
+                    </label>
+                    <input type="range" id="vol-start-sfx" class="ds-range" min="0" max="100" value="75" />
+                  </div>
+                  <div class="hub-settings-actions">
+                    <button type="button" class="ds-btn" id="btn-start-mute"></button>
+                  </div>
+                </div>
+
+                <div class="hub-settings-card">
+                  <div class="hub-settings-card__title">Calidad Gráfica</div>
+                  <div class="quality-group" style="margin-top:0;padding-top:0;border-top:0;">
+                    <div class="audio-slider-label">
+                      <span>Perfil visual</span>
+                      <strong class="quality-hint" data-gfx-hint>Bloom · Sombras HD</strong>
+                    </div>
+                    <div class="quality-seg" role="group" aria-label="Calidad gráfica">
+                      <button type="button" class="quality-seg__btn" data-gfx-quality="low" aria-pressed="false">Bajos</button>
+                      <button type="button" class="quality-seg__btn" data-gfx-quality="medium" aria-pressed="false">Medios</button>
+                      <button type="button" class="quality-seg__btn" data-gfx-quality="high" aria-pressed="true">Altos</button>
+                    </div>
+                  </div>
+                  <p class="hub-settings-note">Los ajustes se guardan automáticamente y se sincronizan con el menú de Pausa.</p>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <!-- Apartado inferior: Estadísticas | Personaje activo + CTA | Controles -->
+          <footer class="hub-footer choreo-cta">
+            <div class="hub-dock-card">
+              <div class="hub-dock-card__label">Estadísticas</div>
               <div class="quiet-records tabular" id="start-records" aria-label="Récords del Santuario"></div>
+            </div>
 
-              <div class="start-footer__cta">
-                <span class="ds-btn--parchment-wrap">
-                  <button type="button" class="ds-btn--parchment" id="btn-play">✦ Iniciar Expedición ✦</button>
-                </span>
-              </div>
+            <div class="hub-cta-block">
+              <p class="hub-disclaimer" id="start-play-disclaimer" data-state="warning" aria-live="polite">⚠ Primero debés elegir un personaje</p>
+              <span class="ds-btn--parchment-wrap">
+                <button type="button" class="ds-btn--parchment" id="btn-play" disabled>✦ Comenzar Expedición ✦</button>
+              </span>
+            </div>
 
+            <div class="hub-dock-card">
+              <div class="hub-dock-card__label">Controles</div>
               <div class="controls-kbd" aria-label="Controles principales">
                 <span class="controls-kbd__item"><kbd>WASD</kbd><span>Mover</span></span>
                 <span class="controls-kbd__item"><kbd>MOUSE</kbd><span>Apuntar</span></span>

@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import '@fontsource/cinzel/400.css';
 import '@fontsource/cinzel/600.css';
 import '@fontsource/cinzel/700.css';
@@ -10,6 +11,13 @@ import './styles/components.css';
 import { mountApp } from './ui/app';
 
 const root = document.getElementById('app');
+let cleanup: (() => void) | undefined;
 if (root) {
-  mountApp(root);
+  cleanup = mountApp(root);
+}
+
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => {
+    cleanup?.();
+  });
 }
