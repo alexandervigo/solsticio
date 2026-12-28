@@ -34,7 +34,9 @@ export class Renderer2D {
   }
 
   public resize(width: number, height: number, tier: PerformanceTier): void {
-    const maxDpr = tier === 0 ? 1 : tier === 1 ? 1.5 : 2;
+    const isCoarse =
+      typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+    const maxDpr = isCoarse ? (tier === 0 ? 1 : 1.25) : tier === 0 ? 1 : tier === 1 ? 1.5 : 2;
     const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     this.canvas.width = Math.floor(width * dpr);
     this.canvas.height = Math.floor(height * dpr);
@@ -68,7 +70,8 @@ export class Renderer2D {
     touch: TouchJoystickState,
     projector: ScreenProjector,
     clearFirst: boolean,
-    mouse?: MouseAimState
+    mouse?: MouseAimState,
+    touchAim?: TouchJoystickState
   ): void {
     const ctx = this.ctx;
     const w = world.viewportWidth;
@@ -85,7 +88,10 @@ export class Renderer2D {
     }
     ctx.globalAlpha = 1;
 
-    this.drawTouchJoystick(touch, true);
+    this.drawTouchJoystick(touch, true, false);
+    if (touchAim) {
+      this.drawTouchJoystick(touchAim, true, true);
+    }
 
     // Retícula gótica sutil en la posición del mouse durante el combate activo (estilo Hades)
     if (
@@ -506,7 +512,11 @@ export class Renderer2D {
     this.drawTouchJoystick(touch, false);
   }
 
-  private drawTouchJoystick(touch: TouchJoystickState, overlayStyle: boolean): void {
+  private drawTouchJoystick(
+    touch: TouchJoystickState,
+    overlayStyle: boolean,
+    isAim = false
+  ): void {
     if (!touch.active) return;
     const ctx = this.ctx;
     const compact = window.innerHeight < 540 || window.innerWidth < 760;
@@ -514,7 +524,11 @@ export class Renderer2D {
     const knobR = compact ? 13 : 16;
     const maxTravel = compact ? 26 : 34;
     ctx.save();
-    ctx.strokeStyle = overlayStyle ? 'rgba(200, 155, 84, 0.58)' : 'rgba(245, 158, 11, 0.45)';
+    ctx.strokeStyle = isAim
+      ? 'rgba(230, 223, 211, 0.62)'
+      : overlayStyle
+        ? 'rgba(200, 155, 84, 0.58)'
+        : 'rgba(245, 158, 11, 0.45)';
     ctx.fillStyle = overlayStyle ? 'rgba(14, 14, 18, 0.46)' : 'rgba(23, 25, 30, 0.45)';
     ctx.lineWidth = 1.8;
     ctx.beginPath();
@@ -528,7 +542,27 @@ export class Renderer2D {
     const clamped = Math.min(maxTravel, d);
     const kx = d > 0 ? touch.originX + (dx / d) * clamped : touch.originX;
     const ky = d > 0 ? touch.originY + (dy / d) * clamped : touch.originY;
-    ctx.fillStyle = overlayStyle ? 'rgba(230, 190, 112, 0.88)' : '#F59E0B';
+
+    if (isAim) {
+      // Mira direccional sutil en el stick derecho para indicar hacia dónde apunta el héroe
+      if (d > 6) {
+        const ang = Math.atan2(dy, dx);
+        ctx.save();
+        ctx.translate(touch.originX + Math.cos(ang) * (outerR + 8), touch.originY + Math.sin(ang) * (outerR + 8));
+        ctx.rotate(ang);
+        ctx.fillStyle = 'rgba(246, 211, 139, 0.92)';
+        ctx.beginPath();
+        ctx.moveTo(6, 0);
+        ctx.lineTo(-4, -4.5);
+        ctx.lineTo(-4, 4.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.fillStyle = 'rgba(230, 223, 211, 0.88)';
+    } else {
+      ctx.fillStyle = overlayStyle ? 'rgba(230, 190, 112, 0.88)' : '#F59E0B';
+    }
     ctx.beginPath();
     ctx.arc(kx, ky, knobR, 0, Math.PI * 2);
     ctx.fill();

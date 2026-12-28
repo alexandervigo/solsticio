@@ -379,13 +379,21 @@ export function mountApp(root: HTMLElement): () => void {
   const btnStartFs = root.querySelector<HTMLButtonElement>('#btn-start-fullscreen')!;
   const btnHudFs = root.querySelector<HTMLButtonElement>('#btn-hud-fullscreen')!;
 
+  function isStandalonePwa(): boolean {
+    const nav = navigator as Navigator & { standalone?: boolean };
+    return (
+      Boolean(nav.standalone) ||
+      window.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches
+    );
+  }
+
   function isFullscreenActive(): boolean {
     const doc = document as Document & { webkitFullscreenElement?: Element | null };
     return Boolean(document.fullscreenElement || doc.webkitFullscreenElement);
   }
 
   function syncFullscreenButtons(): void {
-    const active = isFullscreenActive();
+    const active = isFullscreenActive() || isStandalonePwa();
     const iconName = active ? 'fullscreen_exit' : 'fullscreen';
     const label = active ? 'Salir de pantalla completa' : 'Pantalla completa';
     btnTitleFs.innerHTML = `${renderIcon(iconName, 15)} <span>${active ? 'Salir' : 'Pantalla completa'}</span>`;
@@ -400,14 +408,23 @@ export function mountApp(root: HTMLElement): () => void {
 
   async function toggleFullscreen(): Promise<void> {
     sound.playUiClick();
+    if (isStandalonePwa() && !isFullscreenActive()) {
+      showToast('Ya estás jugando en modo pantalla completa');
+      syncFullscreenButtons();
+      return;
+    }
     const doc = document as Document & {
       webkitExitFullscreen?: () => Promise<void> | void;
       webkitFullscreenElement?: Element | null;
+      webkitFullscreenEnabled?: boolean;
     };
     const rootEl = document.documentElement as HTMLElement & {
       webkitRequestFullscreen?: () => Promise<void> | void;
     };
     const isCoarse = window.matchMedia('(pointer: coarse)').matches;
+    const isIos =
+      /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+      (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
     try {
       if (isFullscreenActive()) {
@@ -417,12 +434,32 @@ export function mountApp(root: HTMLElement): () => void {
           await doc.webkitExitFullscreen();
         }
       } else {
-        if (rootEl.requestFullscreen) {
-          await rootEl.requestFullscreen({ navigationUI: 'hide' } as FullscreenOptions);
-        } else if (rootEl.webkitRequestFullscreen) {
-          await rootEl.webkitRequestFullscreen();
-        } else {
-          showToast('En iOS: tocá Compartir → «Agregar a inicio» para pantalla completa');
+        const canFs =
+          (Boolean(rootEl.requestFullscreen) && document.fullscreenEnabled !== false) ||
+          (Boolean(rootEl.webkitRequestFullscreen) && doc.webkitFullscreenEnabled !== false);
+        if (!canFs || isIos) {
+          showToast(
+            isIos || isCoarse
+              ? 'En iOS/Safari: tocá Compartir → «Agregar a inicio» para pantalla completa'
+              : 'Pantalla completa no permitida por este navegador'
+          );
+          return;
+        }
+        const fsPromise = rootEl.requestFullscreen
+          ? rootEl.requestFullscreen({ navigationUI: 'hide' } as FullscreenOptions)
+          : rootEl.webkitRequestFullscreen
+            ? Promise.resolve(rootEl.webkitRequestFullscreen())
+            : Promise.resolve();
+        await Promise.race([
+          fsPromise,
+          new Promise<void>((resolve) => window.setTimeout(resolve, 400)),
+        ]);
+        if (!isFullscreenActive()) {
+          showToast(
+            isCoarse
+              ? 'Tu navegador bloqueó pantalla completa · Probá «Agregar a inicio»'
+              : 'Tu navegador bloqueó el modo pantalla completa'
+          );
           return;
         }
         // En móvil, intentar bloquear orientación horizontal automáticamente al entrar en pantalla completa
@@ -432,9 +469,11 @@ export function mountApp(root: HTMLElement): () => void {
         }
       }
     } catch {
-      if (isCoarse) {
-        showToast('Tocá Compartir → «Agregar a inicio» para jugar sin barra del navegador');
-      }
+      showToast(
+        isCoarse
+          ? 'Tocá Compartir → «Agregar a inicio» para jugar sin barra del navegador'
+          : 'No se pudo activar pantalla completa en este navegador'
+      );
     } finally {
       syncFullscreenButtons();
     }
@@ -833,11 +872,14 @@ export function mountApp(root: HTMLElement): () => void {
   titleView.setVisible(true);
   // Intenta iniciar el soundtrack de menú inmediatamente (y se desbloquea en el primer gesto si el navegador lo pausa)
   sound.startMenuMusic();
-  // Precargar el motor 3D en segundo plano mientras el jugador está en la portada/selector
-  const preloadTimer = window.setTimeout(() => engine.preloadRenderer3D(), 350);
+  // Precargar el motor 3D en segundo plano en escritorio; en móvil se crea al entrar en combate para evitar doble contexto WebGL en el Hub
+  const isCoarseStartup = window.matchMedia('(pointer: coarse)').matches;
+  const preloadTimer = isCoarseStartup
+    ? null
+    : window.setTimeout(() => engine.preloadRenderer3D(), 350);
 
   return () => {
-    window.clearTimeout(preloadTimer);
+    if (preloadTimer !== null) window.clearTimeout(preloadTimer);
     window.removeEventListener('keydown', onWindowKeyDown);
     document.removeEventListener('fullscreenchange', syncFullscreenButtons);
     document.removeEventListener('webkitfullscreenchange', syncFullscreenButtons);

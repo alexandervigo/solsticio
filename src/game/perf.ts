@@ -30,7 +30,7 @@ export function detectDeviceQuality(): GraphicsQuality {
   const ua = nav.userAgent || '';
   const isApple = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && nav.maxTouchPoints > 1);
 
-  if (isApple) return cores >= 6 ? 'high' : 'medium';
+  if (isApple) return cores >= 6 ? 'medium' : 'low';
 
   // Android / otros táctiles
   const gpu = gpuRendererName();
@@ -50,8 +50,8 @@ export interface PerfStageParams {
 const STAGES: readonly PerfStageParams[] = [
   { renderScale: 1.0, tier: 2, lite: false },
   { renderScale: 0.8, tier: 2, lite: false },
-  { renderScale: 0.7, tier: 1, lite: false },
-  { renderScale: 0.6, tier: 0, lite: true },
+  { renderScale: 0.7, tier: 1, lite: true },
+  { renderScale: 0.58, tier: 0, lite: true },
 ];
 
 export const MAX_PERF_STAGE = STAGES.length - 1;
@@ -60,9 +60,9 @@ export function getStageParams(stage: number): PerfStageParams {
   return STAGES[Math.max(0, Math.min(MAX_PERF_STAGE, stage))];
 }
 
-const LOW_FPS = 42;
-const WARMUP_SECONDS = 4;
-const WINDOWS_TO_DROP = 2;
+const LOW_FPS = 45;
+const WARMUP_SECONDS = 2.5;
+const WINDOWS_TO_DROP = 1;
 
 export class PerfGovernor {
   public stage = 0;

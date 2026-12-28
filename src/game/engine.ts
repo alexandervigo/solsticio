@@ -522,8 +522,8 @@ export class GameEngine {
     if (!this.world.running) return;
     this.rafId = requestAnimationFrame((t) => this.loop(t));
 
-    // En pantallas de 90/120 Hz limitar a ~60 fps: la mitad de trabajo de GPU y menos batería/calor
-    if (this.coarseDevice && now - this.lastFrameTime < 14.5) return;
+    // En pantallas de 90/120 Hz limitar a ~60 fps sin jamás descartar frames en paneles de 60 Hz (16.67ms)
+    if (this.coarseDevice && now - this.lastFrameTime < 11.5) return;
 
     const rawDt = (now - this.lastFrameTime) / 1000;
     this.lastFrameTime = now;
@@ -531,7 +531,7 @@ export class GameEngine {
 
     if (!this.world.paused && rawDt > 0 && rawDt < 0.25) {
       this.fpsSamples.push(1 / rawDt);
-      if (this.fpsSamples.length > 60) {
+      if (this.fpsSamples.length >= 45) {
         const avg = this.fpsSamples.reduce((a, b) => a + b, 0) / this.fpsSamples.length;
         this.world.currentFps = Math.round(avg);
         this.fpsSamples.length = 0;
@@ -610,16 +610,22 @@ export class GameEngine {
       const move = this.input.getMoveVector();
       let aimDirX: number | undefined;
       let aimDirY: number | undefined;
-      const mouse = this.input.getMouseState();
-      if (mouse.active && this.renderer3d) {
-        const worldPt = this.renderer3d.screenToWorld(mouse.x, mouse.y);
-        if (worldPt) {
-          const adx = worldPt.x - p.x;
-          const ady = worldPt.y - p.y;
-          const adist = Math.hypot(adx, ady);
-          if (adist > 10) {
-            aimDirX = adx / adist;
-            aimDirY = ady / adist;
+      const touchAim = this.input.getTouchAimVector();
+      if (touchAim.active) {
+        aimDirX = touchAim.x;
+        aimDirY = touchAim.y;
+      } else {
+        const mouse = this.input.getMouseState();
+        if (mouse.active && this.renderer3d) {
+          const worldPt = this.renderer3d.screenToWorld(mouse.x, mouse.y);
+          if (worldPt) {
+            const adx = worldPt.x - p.x;
+            const ady = worldPt.y - p.y;
+            const adist = Math.hypot(adx, ady);
+            if (adist > 10) {
+              aimDirX = adx / adist;
+              aimDirY = ady / adist;
+            }
           }
         }
       }
@@ -809,6 +815,7 @@ export class GameEngine {
     const shakeX = this.world.shakeTime > 0 ? (Math.random() - 0.5) * this.world.shakeMag * 2 : 0;
     const shakeY = this.world.shakeTime > 0 ? (Math.random() - 0.5) * this.world.shakeMag * 2 : 0;
     const touch = this.input.getTouchState();
+    const touchAim = this.input.getTouchAimState();
     const mouse = this.input.getMouseState();
     const hideSystemCursor =
       mouse.active &&
@@ -833,7 +840,8 @@ export class GameEngine {
         touch,
         (x, y, h) => this.renderer3d!.projectToScreen(x, y, h),
         true,
-        mouse
+        mouse,
+        touchAim
       );
       return;
     }

@@ -6,6 +6,12 @@ export interface TouchJoystickState {
   currY: number;
 }
 
+export interface TouchAimVector {
+  active: boolean;
+  x: number;
+  y: number;
+}
+
 export interface MouseAimState {
   active: boolean;
   x: number;
@@ -21,7 +27,7 @@ export interface InputCallbacks {
 }
 
 /**
- * Controlador de entrada (teclado + joystick táctil).
+ * Controlador de entrada (teclado + doble joystick táctil: movimiento izquierda + apuntado derecha).
  * Limpia teclas atascadas en blur/pausa y desacopla DOM events de la simulación.
  */
 export class InputController {
@@ -36,9 +42,32 @@ export class InputController {
   private touchCurrX = 0;
   private touchCurrY = 0;
 
+  private aimActive = false;
+  private aimTouchId: number | null = null;
+  private aimOriginX = 0;
+  private aimOriginY = 0;
+  private aimCurrX = 0;
+  private aimCurrY = 0;
+
   private mouseActive = false;
   private mouseX = 0;
   private mouseY = 0;
+  private readonly moveOut = { x: 0, y: 0 };
+  private readonly aimVecOut: TouchAimVector = { active: false, x: 0, y: 0 };
+  private readonly touchStateOut: TouchJoystickState = {
+    active: false,
+    originX: 0,
+    originY: 0,
+    currX: 0,
+    currY: 0,
+  };
+  private readonly aimStateOut: TouchJoystickState = {
+    active: false,
+    originX: 0,
+    originY: 0,
+    currX: 0,
+    currY: 0,
+  };
   private readonly mouseStateOut: MouseAimState = { active: false, x: 0, y: 0 };
 
   private readonly onKeyDownBound: (e: KeyboardEvent) => void;
@@ -83,6 +112,8 @@ export class InputController {
     this.keys.clear();
     this.touchActive = false;
     this.touchId = null;
+    this.aimActive = false;
+    this.aimTouchId = null;
   }
 
   public getMoveVector(): { x: number; y: number } {
@@ -102,21 +133,46 @@ export class InputController {
         my = dy / dist;
       }
     }
-    return { x: mx, y: my };
+    this.moveOut.x = mx;
+    this.moveOut.y = my;
+    return this.moveOut;
+  }
+
+  public getTouchAimVector(): TouchAimVector {
+    this.aimVecOut.active = false;
+    if (this.aimActive) {
+      const dx = this.aimCurrX - this.aimOriginX;
+      const dy = this.aimCurrY - this.aimOriginY;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 6) {
+        this.aimVecOut.active = true;
+        this.aimVecOut.x = dx / dist;
+        this.aimVecOut.y = dy / dist;
+      }
+    }
+    return this.aimVecOut;
   }
 
   public getTouchState(): TouchJoystickState {
-    return {
-      active: this.touchActive,
-      originX: this.touchOriginX,
-      originY: this.touchOriginY,
-      currX: this.touchCurrX,
-      currY: this.touchCurrY,
-    };
+    this.touchStateOut.active = this.touchActive;
+    this.touchStateOut.originX = this.touchOriginX;
+    this.touchStateOut.originY = this.touchOriginY;
+    this.touchStateOut.currX = this.touchCurrX;
+    this.touchStateOut.currY = this.touchCurrY;
+    return this.touchStateOut;
+  }
+
+  public getTouchAimState(): TouchJoystickState {
+    this.aimStateOut.active = this.aimActive;
+    this.aimStateOut.originX = this.aimOriginX;
+    this.aimStateOut.originY = this.aimOriginY;
+    this.aimStateOut.currX = this.aimCurrX;
+    this.aimStateOut.currY = this.aimCurrY;
+    return this.aimStateOut;
   }
 
   public getMouseState(): MouseAimState {
-    this.mouseStateOut.active = this.mouseActive && !this.touchActive;
+    this.mouseStateOut.active = this.mouseActive && !this.touchActive && !this.aimActive;
     this.mouseStateOut.x = this.mouseX;
     this.mouseStateOut.y = this.mouseY;
     return this.mouseStateOut;
@@ -163,30 +219,40 @@ export class InputController {
     if (!this.callbacks.isActive()) return;
     this.mouseActive = false;
     e.preventDefault();
-    if (this.touchActive || e.changedTouches.length === 0) return;
+    if (e.changedTouches.length === 0) return;
     const rect = this.canvas.getBoundingClientRect();
+    const pad = 52;
+    const splitX = rect.width * 0.5;
     for (let i = 0; i < e.changedTouches.length; i++) {
       const t = e.changedTouches[i];
       const lx = t.clientX - rect.left;
       const ly = t.clientY - rect.top;
-      // Restringir el joystick virtual a la mitad izquierda de la pantalla (evita que aparezca a la derecha)
-      if (lx > rect.width * 0.56) continue;
-      // Limitar el origen dentro de un margen seguro para que el anillo nunca se corte en los bordes
-      const pad = 52;
-      const clampedX = Math.max(pad, Math.min(rect.width * 0.52, lx));
-      const clampedY = Math.max(pad + 56, Math.min(rect.height - pad, ly));
-      this.touchActive = true;
-      this.touchId = t.identifier;
-      this.touchOriginX = clampedX;
-      this.touchOriginY = clampedY;
-      this.touchCurrX = lx;
-      this.touchCurrY = ly;
-      return;
+      if (lx <= splitX) {
+        if (this.touchActive) continue;
+        const clampedX = Math.max(pad, Math.min(splitX - 18, lx));
+        const clampedY = Math.max(pad + 56, Math.min(rect.height - pad, ly));
+        this.touchActive = true;
+        this.touchId = t.identifier;
+        this.touchOriginX = clampedX;
+        this.touchOriginY = clampedY;
+        this.touchCurrX = lx;
+        this.touchCurrY = ly;
+      } else {
+        if (this.aimActive) continue;
+        const clampedX = Math.max(splitX + 18, Math.min(rect.width - pad, lx));
+        const clampedY = Math.max(pad + 56, Math.min(rect.height - pad, ly));
+        this.aimActive = true;
+        this.aimTouchId = t.identifier;
+        this.aimOriginX = clampedX;
+        this.aimOriginY = clampedY;
+        this.aimCurrX = lx;
+        this.aimCurrY = ly;
+      }
     }
   }
 
   private handleTouchMove(e: TouchEvent): void {
-    if (!this.touchActive) return;
+    if (!this.touchActive && !this.aimActive) return;
     e.preventDefault();
     const rect = this.canvas.getBoundingClientRect();
     for (let i = 0; i < e.changedTouches.length; i++) {
@@ -194,15 +260,22 @@ export class InputController {
       if (t.identifier === this.touchId) {
         this.touchCurrX = t.clientX - rect.left;
         this.touchCurrY = t.clientY - rect.top;
+      } else if (t.identifier === this.aimTouchId) {
+        this.aimCurrX = t.clientX - rect.left;
+        this.aimCurrY = t.clientY - rect.top;
       }
     }
   }
 
   private handleTouchEnd(e: TouchEvent): void {
     for (let i = 0; i < e.changedTouches.length; i++) {
-      if (e.changedTouches[i].identifier === this.touchId) {
+      const id = e.changedTouches[i].identifier;
+      if (id === this.touchId) {
         this.touchActive = false;
         this.touchId = null;
+      } else if (id === this.aimTouchId) {
+        this.aimActive = false;
+        this.aimTouchId = null;
       }
     }
   }

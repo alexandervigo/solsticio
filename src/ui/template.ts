@@ -640,7 +640,7 @@ export function buildAppShellHtml(): string {
             <div class="tutorial-item">
               <div class="tutorial-item__keys"><kbd>WASD</kbd> + <kbd>MOUSE</kbd></div>
               <div class="tutorial-item__title">Movimiento y Apuntado</div>
-              <p class="tutorial-item__desc">Desplazate con WASD y rotá hacia donde apuntes con el mouse (o joystick en táctil). Tus armas atacan automáticamente hacia esa dirección.</p>
+              <p class="tutorial-item__desc">Desplazate con WASD y apuntá con el mouse. En móvil: arrastrá a la <strong>izquierda</strong> para moverte y a la <strong>derecha</strong> para apuntar.</p>
             </div>
             <div class="tutorial-item">
               <div class="tutorial-item__keys"><kbd>ESPACIO</kbd> <span>o ESQ</span></div>
@@ -674,45 +674,54 @@ export function buildAppShellHtml(): string {
           <div class="eyebrow" style="margin-top:4px;">✦ Vigilia Detenida ✦</div>
           <h2 id="pause-title" class="title-display" style="font-size:2.1rem;margin-top:4px;">Pausa</h2>
           <div class="pause-summary tabular" id="pause-summary"></div>
-          <div class="pause-audio-box" aria-label="Control de volumen">
-            <div class="audio-slider-row">
-              <label class="audio-slider-label" for="vol-pause-music">
-                <span>Música</span>
-                <strong class="tabular" id="vol-pause-music-val">45%</strong>
-              </label>
-              <input type="range" id="vol-pause-music" class="ds-range" min="0" max="100" value="45" />
+          <div class="pause-tabs" role="tablist" aria-label="Secciones de pausa">
+            <button type="button" class="pause-tab" id="pause-tab-options" role="tab" aria-selected="true" aria-controls="pause-view-options">Opciones</button>
+            <button type="button" class="pause-tab" id="pause-tab-arsenal" role="tab" aria-selected="false" aria-controls="pause-view-arsenal">Arsenal <span class="tabular" id="pause-arsenal-count">(0)</span></button>
+          </div>
+          <div class="pause-view pause-view--options" id="pause-view-options" role="tabpanel" aria-labelledby="pause-tab-options">
+            <div class="pause-audio-box" aria-label="Control de volumen">
+              <div class="audio-slider-row">
+                <label class="audio-slider-label" for="vol-pause-music">
+                  <span>Música</span>
+                  <strong class="tabular" id="vol-pause-music-val">45%</strong>
+                </label>
+                <input type="range" id="vol-pause-music" class="ds-range" min="0" max="100" value="45" />
+              </div>
+              <div class="audio-slider-row">
+                <label class="audio-slider-label" for="vol-pause-sfx">
+                  <span>Efectos (SFX)</span>
+                  <strong class="tabular" id="vol-pause-sfx-val">75%</strong>
+                </label>
+                <input type="range" id="vol-pause-sfx" class="ds-range" min="0" max="100" value="75" />
+              </div>
+              <div class="quality-group">
+                <div class="audio-slider-label">
+                  <span>Gráficos</span>
+                  <strong class="quality-hint" data-gfx-hint>Bloom HDR · Sombras 2K</strong>
+                </div>
+                <div class="quality-seg" role="group" aria-label="Calidad gráfica">
+                  <button type="button" class="quality-seg__btn" data-gfx-quality="low" aria-pressed="false">Bajos</button>
+                  <button type="button" class="quality-seg__btn" data-gfx-quality="medium" aria-pressed="false">Medios</button>
+                  <button type="button" class="quality-seg__btn" data-gfx-quality="high" aria-pressed="true">Altos</button>
+                </div>
+                <div class="pause-quick-toggles" role="group" aria-label="Preferencias gráficas rápidas">
+                  <button type="button" class="pause-quick-chip" role="switch" aria-checked="true" data-gfx-toggle="shadows">Sombras</button>
+                  <button type="button" class="pause-quick-chip" role="switch" aria-checked="true" data-gfx-toggle="bloom">Bloom</button>
+                  <button type="button" class="pause-quick-chip" role="switch" aria-checked="true" data-gfx-toggle="colorGrading">Etalonaje</button>
+                </div>
+              </div>
             </div>
-            <div class="audio-slider-row">
-              <label class="audio-slider-label" for="vol-pause-sfx">
-                <span>Efectos (SFX)</span>
-                <strong class="tabular" id="vol-pause-sfx-val">75%</strong>
-              </label>
-              <input type="range" id="vol-pause-sfx" class="ds-range" min="0" max="100" value="75" />
-            </div>
-            <div class="quality-group">
-              <div class="audio-slider-label">
-                <span>Gráficos</span>
-                <strong class="quality-hint" data-gfx-hint>Bloom HDR · Sombras 2K</strong>
-              </div>
-              <div class="quality-seg" role="group" aria-label="Calidad gráfica">
-                <button type="button" class="quality-seg__btn" data-gfx-quality="low" aria-pressed="false">Bajos</button>
-                <button type="button" class="quality-seg__btn" data-gfx-quality="medium" aria-pressed="false">Medios</button>
-                <button type="button" class="quality-seg__btn" data-gfx-quality="high" aria-pressed="true">Altos</button>
-              </div>
-              <div class="pause-quick-toggles" role="group" aria-label="Preferencias gráficas rápidas">
-                <button type="button" class="pause-quick-chip" role="switch" aria-checked="true" data-gfx-toggle="shadows">Sombras</button>
-                <button type="button" class="pause-quick-chip" role="switch" aria-checked="true" data-gfx-toggle="bloom">Bloom</button>
-                <button type="button" class="pause-quick-chip" role="switch" aria-checked="true" data-gfx-toggle="colorGrading">Etalonaje</button>
-              </div>
+            <div class="pause-actions">
+              <span class="ds-btn--parchment-wrap">
+                <button type="button" class="ds-btn--parchment" id="btn-pause-resume">✦ Continuar ✦</button>
+              </span>
+              <button type="button" class="ds-btn" style="width:100%;" id="btn-pause-studio">✦ Campo de Pruebas</button>
+              <button type="button" class="ds-btn" style="width:100%;" id="btn-pause-mute"></button>
+              <button type="button" class="ds-btn ds-btn--quiet" id="btn-pause-quit">Volver al Santuario</button>
             </div>
           </div>
-          <div class="pause-actions">
-            <span class="ds-btn--parchment-wrap">
-              <button type="button" class="ds-btn--parchment" id="btn-pause-resume">✦ Continuar ✦</button>
-            </span>
-            <button type="button" class="ds-btn" style="width:100%;" id="btn-pause-studio">✦ Abrir Campo de Pruebas</button>
-            <button type="button" class="ds-btn" style="width:100%;" id="btn-pause-mute"></button>
-            <button type="button" class="ds-btn ds-btn--quiet" id="btn-pause-quit">Volver al Santuario</button>
+          <div class="pause-view pause-view--arsenal" id="pause-view-arsenal" role="tabpanel" aria-labelledby="pause-tab-arsenal" hidden>
+            <div class="pause-arsenal-list" id="pause-arsenal-list"></div>
           </div>
         </div>
       </div>

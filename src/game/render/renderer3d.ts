@@ -595,7 +595,10 @@ export class Renderer3D {
 
   constructor(container: HTMLElement) {
     ensureDistanceGradientFogChunk();
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: !this.coarseDevice,
+      powerPreference: 'high-performance',
+    });
     this.renderer.setClearColor(0x090a0f, 1);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -883,8 +886,14 @@ export class Renderer3D {
     this.graphicsQuality = settings.baseTier;
     const tier = settings.baseTier;
 
-    // 5. Sombras direccionales suaves (PCFSoft en Altos, 1024 en Medios, OFF si desactivado)
-    const wantShadowSize = tier === 'high' ? 2048 : 1024;
+    // 5. Sombras direccionales suaves (en móvil solo 1 shadow map direccional de 512/1024; sin sombras de SpotLights)
+    const wantShadowSize = this.coarseDevice
+      ? tier === 'high'
+        ? 1024
+        : 512
+      : tier === 'high'
+        ? 2048
+        : 1024;
     if (this.sunLight.shadow.mapSize.x !== wantShadowSize) {
       this.sunLight.shadow.mapSize.set(wantShadowSize, wantShadowSize);
       if (this.sunLight.shadow.map) {
@@ -893,13 +902,13 @@ export class Renderer3D {
       }
     }
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.sunLight.shadow.radius = tier === 'high' ? 2.8 : 1.6;
+    this.sunLight.shadow.radius = this.coarseDevice ? 1.2 : tier === 'high' ? 2.8 : 1.6;
     this.sunLight.castShadow = settings.shadows;
 
     const wantSpotShadowSize = tier === 'high' ? 1024 : 512;
     for (let i = 0; i < this.windowSpotLights.length; i++) {
       const sl = this.windowSpotLights[i];
-      if (i < 2) {
+      if (i < 2 && !this.coarseDevice) {
         sl.castShadow = settings.shadows;
         if (sl.shadow.mapSize.x !== wantSpotShadowSize) {
           sl.shadow.mapSize.set(wantSpotShadowSize, wantSpotShadowSize);
@@ -974,7 +983,7 @@ export class Renderer3D {
     if (this.coarseDevice) {
       // Presupuesto de píxeles en móviles: evita renderizar 3x en pantallas de alta densidad
       const budget =
-        this.graphicsQuality === 'low' ? 0.9e6 : this.graphicsQuality === 'medium' ? 1.6e6 : 2.6e6;
+        this.graphicsQuality === 'low' ? 0.72e6 : this.graphicsQuality === 'medium' ? 1.15e6 : 1.75e6;
       dpr = Math.min(dpr, Math.sqrt(budget / Math.max(1, width * height)));
     }
     dpr = Math.max(0.5, dpr * this.renderScale);

@@ -146,6 +146,8 @@ export class HubTable3D {
   private lastTime = 0;
   private elapsed = 0;
   private reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  private readonly coarseDevice =
+    typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
 
   private readonly onPointerMoveBound: (e: PointerEvent) => void;
   private readonly onClickBound: (e: MouseEvent) => void;
@@ -161,14 +163,14 @@ export class HubTable3D {
 
     this.renderer = new THREE.WebGLRenderer({
       alpha: false,
-      antialias: true,
+      antialias: !this.coarseDevice,
       powerPreference: 'high-performance',
     });
     this.renderer.setClearColor(0x070609, 1);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = this.coarseDevice ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 
     const el = this.renderer.domElement;
     el.className = 'hub-table-canvas';
@@ -1184,7 +1186,7 @@ export class HubTable3D {
       mat.uniforms.uIntensity.value += (targetIntensity - mat.uniforms.uIntensity.value) * Math.min(1, dt * 8);
     });
 
-    if (this.graphicsSettings.bloom || this.graphicsSettings.colorGrading) {
+    if (!this.coarseDevice && (this.graphicsSettings.bloom || this.graphicsSettings.colorGrading)) {
       this.composer.render();
     } else {
       this.renderer.render(this.scene, this.camera);
@@ -1211,7 +1213,7 @@ export class HubTable3D {
   public setGraphicsSettings(settings: GraphicsSettings): void {
     this.graphicsSettings = { ...settings };
     const tier = settings.baseTier;
-    const shadowSize = tier === 'high' ? 2048 : 1024;
+    const shadowSize = this.coarseDevice ? 512 : tier === 'high' ? 2048 : 1024;
     if (this.moonKey.shadow.mapSize.x !== shadowSize) {
       this.moonKey.shadow.mapSize.set(shadowSize, shadowSize);
       if (this.moonKey.shadow.map) {
@@ -1222,10 +1224,10 @@ export class HubTable3D {
     this.renderer.shadowMap.enabled = settings.shadows;
     this.moonKey.castShadow = settings.shadows;
 
-    this.bloomPass.enabled = settings.bloom;
+    this.bloomPass.enabled = settings.bloom && !this.coarseDevice;
     this.bloomPass.strength = tier === 'high' ? 0.38 : 0.24;
-    this.gradePass.enabled = settings.colorGrading;
-    this.dustPoints.visible = settings.volumetricFog;
+    this.gradePass.enabled = settings.colorGrading && !this.coarseDevice;
+    this.dustPoints.visible = settings.volumetricFog && !this.coarseDevice;
 
     if (this.scene.fog instanceof THREE.FogExp2) {
       this.scene.fog.density = settings.volumetricFog ? 0.088 : 0.042;
@@ -1248,7 +1250,15 @@ export class HubTable3D {
       }
     });
 
-    const maxDpr = !settings.highDensityMesh ? 1 : tier === 'high' ? 2 : tier === 'medium' ? 1.5 : 1;
+    const maxDpr = this.coarseDevice
+      ? 1.15
+      : !settings.highDensityMesh
+        ? 1
+        : tier === 'high'
+          ? 2
+          : tier === 'medium'
+            ? 1.5
+            : 1;
     const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     this.renderer.setPixelRatio(dpr);
     this.composer.setPixelRatio(dpr);

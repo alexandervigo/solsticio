@@ -1,0 +1,12 @@
+{
+  "name": "Solsticio — by inception estudio",
+  "short_name": "Solsticio",
+  "description": "Roguelike de supervivencia gótico-alquímico en el navegador.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#0A0A0C",
+  "theme_color": "#0A0A0C"
+}
