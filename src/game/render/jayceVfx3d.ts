@@ -715,29 +715,44 @@ export function createJayceAthenianSealMaterial(): THREE.ShaderMaterial {
         if (r > 1.0) discard;
         float ang = atan(p.y, p.x);
 
-        // Doble anillo exterior en bronce ateniense + dientes geométricos (meandro/sol)
-        float outerRing = exp(-abs(r - 0.90) * 42.0);
-        float innerRing = exp(-abs(r - 0.62) * 38.0);
-        float ticks = smoothstep(0.6, 0.92, cos((ang + uTime * 0.9) * 16.0)) * smoothstep(0.74, 0.78, r) * smoothstep(0.89, 0.85, r);
+        // Anillos filigrana ultra-finos en bronce ateniense (elegantes, sin bloques gruesos)
+        float outerHairline = exp(-abs(r - 0.93) * 85.0);
+        float innerHairline = exp(-abs(r - 0.76) * 78.0);
+        float microRing = exp(-abs(r - 0.845) * 95.0) * 0.35;
 
-        // Estrella de 8 puntas / rayos convergentes girando en sentido opuesto
-        float star = pow(abs(cos((ang - uTime * 1.4) * 4.0)), 10.0) * smoothstep(0.15, 0.62, r) * smoothstep(0.92, 0.64, r);
+        // 4 marcadores cardinales en diamante + marcas finas de brújula girando despacio
+        float rotAng = ang + uTime * 0.45;
+        float cardinal = pow(max(0.0, cos(rotAng * 4.0)), 28.0) * smoothstep(0.70, 0.77, r) * smoothstep(0.96, 0.89, r);
+        float fineTicks = pow(max(0.0, cos(rotAng * 24.0)), 18.0) * smoothstep(0.87, 0.89, r) * smoothstep(0.93, 0.91, r) * 0.55;
 
-        // Arco eléctrico crepitante alrededor del círculo interior
-        float stepT = floor(uTime * 18.0);
-        float jagR = 0.76 + (vnoise(vec2(ang * 5.0, stepT * 0.7)) - 0.5) * 0.14;
-        float electricArc = exp(-abs(r - jagR) * 30.0) * (0.65 + 0.85 * uCharge);
+        // Dos filamentos eléctricos delgados crepitando irregularmente entre los anillos
+        float stepA = floor(uTime * 19.0);
+        float stepB = floor(uTime * 27.0 + 5.7);
+        float jagA = 0.845 + (vnoise(vec2(ang * 7.5 + stepA * 0.31, stepA * 0.73)) - 0.5) * 0.13;
+        float jagB = 0.845 + (vnoise(vec2(ang * 11.0 - stepB * 0.41, stepB * 0.61)) - 0.5) * 0.11;
+        float arcMaskA = smoothstep(0.25, 0.85, sin(ang * 2.0 + stepA * 1.7));
+        float arcMaskB = smoothstep(0.35, 0.92, cos(ang * 3.0 - stepB * 2.1));
+        float boltA = exp(-abs(r - jagA) * 62.0) * arcMaskA;
+        float boltB = exp(-abs(r - jagB) * 72.0) * arcMaskB * 0.85;
+        float electric = (boltA + boltB) * (0.65 + 0.55 * uCharge);
 
-        vec3 gold = vec3(0.92, 0.74, 0.42);
-        vec3 blue = vec3(0.28, 0.68, 1.0);
-        vec3 white = vec3(0.95, 0.99, 1.0);
+        // Resplandor radial muy contenido sobre el borde del anillo (centro limpio y transparente)
+        float ringGlow = exp(-abs(r - 0.845) * 14.0) * 0.24;
 
-        vec3 col = gold * (outerRing * 1.25 + innerRing * 0.95 + ticks * 0.9)
-                 + blue * (star * 1.15 + electricArc * 1.1)
-                 + white * (electricArc * 0.9 + outerRing * 0.35);
+        vec3 antiqueGold = vec3(0.84, 0.64, 0.34);
+        vec3 stormBlue = vec3(0.24, 0.66, 1.0);
+        vec3 arcWhite = vec3(0.94, 0.98, 1.0);
 
-        float mask = clamp(outerRing + innerRing + ticks * 0.8 + star * 0.75 + electricArc, 0.0, 1.0);
-        if (mask < 0.02) discard;
+        vec3 col = antiqueGold * (outerHairline * 1.1 + innerHairline * 0.85 + microRing + cardinal * 1.35 + fineTicks)
+                 + stormBlue * (ringGlow + electric * 1.15)
+                 + arcWhite * (pow(clamp(electric, 0.0, 1.2), 1.7) * 1.15);
+
+        float mask = clamp(
+          outerHairline * 0.9 + innerHairline * 0.75 + microRing * 0.5 + cardinal + fineTicks + ringGlow + electric,
+          0.0,
+          1.0
+        );
+        if (mask < 0.015) discard;
         gl_FragColor = vec4(col * uAlpha, mask * uAlpha);
       }
     `,
@@ -745,135 +760,58 @@ export function createJayceAthenianSealMaterial(): THREE.ShaderMaterial {
 }
 
 /**
- * Manto volumétrico orgánico para Ascensión Voltaica:
- * Cilindro abierto con Fresnel suave (sin bordes geométricos visibles) donde crepitan
- * filamentos de rayo procedurales (ridge noise) + plasma ascendente azul tormenta y oro ateniense.
+ * Cinta curva 3D corta y ceñida al cuerpo de Jayce (en cruz de 2 planos ortogonales para leerse
+ * afilada desde cualquier ángulo de cámara) donde corre un único rayo irregular crepitante.
  */
-export function createJayceVoltShroudMaterial(): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
-    uniforms: {
-      uTime: { value: 0 },
-      uAlpha: { value: 0.9 },
-    },
-    vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      varying vec3 vNormalView;
-      varying vec3 vViewDir;
-      void main() {
-        vUv = uv;
-        vNormalView = normalize(normalMatrix * normal);
-        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-        vViewDir = normalize(-mvPos.xyz);
-        gl_Position = projectionMatrix * mvPos;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform float uTime;
-      uniform float uAlpha;
-      varying vec2 vUv;
-      varying vec3 vNormalView;
-      varying vec3 vViewDir;
-
-      ${GLSL_NOISE_HELPERS}
-
-      void main() {
-        // Desvanecimiento suave arriba y abajo + Fresnel para que NUNCA se vea el cilindro geométrico
-        float vFade = smoothstep(0.0, 0.24, vUv.y) * smoothstep(1.0, 0.68, vUv.y);
-        float ndotv = abs(dot(normalize(vNormalView), normalize(vViewDir)));
-        float fresnelSoft = smoothstep(0.04, 0.42, ndotv) * (1.0 - smoothstep(0.68, 1.0, ndotv) * 0.45);
-
-        // Coordenadas espirales ascendentes (u repetible en ángulo)
-        float angle = vUv.x * 6.2831853;
-        vec2 swirlUv = vec2(vUv.x * 4.0 + vUv.y * 0.85 - uTime * 0.42, vUv.y * 2.8 - uTime * 1.45);
-        float mist = fbm(swirlUv);
-
-        // Dos capas de filamentos de rayo (ridge noise afilado que salta con micro-pasos eléctricos)
-        float tickA = floor(uTime * 16.0) * 0.37;
-        float tickB = floor(uTime * 22.0 + 3.1) * 0.51;
-        vec2 boltUvA = vec2(vUv.x * 5.0 + vUv.y * 1.35 + tickA * 0.2, vUv.y * 4.2 - uTime * 2.2);
-        vec2 boltUvB = vec2(vUv.x * 7.0 - vUv.y * 1.65 - tickB * 0.18, vUv.y * 5.6 - uTime * 2.9);
-
-        float nA = fbm(boltUvA);
-        float nB = fbm(boltUvB);
-        float arcA = pow(1.0 - abs(nA * 2.0 - 1.0), 8.5);
-        float arcB = pow(1.0 - abs(nB * 2.0 - 1.0), 10.5);
-        float arcs = clamp(arcA * 1.25 + arcB * 1.1, 0.0, 1.4);
-
-        // Chispas ascendentes sutiles en oro ateniense
-        float sparkCell = hash21(floor(vec2(vUv.x * 26.0, vUv.y * 18.0 - uTime * 5.5)));
-        float sparks = step(0.972, sparkCell) * (0.6 + 0.4 * sin(uTime * 24.0 + angle * 3.0));
-
-        vec3 stormBlue = vec3(0.18, 0.62, 1.0);
-        vec3 coreWhite = vec3(0.92, 0.98, 1.0);
-        vec3 athenianGold = vec3(0.94, 0.75, 0.40);
-
-        vec3 col = stormBlue * (mist * 0.36 + arcs * 0.95)
-                 + coreWhite * (pow(arcs, 2.2) * 1.05)
-                 + athenianGold * (sparks * 1.25 + arcB * 0.25);
-
-        float alpha = clamp((mist * 0.24 + arcs * 0.82 + sparks * 0.75) * vFade * fresnelSoft * uAlpha, 0.0, 0.95);
-        if (alpha < 0.008) discard;
-        gl_FragColor = vec4(col, alpha);
-      }
-    `,
-  });
-}
-
-/**
- * Cinta helicoidal 3D ultra-fina y ahusada (ancho = 0 en ambos extremos) que envuelve a Jayce
- * con corrientes de plasma de alta tensión (reemplaza las estrellas poligonales planas).
- */
-export function createJayceVoltHelixRibbonGeometry(
-  radius = 0.72,
-  height = 1.75,
-  turns = 1.35,
-  maxHalfWidth = 0.075,
-  phaseOffset = 0
+export function createJayceBodyBoltGeometry(
+  arcSpan = Math.PI * 0.72,
+  radius = 0.44,
+  verticalRise = 0.68,
+  halfWidth = 0.12
 ): THREE.BufferGeometry {
-  const segs = 56;
-  const positions = new Float32Array((segs + 1) * 2 * 3);
-  const uvs = new Float32Array((segs + 1) * 2 * 2);
+  const segs = 22;
+  const vertsPerRibbon = (segs + 1) * 2;
+  const positions = new Float32Array(vertsPerRibbon * 2 * 3);
+  const uvs = new Float32Array(vertsPerRibbon * 2 * 2);
   const indices: number[] = [];
 
-  for (let i = 0; i <= segs; i++) {
-    const t = i / segs;
-    const ang = t * Math.PI * 2 * turns + phaseOffset;
-    // Radio con ligera curva orgánica (más ceñido al torso, abre sutilmente arriba)
-    const r = radius * (0.86 + Math.sin(t * Math.PI) * 0.22);
-    const cx = Math.cos(ang) * r;
-    const cz = Math.sin(ang) * r;
-    const cy = 0.18 + t * height;
+  for (let plane = 0; plane < 2; plane++) {
+    const baseVert = plane * vertsPerRibbon;
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      const ang = (t - 0.5) * arcSpan;
+      // Curva ceñida alrededor de la silueta del cuerpo
+      const r = radius * (0.94 + Math.sin(t * Math.PI) * 0.12);
+      const cx = Math.cos(ang) * r;
+      const cz = Math.sin(ang) * r;
+      const cy = (t - 0.5) * verticalRise;
 
-    // Ahusado suave a 0 en ambos extremos (sin cortes rectos)
-    const taper = Math.sin(t * Math.PI);
-    const hw = maxHalfWidth * taper;
+      const taper = Math.sin(t * Math.PI);
+      const hw = halfWidth * (0.35 + 0.65 * taper);
 
-    // Cinta inclinada siguiendo la tangente helicoidal para volumen 3D desde cámara isométrica
-    const nx = Math.cos(ang) * 0.35;
-    const nz = Math.sin(ang) * 0.35;
-    const ny = 0.94;
+      // Plano 0: normal radial (visible de frente/costado) | Plano 1: normal vertical (visible desde arriba)
+      const ox = plane === 0 ? 0 : Math.cos(ang);
+      const oy = plane === 0 ? 1 : 0;
+      const oz = plane === 0 ? 0 : Math.sin(ang);
 
-    const v0 = i * 2;
-    const v1 = v0 + 1;
-    positions[v0 * 3] = cx - nx * hw;
-    positions[v0 * 3 + 1] = cy - ny * hw;
-    positions[v0 * 3 + 2] = cz - nz * hw;
+      const v0 = baseVert + i * 2;
+      const v1 = v0 + 1;
+      positions[v0 * 3] = cx - ox * hw;
+      positions[v0 * 3 + 1] = cy - oy * hw;
+      positions[v0 * 3 + 2] = cz - oz * hw;
 
-    positions[v1 * 3] = cx + nx * hw;
-    positions[v1 * 3 + 1] = cy + ny * hw;
-    positions[v1 * 3 + 2] = cz + nz * hw;
+      positions[v1 * 3] = cx + ox * hw;
+      positions[v1 * 3 + 1] = cy + oy * hw;
+      positions[v1 * 3 + 2] = cz + oz * hw;
 
-    uvs[v0 * 2] = t;
-    uvs[v0 * 2 + 1] = 0;
-    uvs[v1 * 2] = t;
-    uvs[v1 * 2 + 1] = 1;
+      uvs[v0 * 2] = t;
+      uvs[v0 * 2 + 1] = 0;
+      uvs[v1 * 2] = t;
+      uvs[v1 * 2 + 1] = 1;
 
-    if (i < segs) {
-      indices.push(v0, v1, v0 + 2, v1, v1 + 2, v0 + 2);
+      if (i < segs) {
+        indices.push(v0, v1, v0 + 2, v1, v1 + 2, v0 + 2);
+      }
     }
   }
 
@@ -885,8 +823,12 @@ export function createJayceVoltHelixRibbonGeometry(
   return geo;
 }
 
-/** Shader de corriente eléctrica orgánica para las cintas helicoidales de Ascensión Voltaica */
-export function createJayceVoltRibbonMaterial(): THREE.ShaderMaterial {
+/**
+ * Shader de rayo bio-eléctrico fino y quebrado (cero niebla / cero tornado):
+ * Dibuja un filamento afilado que salta irregularmente con micro-ramificaciones sutiles
+ * en azul tormenta + núcleo blanco + destello mínimo en oro ateniense.
+ */
+export function createJayceBodyBoltMaterial(seed = 0): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -894,7 +836,8 @@ export function createJayceVoltRibbonMaterial(): THREE.ShaderMaterial {
     side: THREE.DoubleSide,
     uniforms: {
       uTime: { value: 0 },
-      uAlpha: { value: 0.95 },
+      uAlpha: { value: 1.0 },
+      uSeed: { value: seed },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -906,29 +849,46 @@ export function createJayceVoltRibbonMaterial(): THREE.ShaderMaterial {
     fragmentShader: /* glsl */ `
       uniform float uTime;
       uniform float uAlpha;
+      uniform float uSeed;
       varying vec2 vUv;
 
       ${GLSL_NOISE_HELPERS}
 
       void main() {
-        float endFade = smoothstep(0.0, 0.16, vUv.x) * smoothstep(1.0, 0.84, vUv.x);
-        float stepT = floor(uTime * 20.0) * 0.43;
+        if (uAlpha <= 0.01) discard;
 
-        // Filamento principal serpenteando de forma eléctrica dentro del ancho de la cinta
-        float jitter = (vnoise(vec2(vUv.x * 16.0 - uTime * 5.2, stepT)) - 0.5) * 0.55;
-        float dist = abs((vUv.y - 0.5) * 2.0 - jitter);
+        // Extremos finos en punta (sin bordes rectangulares)
+        float endFade = smoothstep(0.0, 0.14, vUv.x) * smoothstep(1.0, 0.86, vUv.x);
 
-        float core = exp(-dist * 7.5);
-        float halo = exp(-dist * 2.6);
-        float pulse = 0.72 + 0.28 * sin(vUv.x * 18.0 - uTime * 14.0);
+        // Pasos discretos rápidos (~22 Hz) para quiebres eléctricos auténticos
+        float snap = floor(uTime * 22.0 + uSeed * 7.3) * 0.67 + uSeed * 13.1;
+        float k1 = (vnoise(vec2(vUv.x * 11.0, snap)) - 0.5) * 0.92;
+        float k2 = (vnoise(vec2(vUv.x * 27.0 + 4.1, snap * 1.37)) - 0.5) * 0.34;
+        float path = (k1 + k2) * endFade;
+
+        float vCentered = (vUv.y - 0.5) * 2.0;
+        float dist = abs(vCentered - path);
+
+        // Filamento principal ultra-afilado + halo eléctrico muy estrecho (sin nube/humo)
+        float core = exp(-dist * 24.0);
+        float glow = exp(-dist * 7.5) * 0.65;
+
+        // Micro-rama secundaria esporádica
+        float branchPath = path + (vnoise(vec2(vUv.x * 18.0 + 9.2, snap * 0.9)) - 0.5) * 0.75;
+        float branchDist = abs(vCentered - branchPath);
+        float branchMask = smoothstep(0.28, 0.55, vUv.x) * smoothstep(0.82, 0.58, vUv.x);
+        float branch = exp(-branchDist * 30.0) * branchMask * 0.55;
 
         vec3 stormBlue = vec3(0.22, 0.68, 1.0);
         vec3 coreWhite = vec3(0.95, 0.99, 1.0);
-        vec3 goldAccent = vec3(0.95, 0.76, 0.42);
+        vec3 goldSpark = vec3(0.95, 0.78, 0.45);
 
-        vec3 col = stormBlue * halo * 0.95 + coreWhite * core * 1.25 + goldAccent * pow(core, 3.0) * 0.35;
-        float alpha = clamp((halo * 0.55 + core * 0.95) * endFade * pulse * uAlpha, 0.0, 1.0);
-        if (alpha < 0.01) discard;
+        vec3 col = stormBlue * (glow + branch * 0.9)
+                 + coreWhite * (core * 1.45 + branch * 0.8)
+                 + goldSpark * pow(core, 3.0) * 0.25;
+
+        float alpha = clamp((glow * 0.55 + core + branch * 0.65) * endFade * uAlpha, 0.0, 1.0);
+        if (alpha < 0.02) discard;
         gl_FragColor = vec4(col, alpha);
       }
     `,

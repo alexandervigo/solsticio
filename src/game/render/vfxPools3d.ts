@@ -4,15 +4,14 @@ import {
   createCrossedLightningRibbonGeometry,
   createHelixArcTubeGeometry,
   createJayceAthenianSealMaterial,
+  createJayceBodyBoltGeometry,
+  createJayceBodyBoltMaterial,
   createJayceChainLightningMaterial,
   createJayceCrescentRibbonGeometry,
   createJayceElectricShockwaveMaterial,
   createJayceSlashMaterial,
   createJayceStormDomeMaterial,
   createJayceThrustMaterial,
-  createJayceVoltHelixRibbonGeometry,
-  createJayceVoltRibbonMaterial,
-  createJayceVoltShroudMaterial,
   createJayceVortexRibbonGeometry,
   createSpearMachConeGeometry,
   createThrustHelixGeometry,
@@ -3925,35 +3924,40 @@ export class VfxPools3D {
     return grp;
   }
 
-  /** Aura Volumétrica 3D de Ascensión Voltaica / Sobrecarga Soberana alrededor de Jayce */
+  /** Aura de Ascensión Voltaica: rayos irregulares ceñidos al cuerpo 3D de Jayce + sello fino en el suelo */
   private createJayceVoltAuraGroup(): THREE.Group {
     const grp = new THREE.Group();
 
-    // 1. Sello ateniense eléctrico en el suelo
+    // 1. Sello ateniense refinado en el suelo (anillos filigrana + chispas finas indicando estado activo)
     const sealMat = this.trackMat(createJayceAthenianSealMaterial());
-    const groundSeal = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(2.35, 2.35)), sealMat);
+    const groundSeal = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(2.05, 2.05)), sealMat);
     groundSeal.rotation.x = -Math.PI * 0.5;
-    groundSeal.position.y = 0.055;
+    groundSeal.position.y = 0.05;
+    grp.add(groundSeal);
 
-    // 2. Manto volumétrico de plasma y rayos crepitantes (Fresnel suave, cero bordes poligonales)
-    const shroudMat = this.trackMat(createJayceVoltShroudMaterial());
-    const shroudGeo = this.trackGeo(new THREE.CylinderGeometry(0.92, 0.62, 2.15, 28, 1, true));
-    const shroud = new THREE.Mesh(shroudGeo, shroudMat);
-    shroud.position.y = 1.08;
+    // 2. 7 rayos irregulares independientes que recorren y saltan ceñidos al cuerpo 3D (cero tornado / cero humo)
+    const boltGeoA = this.trackGeo(createJayceBodyBoltGeometry(Math.PI * 0.68, 0.42, 0.64, 0.11));
+    const boltGeoB = this.trackGeo(createJayceBodyBoltGeometry(Math.PI * 0.85, 0.48, 0.46, 0.10));
+    const bolts: Array<{ mesh: THREE.Mesh; mat: THREE.ShaderMaterial; seed: number; baseY: number; rate: number }> = [];
+    const specs: Array<{ y: number; rate: number; wide: boolean }> = [
+      { y: 0.42, rate: 5.8, wide: false },
+      { y: 0.72, rate: 7.1, wide: true },
+      { y: 0.96, rate: 6.4, wide: false },
+      { y: 1.18, rate: 8.3, wide: true },
+      { y: 1.38, rate: 6.9, wide: false },
+      { y: 1.56, rate: 7.7, wide: false },
+      { y: 0.84, rate: 9.2, wide: true },
+    ];
+    for (let i = 0; i < specs.length; i++) {
+      const sp = specs[i];
+      const mat = this.trackMat(createJayceBodyBoltMaterial(i * 1.73 + 0.4));
+      const mesh = new THREE.Mesh(sp.wide ? boltGeoB : boltGeoA, mat);
+      mesh.position.y = sp.y;
+      grp.add(mesh);
+      bolts.push({ mesh, mat, seed: i * 3.17 + 1.1, baseY: sp.y, rate: sp.rate });
+    }
 
-    // 3. Dos corrientes helicoidales 3D ultra-finas y ahusadas subiendo en espiral alrededor del cuerpo
-    const ribbonMat = this.trackMat(createJayceVoltRibbonMaterial());
-    const ribbonA = new THREE.Mesh(
-      this.trackGeo(createJayceVoltHelixRibbonGeometry(0.68, 1.72, 1.25, 0.085, 0)),
-      ribbonMat
-    );
-    const ribbonB = new THREE.Mesh(
-      this.trackGeo(createJayceVoltHelixRibbonGeometry(0.84, 1.62, 1.15, 0.072, Math.PI)),
-      ribbonMat
-    );
-
-    grp.add(groundSeal, shroud, ribbonA, ribbonB);
-    grp.userData = { sealMat, shroudMat, ribbonMat, ribbonA, ribbonB };
+    grp.userData = { sealMat, bolts };
     return grp;
   }
 
@@ -3967,23 +3971,58 @@ export class VfxPools3D {
     this.jayceVoltAuraGroup.position.set(px, 0, pz);
     const ud = this.jayceVoltAuraGroup.userData;
     const sealMat = ud.sealMat as THREE.ShaderMaterial;
-    const shroudMat = ud.shroudMat as THREE.ShaderMaterial;
-    const ribbonMat = ud.ribbonMat as THREE.ShaderMaterial;
-    const ribbonA = ud.ribbonA as THREE.Mesh;
-    const ribbonB = ud.ribbonB as THREE.Mesh;
+    const bolts = ud.bolts as Array<{
+      mesh: THREE.Mesh;
+      mat: THREE.ShaderMaterial;
+      seed: number;
+      baseY: number;
+      rate: number;
+    }>;
 
     const t = state.elapsed;
-    sealMat.uniforms.uTime.value = t * 1.4;
-    sealMat.uniforms.uAlpha.value = 0.56 + Math.sin(t * 12) * 0.1;
-    sealMat.uniforms.uCharge.value = 0.85;
+    sealMat.uniforms.uTime.value = t * 1.25;
+    sealMat.uniforms.uAlpha.value = 0.74 + Math.sin(t * 10) * 0.08;
+    sealMat.uniforms.uCharge.value = 0.9;
 
-    shroudMat.uniforms.uTime.value = t;
-    shroudMat.uniforms.uAlpha.value = 0.88 + Math.sin(t * 15) * 0.1;
+    // Cada rayo aparece en destellos cortos e irregulares en distintas alturas y ángulos alrededor del cuerpo
+    for (let i = 0; i < bolts.length; i++) {
+      const b = bolts[i];
+      const phase = t * b.rate + b.seed;
+      const cycle = Math.floor(phase);
+      const frac = phase - cycle;
 
-    ribbonMat.uniforms.uTime.value = t;
-    ribbonMat.uniforms.uAlpha.value = 0.92;
-    ribbonA.rotation.y = t * 3.2;
-    ribbonB.rotation.y = -t * 2.5 + 1.1;
+      // Pseudo-random determinista (0 GC) por ciclo: ~65% de los ciclos enciende un rayo distinto
+      const h1 = Math.sin(cycle * 12.9898 + b.seed * 78.233) * 43758.5453;
+      const r1 = h1 - Math.floor(h1);
+      const h2 = Math.sin(cycle * 39.346 + b.seed * 11.135) * 43758.5453;
+      const r2 = h2 - Math.floor(h2);
+      const h3 = Math.sin(cycle * 73.156 + b.seed * 27.41) * 43758.5453;
+      const r3 = h3 - Math.floor(h3);
+
+      // Envolvente eléctrica rápida (flash nítido que se extingue antes de saltar a otro punto)
+      const onWindow = r1 > 0.28 && frac < 0.72;
+      if (!onWindow) {
+        b.mesh.visible = false;
+        continue;
+      }
+
+      const env = Math.sin((frac / 0.72) * Math.PI);
+      b.mesh.visible = true;
+      b.mesh.position.set(
+        (r2 - 0.5) * 0.14,
+        b.baseY + (r3 - 0.5) * 0.24,
+        (r1 - 0.5) * 0.14
+      );
+      b.mesh.rotation.set(
+        (r2 - 0.5) * 1.15,
+        r1 * Math.PI * 2 + frac * 0.45,
+        (r3 - 0.5) * 1.05
+      );
+      const sc = 0.84 + r3 * 0.34;
+      b.mesh.scale.set(sc, 0.85 + r2 * 0.35, sc);
+      b.mat.uniforms.uTime.value = t;
+      b.mat.uniforms.uAlpha.value = Math.min(1, env * 1.25);
+    }
   }
 
   private syncSparks(state: RenderState3D): void {
