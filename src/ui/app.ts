@@ -1,3 +1,4 @@
+import { CHARACTER_MAP, ULTIMATE_NAMES } from '../game/catalog';
 import { SoundEngine } from '../game/audio';
 import { GameEngine } from '../game/engine';
 import {
@@ -28,7 +29,7 @@ import { StudioDrawerView } from './views/studioDrawerView';
 import { TitleView } from './views/titleView';
 import { TutorialView } from './views/tutorialView';
 
-type ActiveModal = 'none' | 'title' | 'start' | 'tutorial' | 'levelup' | 'pause' | 'gameover';
+type ActiveModal = 'none' | 'title' | 'start' | 'loading' | 'tutorial' | 'levelup' | 'pause' | 'gameover';
 
 export function mountApp(root: HTMLElement): () => void {
   const save: SaveData = loadSave();
@@ -60,6 +61,13 @@ export function mountApp(root: HTMLElement): () => void {
   const bossIntroSpeaker = root.querySelector<HTMLElement>('#boss-intro-speaker')!;
   const bossIntroDialogueText = root.querySelector<HTMLElement>('#boss-intro-dialogue-text')!;
   const btnBossIntroSkip = root.querySelector<HTMLButtonElement>('#btn-boss-intro-skip')!;
+  const loadingScreen = root.querySelector<HTMLElement>('#screen-loading')!;
+  const loadingProgressFill = root.querySelector<HTMLElement>('#loading-progress-fill')!;
+  const loadingStatus = root.querySelector<HTMLElement>('#loading-status')!;
+  const loadingHeroTag = root.querySelector<HTMLElement>('#loading-hero-tag')!;
+  let loadingAutoTimer: number | null = null;
+  let loadingFinishHandler: (() => void) | null = null;
+  let loadingRunToken = 0;
   let ultBannerTimer: number | null = null;
   let ultImpactTimer: number | null = null;
   let ultPortraitReqId = 0;
@@ -689,15 +697,35 @@ export function mountApp(root: HTMLElement): () => void {
     toastEl.textContent = msg;
     toastEl.hidden = false;
     if (toastTimeout !== null) window.clearTimeout(toastTimeout);
+    if (loadingAutoTimer !== null) window.clearTimeout(loadingAutoTimer);
     toastTimeout = window.setTimeout(() => {
       toastEl.hidden = true;
     }, 2600);
   }
 
+  function closeLoadingScreen(): void {
+    if (loadingAutoTimer !== null) {
+      window.clearTimeout(loadingAutoTimer);
+      loadingAutoTimer = null;
+    }
+    loadingFinishHandler = null;
+    loadingScreen.dataset.open = 'false';
+    loadingScreen.dataset.ready = 'false';
+  }
+
+  loadingScreen.addEventListener('click', () => {
+    if (loadingScreen.dataset.ready === 'true' && loadingFinishHandler) {
+      loadingFinishHandler();
+    }
+  });
+
   function startRun(skipTutorial = false): void {
     const heroId: CharacterId = selectedChar ?? 'vaelen';
     selectedChar = heroId;
-    activeModal = 'none';
+    const token = ++loadingRunToken;
+    closeLoadingScreen();
+
+    activeModal = 'loading';
     startView.setVisible(false);
     gameOverView.close();
     pauseView.close();
@@ -705,15 +733,47 @@ export function mountApp(root: HTMLElement): () => void {
     levelUpView.closeImmediate();
     hudView.setCharacter(heroId);
     syncUltimatePortrait(heroId);
-    hudView.setVisible(true);
+    hudView.setVisible(false);
     syncAllMuteButtons();
-    engine.startRun(heroId, save);
 
-    if (!skipTutorial && !save.tutorialSeen) {
-      engine.setPaused(true);
-      activeModal = 'tutorial';
-      tutorialView.open(heroId);
-    }
+    const heroDef = CHARACTER_MAP[heroId];
+    const ultDef = ULTIMATE_NAMES[heroId];
+    loadingHeroTag.textContent = `${heroDef.name} · ${ultDef?.name ?? 'Perihelio'}`;
+    loadingStatus.textContent = 'Consagrando la Catedral...';
+    loadingProgressFill.style.transform = 'scaleX(0.28)';
+    loadingScreen.dataset.ready = 'false';
+    loadingScreen.dataset.open = 'true';
+
+    engine.startRun(heroId, save);
+    engine.setPaused(true);
+
+    const enterCombat = () => {
+      if (token !== loadingRunToken) return;
+      closeLoadingScreen();
+      hudView.setVisible(true);
+      if (!skipTutorial && !save.tutorialSeen) {
+        engine.setPaused(true);
+        activeModal = 'tutorial';
+        tutorialView.open(heroId);
+      } else {
+        activeModal = 'none';
+        engine.setPaused(false);
+      }
+    };
+
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const minReadMs = reducedMotion ? 350 : 1550;
+    const autoCloseMs = reducedMotion ? 500 : 2800;
+
+    const minDelay = new Promise<void>((r) => window.setTimeout(r, minReadMs));
+    void Promise.all([engine.waitForRendererReady(), minDelay]).then(() => {
+      if (token !== loadingRunToken) return;
+      loadingProgressFill.style.transform = 'scaleX(1)';
+      loadingStatus.textContent = '✦ Tocar o pulsar para iniciar la Vigilia ✦';
+      loadingScreen.dataset.ready = 'true';
+      loadingFinishHandler = enterCombat;
+      loadingAutoTimer = window.setTimeout(enterCombat, Math.max(200, autoCloseMs - minReadMs));
+    });
   }
 
   function handleHudUpdate(snap: HudSnapshot): void {
@@ -731,7 +791,7 @@ export function mountApp(root: HTMLElement): () => void {
 
   function togglePause(): void {
     if (!engine.isRunning()) return;
-    if (activeModal === 'levelup' || activeModal === 'gameover' || activeModal === 'tutorial') return;
+    if (activeModal === 'loading' || activeModal === 'levelup' || activeModal === 'gameover' || activeModal === 'tutorial') return;
 
     if (pauseResumeTimer !== null) {
       window.clearTimeout(pauseResumeTimer);
@@ -771,6 +831,8 @@ export function mountApp(root: HTMLElement): () => void {
   }
 
   function returnToMenu(): void {
+    loadingRunToken++;
+    closeLoadingScreen();
     engine.stopRun();
     engine.setGodMode(false);
     studioView.syncGodButton(false);
@@ -804,6 +866,14 @@ export function mountApp(root: HTMLElement): () => void {
         e.preventDefault();
         sound.playUiClick();
         engine.skipBossIntro();
+      }
+      return;
+    }
+    if (activeModal === 'loading') {
+      if (e.repeat) return;
+      if (loadingScreen.dataset.ready === 'true' && loadingFinishHandler) {
+        e.preventDefault();
+        loadingFinishHandler();
       }
       return;
     }
@@ -890,6 +960,7 @@ export function mountApp(root: HTMLElement): () => void {
     titleView.dispose();
     startView.dispose();
     if (toastTimeout !== null) window.clearTimeout(toastTimeout);
+    if (loadingAutoTimer !== null) window.clearTimeout(loadingAutoTimer);
     if (pauseResumeTimer !== null) window.clearTimeout(pauseResumeTimer);
     if (ultBannerTimer !== null) window.clearTimeout(ultBannerTimer);
     if (ultImpactTimer !== null) window.clearTimeout(ultImpactTimer);

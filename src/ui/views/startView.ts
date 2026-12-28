@@ -560,19 +560,25 @@ export class StartView {
       const maxed = lvl >= m.maxLevel;
       const cost = getMetaCost(m, lvl);
       const canBuy = !maxed && save.gold >= cost;
+      const pips = Array.from(
+        { length: m.maxLevel },
+        (_, i) => `<span class="ledger-pip${i < lvl ? ' ledger-pip--on' : ''}" aria-hidden="true"></span>`
+      ).join('');
 
       const row = document.createElement('div');
-      row.className = 'altar-row';
+      row.className = `ledger-row${maxed ? ' ledger-row--maxed' : ''}`;
       row.innerHTML = `
-        <div class="altar-row__info">
-          <span class="altar-row__icon">${renderIcon(m.icon, 20)}</span>
-          <div>
-            <div class="altar-row__name">${m.name} <span class="tabular" style="color:var(--color-text-muted);">${lvl}/${m.maxLevel}</span></div>
-            <div class="altar-row__desc">${m.description}</div>
+        <span class="ledger-row__icon" aria-hidden="true">${renderIcon(m.icon, 18)}</span>
+        <div class="ledger-row__body">
+          <div class="ledger-row__head">
+            <span class="ledger-row__title">${m.name}</span>
+            <span class="ledger-row__lvl tabular">${lvl}/${m.maxLevel}</span>
+            <span class="ledger-pips" aria-hidden="true">${pips}</span>
           </div>
+          <div class="ledger-row__desc">${m.description}</div>
         </div>
-        <button type="button" class="ds-btn" data-meta="${m.id}" ${!canBuy ? 'disabled' : ''}>
-          ${maxed ? 'MÁX' : `${renderIcon('coin', 14)} ${cost}`}
+        <button type="button" class="ledger-row__btn tabular" data-meta="${m.id}" ${!canBuy ? 'disabled' : ''}>
+          ${maxed ? 'MÁX' : `${renderIcon('coin', 13)} <span>${cost}</span>`}
         </button>
       `;
       const buyBtn = row.querySelector<HTMLButtonElement>('button')!;
@@ -587,7 +593,7 @@ export class StartView {
   public updateSanctuaryPreview(save: SaveData): void {
     const selected = this.callbacks.getSelectedChar();
     if (!selected) {
-      this.previewEl.textContent = 'Seleccioná un arquetipo en Arquetipos para ver sus estadísticas con estas bendiciones.';
+      this.previewEl.textContent = 'Bendiciones permanentes para todos los arquetipos';
       return;
     }
     const c = CHARACTER_MAP[selected];
@@ -595,7 +601,7 @@ export class StartView {
     const dmgPct = Math.round((c.stats.damageMult - 1 + save.metaLevels.might * 0.08) * 100);
     const spd = Math.round(c.stats.speed * (1 + save.metaLevels.swiftness * 0.06));
     const goldPct = save.metaLevels.greed * 20;
-    this.previewEl.textContent = `Efecto actual en ${c.name} (seleccionado): Vitalidad ${hp} · Daño ${dmgPct >= 0 ? '+' : ''}${dmgPct}% · Vel. ${spd} · Oro +${goldPct}%`;
+    this.previewEl.textContent = `${c.name}: HP ${hp} · Daño ${dmgPct >= 0 ? '+' : ''}${dmgPct}% · Vel ${spd} · Oro +${goldPct}%`;
   }
 
   public dispose(): void {

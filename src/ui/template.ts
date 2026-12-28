@@ -398,13 +398,8 @@ export function buildAppShellHtml(): string {
           </header>
 
           <div class="hub-stage">
-            <!-- Vista 1: Selector de Arquetipos (se despliega al ir a Arquetipos) -->
-            <section id="panel-expedition" class="hub-panel hub-panel--overlay" role="tabpanel" aria-labelledby="tab-expedition" hidden>
-              <div class="hub-subbar">
-                <button type="button" class="ds-btn ds-btn--quiet hub-back-btn" data-hub-back>← Volver a la Mesa</button>
-                <span class="hub-subbar__title">Galería del Panteón</span>
-                <span class="hub-subbar__hint">Clic o ← / → para juramentar</span>
-              </div>
+            <!-- Vista 1: Selector de Arquetipos (carrusel flotante limpio, sin card ni cabecera) -->
+            <section id="panel-expedition" class="hub-panel hub-panel--expedition" role="tabpanel" aria-labelledby="tab-expedition" hidden>
               <div class="pantheon-carousel" id="pantheon-carousel">
                 <button type="button" class="pantheon-carousel__nav pantheon-carousel__nav--prev" id="carousel-prev" aria-label="Arquetipo anterior">‹</button>
                 <div class="pantheon-carousel__viewport" id="carousel-viewport">
@@ -415,20 +410,16 @@ export function buildAppShellHtml(): string {
               <div class="pantheon-dots" id="carousel-dots" role="tablist" aria-label="Navegar arquetipos"></div>
             </section>
 
-            <!-- Vista 2: Santuario de Mejoras Permanentes -->
-            <section id="panel-sanctuary" class="hub-panel hub-panel--overlay" role="tabpanel" aria-labelledby="tab-sanctuary" hidden>
-              <div class="hub-subbar">
-                <button type="button" class="ds-btn ds-btn--quiet hub-back-btn" data-hub-back>← Volver a la Mesa</button>
-                <span class="hub-subbar__title">Santuario de Bendiciones</span>
+            <!-- Vista 2: Santuario de Mejoras Permanentes (registro modular sin cards) -->
+            <section id="panel-sanctuary" class="hub-panel hub-panel--sanctuary" role="tabpanel" aria-labelledby="tab-sanctuary" hidden>
+              <div class="sanctuary-header">
+                <div class="sanctuary-header__left">
+                  <span class="sanctuary-header__title">Santuario de Bendiciones</span>
+                  <span class="sanctuary-header__sub" id="sanctuary-active-preview"></span>
+                </div>
                 <span class="hud-stat hud-stat--gold tabular" id="start-gold-pill">${renderIcon('coin', 15)} <span>0 Oro</span></span>
               </div>
-              <div class="sanctuary-scope">
-                <div>
-                  <div class="sanctuary-scope__title">Bendiciones Globales · Se aplican a todos los arquetipos (Vaelen · Lyra · Kael · Tsuki · Jayce)</div>
-                  <div class="sanctuary-scope__preview" id="sanctuary-active-preview"></div>
-                </div>
-              </div>
-              <div class="card-grid card-grid--two" id="meta-grid"></div>
+              <div class="sanctuary-ledger" id="meta-grid"></div>
             </section>
 
             <!-- Vista 3: Ajustes Integrados — Códice de Calibración (Alternativa A) -->
@@ -741,6 +732,95 @@ export function buildAppShellHtml(): string {
             <span class="ds-btn--parchment-wrap">
               <button type="button" class="ds-btn--parchment" id="btn-over-retry">✦ Intentar de Nuevo ✦</button>
             </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pantalla de Carga Manuscrita — «Folio del Astrónomo: El Perihelio» -->
+      <div id="screen-loading" class="codex-loading" data-open="false" data-ready="false" role="status" aria-live="polite" aria-label="Cargando expedición">
+        <div class="codex-folio">
+          <div class="codex-folio__corner codex-folio__corner--tl" aria-hidden="true"></div>
+          <div class="codex-folio__corner codex-folio__corner--tr" aria-hidden="true"></div>
+          <div class="codex-folio__corner codex-folio__corner--bl" aria-hidden="true"></div>
+          <div class="codex-folio__corner codex-folio__corner--br" aria-hidden="true"></div>
+
+          <div class="codex-folio__grid">
+            <figure class="codex-diagram" aria-hidden="true">
+              <svg class="codex-diagram__svg" viewBox="0 0 280 200" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <radialGradient id="periSunGlow" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#F6D38B" stop-opacity="0.72" />
+                    <stop offset="48%" stop-color="#C89B54" stop-opacity="0.28" />
+                    <stop offset="100%" stop-color="#C89B54" stop-opacity="0" />
+                  </radialGradient>
+                  <radialGradient id="periPointGlow" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#E85A5E" stop-opacity="0.9" />
+                    <stop offset="55%" stop-color="#C89B54" stop-opacity="0.4" />
+                    <stop offset="100%" stop-color="#8F2426" stop-opacity="0" />
+                  </radialGradient>
+                </defs>
+
+                <!-- Retícula astrológica de fondo -->
+                <line x1="18" y1="100" x2="262" y2="100" stroke="#9C9488" stroke-opacity="0.22" stroke-dasharray="2 4" />
+                <line x1="94" y1="22" x2="94" y2="178" stroke="#9C9488" stroke-opacity="0.2" stroke-dasharray="2 4" />
+                <circle cx="94" cy="100" r="64" stroke="#C89B54" stroke-opacity="0.12" stroke-width="0.8" />
+
+                <!-- Órbita elíptica completa -->
+                <ellipse cx="144" cy="100" rx="102" ry="58" stroke="#9C9488" stroke-opacity="0.45" stroke-width="1.15" stroke-dasharray="4 4" />
+
+                <!-- Arco incandescente de máxima velocidad hacia el Perihelio -->
+                <path d="M 60 66 A 102 58 0 0 0 60 134" stroke="#C89B54" stroke-width="2.2" stroke-linecap="round" />
+                <path d="M 48 80 A 102 58 0 0 0 48 120" stroke="#F6D38B" stroke-width="2.8" stroke-linecap="round" />
+
+                <!-- Vector de distancia mínima (Sol -> Perihelio) -->
+                <line x1="50" y1="100" x2="78" y2="100" stroke="#E85A5E" stroke-width="1.2" stroke-dasharray="2 2" />
+
+                <!-- Sol del Solsticio (en el foco izquierdo) -->
+                <circle cx="94" cy="100" r="34" fill="url(#periSunGlow)" />
+                <circle cx="94" cy="100" r="15" stroke="#F6D38B" stroke-width="1.5" fill="#0B0A0E" />
+                <circle cx="94" cy="100" r="19" stroke="#C89B54" stroke-opacity="0.55" stroke-width="0.9" stroke-dasharray="3 3" />
+                <path d="M94 76 L94 82 M94 118 L94 124 M70 100 L76 100 M112 100 L118 100" stroke="#F6D38B" stroke-width="1.1" stroke-linecap="round" />
+
+                <!-- Punto de Afelio (lejano, apagado) -->
+                <circle cx="246" cy="100" r="3.5" fill="#9C9488" fill-opacity="0.7" />
+                <text x="246" y="118" fill="#9C9488" font-family="Cinzel, serif" font-size="8" letter-spacing="1.4" text-anchor="middle">AFELIO</text>
+
+                <!-- Punto de Perihelio (más cercano al Sol, ardor máximo) -->
+                <g class="codex-diagram__peri">
+                  <circle cx="42" cy="100" r="16" fill="url(#periPointGlow)" />
+                  <circle cx="42" cy="100" r="4.8" fill="#F6D38B" stroke="#8F2426" stroke-width="1.6" />
+                </g>
+                <!-- Flecha tangencial de impulso -->
+                <path d="M42 91 L42 74 M38.5 78 L42 73 L45.5 78" stroke="#F6D38B" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
+
+                <!-- Rótulos astronómicos -->
+                <text x="94" y="138" fill="#E6DFD3" font-family="Cinzel, serif" font-size="8.5" letter-spacing="1.8" text-anchor="middle">SOLSTICIO</text>
+                <text x="54" y="38" fill="#F6D38B" font-family="Cinzel, serif" font-size="9" font-weight="600" letter-spacing="1.8" text-anchor="middle">PERIHELIO</text>
+                <text x="54" y="50" fill="#D98A8C" font-family="EB Garamond, serif" font-style="italic" font-size="8.5" text-anchor="middle">mínima distancia · máximo ardor</text>
+                <text x="144" y="182" fill="#9C9488" font-family="Cinzel, serif" font-size="7.5" letter-spacing="2" text-anchor="middle">FIG. IV · ÓRBITA DEL ECLIPSE</text>
+              </svg>
+            </figure>
+
+            <div class="codex-text">
+              <div class="codex-text__eyebrow">✦ Códice Astronómico · Folio IV ✦</div>
+              <h2 class="codex-text__title">El Perihelio</h2>
+              <p class="codex-text__para">
+                <span class="codex-dropcap" aria-hidden="true">P</span>or <strong>perihelio</strong> nombran los astrónomos al punto de una órbita donde un astro roza al Sol: allí la gravedad lo acelera y su llama arde con máxima fuerza.
+              </p>
+              <p class="codex-text__para codex-text__para--lore">
+                Por eso el arte definitivo de cada portador lleva ese nombre: el instante en que su alma alcanza el punto más cercano al Solsticio y desata toda su ceniza.
+              </p>
+            </div>
+          </div>
+
+          <div class="codex-footer">
+            <div class="codex-progress" aria-hidden="true">
+              <div class="codex-progress__fill" id="loading-progress-fill"></div>
+            </div>
+            <div class="codex-footer__meta">
+              <span class="codex-footer__status" id="loading-status">Consagrando la Catedral...</span>
+              <span class="codex-footer__hero" id="loading-hero-tag"></span>
+            </div>
           </div>
         </div>
       </div>

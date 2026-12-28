@@ -89,7 +89,7 @@ export class GameEngine {
   private readonly ritualHooks: BossRitualHooks;
 
   private renderer3d: Renderer3D | null = null;
-  private renderer3dLoading = false;
+  private renderer3dPromise: Promise<void> | null = null;
   private webglAvailable: boolean | null = null;
   private graphicsSettings: GraphicsSettings = createGraphicsPreset('high');
   private rafId: number | null = null;
@@ -185,38 +185,46 @@ export class GameEngine {
     void this.ensureRenderer3D();
   }
 
-  private async ensureRenderer3D(): Promise<void> {
-    if (this.renderer3d || this.renderer3dLoading || this.webglAvailable === false) return;
-    this.renderer3dLoading = true;
-    try {
-      const mod = await import('./renderer3d');
-      if (!mod.isWebGLHardwareSupported()) {
+  /** Espera a que el renderizador 3D esté listo (usado por la pantalla de carga manuscrita). */
+  public waitForRendererReady(): Promise<void> {
+    return this.ensureRenderer3D();
+  }
+
+  private ensureRenderer3D(): Promise<void> {
+    if (this.renderer3d || this.webglAvailable === false) return Promise.resolve();
+    if (this.renderer3dPromise) return this.renderer3dPromise;
+    this.renderer3dPromise = (async () => {
+      try {
+        const mod = await import('./renderer3d');
+        if (!mod.isWebGLHardwareSupported()) {
+          this.webglAvailable = false;
+          this.callbacks.onToast('WebGL no está disponible en este navegador.');
+          return;
+        }
+        this.webglAvailable = true;
+        const parent = this.canvas.parentElement;
+        if (parent && !this.renderer3d) {
+          this.renderer3d = new mod.Renderer3D(parent);
+          // Si es una GPU de bajo rendimiento/software, usar calidad 'low' en 3D (sin caer jamás al modo 2D)
+          const effectiveSettings = mod.isLowPowerWebGL()
+            ? createGraphicsPreset('low')
+            : this.graphicsSettings;
+          this.renderer3d.setGraphicsSettings(effectiveSettings);
+          this.renderer3d.resize(
+            this.world.viewportWidth,
+            this.world.viewportHeight,
+            this.world.tier
+          );
+          this.renderer3d.setVisible(this.world.running);
+          this.applyPerfStage();
+        }
+      } catch {
         this.webglAvailable = false;
-        this.callbacks.onToast('WebGL no está disponible en este navegador.');
-        return;
+      } finally {
+        this.renderer3dPromise = null;
       }
-      this.webglAvailable = true;
-      const parent = this.canvas.parentElement;
-      if (parent && !this.renderer3d) {
-        this.renderer3d = new mod.Renderer3D(parent);
-        // Si es una GPU de bajo rendimiento/software, usar calidad 'low' en 3D (sin caer jamás al modo 2D)
-        const effectiveSettings = mod.isLowPowerWebGL()
-          ? createGraphicsPreset('low')
-          : this.graphicsSettings;
-        this.renderer3d.setGraphicsSettings(effectiveSettings);
-        this.renderer3d.resize(
-          this.world.viewportWidth,
-          this.world.viewportHeight,
-          this.world.tier
-        );
-        this.renderer3d.setVisible(this.world.running);
-        this.applyPerfStage();
-      }
-    } catch {
-      this.webglAvailable = false;
-    } finally {
-      this.renderer3dLoading = false;
-    }
+    })();
+    return this.renderer3dPromise;
   }
 
   /** Aplica la etapa de rendimiento adaptativo (resolución, tier de simulación y postprocesado). */

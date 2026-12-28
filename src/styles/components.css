@@ -6763,3 +6763,590 @@ body {
     font-size: 0.64rem;
   }
 }
+
+/* ==========================================================================
+   6. REDISEÑO MOBILE & FOLIO DEL ASTRÓNOMO (Alternativa A Aprobada)
+   ========================================================================== */
+
+/* 1) En mobile: ocultar los 3 carteles flotantes de la Mesa 3D (solo topbar + mesa limpia) */
+@media (pointer: coarse), (max-width: 900px), (max-height: 540px) {
+  .table-pins-layer {
+    display: none !important;
+  }
+}
+
+/* 2) Selector de Arquetipos: sin card de fondo ni cabecera "Galería del Panteón" */
+.hub-panel--expedition {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  padding: 0;
+  overflow: hidden;
+}
+
+@media (max-height: 540px) {
+  .hub-panel--expedition {
+    flex: 1 1 auto;
+    min-height: 0;
+    gap: 4px;
+  }
+
+  .hub-panel--expedition .metaphor-triptych {
+    height: clamp(178px, calc(100dvh - 134px), 265px) !important;
+  }
+
+  .hub-panel--expedition .pantheon-dots {
+    margin-top: 0;
+    gap: 4px;
+  }
+
+  .hub-panel--expedition .pantheon-dot {
+    padding: 2px 8px;
+    min-height: 22px;
+    font-size: 0.56rem;
+  }
+}
+
+/* 3) Santuario de Bendiciones: registro modular editorial sin cards */
+.hub-panel--sanctuary {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: min(860px, 100%);
+  margin: 0 auto;
+  padding: var(--space-4) var(--space-5);
+  background: linear-gradient(180deg, rgba(10, 10, 14, 0.82) 0%, rgba(10, 10, 14, 0.9) 100%);
+  border-top: 1px solid rgba(200, 155, 84, 0.34);
+  border-bottom: 1px solid rgba(200, 155, 84, 0.24);
+  backdrop-filter: blur(8px);
+}
+
+.sanctuary-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid rgba(230, 222, 200, 0.14);
+}
+
+.sanctuary-header__left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sanctuary-header__title {
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #f4efe6;
+}
+
+.sanctuary-header__sub {
+  font-family: var(--font-body);
+  font-size: 0.84rem;
+  font-style: italic;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sanctuary-ledger {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--space-6);
+  row-gap: 0;
+}
+
+.ledger-row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 2px;
+  border-bottom: 1px solid rgba(230, 222, 200, 0.11);
+}
+
+.ledger-row__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  color: var(--color-accent-hover);
+  border-right: 1px solid rgba(200, 155, 84, 0.22);
+  padding-right: 8px;
+}
+
+.ledger-row__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ledger-row__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ledger-row__title {
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #f4efe6;
+}
+
+.ledger-row__lvl {
+  font-family: var(--font-display);
+  font-size: 0.66rem;
+  letter-spacing: 0.08em;
+  color: var(--color-text-muted);
+}
+
+.ledger-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.ledger-pip {
+  width: 5px;
+  height: 5px;
+  transform: rotate(45deg);
+  border: 1px solid rgba(200, 155, 84, 0.45);
+  background: transparent;
+}
+
+.ledger-pip--on {
+  background: var(--color-accent-hover);
+  border-color: var(--color-accent-hover);
+}
+
+.ledger-row__desc {
+  font-family: var(--font-body);
+  font-size: 0.84rem;
+  line-height: 1.25;
+  color: #c2b9aa;
+}
+
+.ledger-row__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 68px;
+  min-height: 34px;
+  padding: 5px 11px;
+  background: rgba(200, 155, 84, 0.12);
+  border: 1px solid rgba(200, 155, 84, 0.55);
+  color: #f4efe6;
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 110ms var(--ease-out), background-color 140ms var(--ease-out), border-color 140ms var(--ease-out);
+}
+
+.ledger-row__btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ledger-row__btn:hover:not(:disabled) {
+    background: rgba(200, 155, 84, 0.24);
+    border-color: #f6d38b;
+  }
+}
+
+.ledger-row__btn:disabled {
+  opacity: 0.44;
+  cursor: not-allowed;
+  background: transparent;
+  border-color: rgba(230, 222, 200, 0.16);
+  color: var(--color-text-faint);
+}
+
+.ledger-row--maxed .ledger-row__btn {
+  opacity: 0.72;
+  color: var(--color-accent-hover);
+  border-color: rgba(200, 155, 84, 0.34);
+}
+
+@media (max-width: 640px) {
+  .hub-panel--sanctuary {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .sanctuary-ledger {
+    grid-template-columns: 1fr;
+  }
+
+  .ledger-row {
+    padding: 9px 0;
+  }
+}
+
+@media (max-height: 540px) {
+  .hub-panel--sanctuary {
+    flex: 1 1 auto;
+    min-height: 0;
+    justify-content: center;
+    padding: 8px 14px;
+    gap: 6px;
+    overflow-y: auto;
+  }
+
+  .sanctuary-header {
+    padding-bottom: 5px;
+  }
+
+  .sanctuary-header__title {
+    font-size: 0.76rem;
+    letter-spacing: 0.16em;
+  }
+
+  .sanctuary-header__sub {
+    font-size: 0.74rem;
+  }
+
+  .sanctuary-ledger {
+    column-gap: 18px;
+  }
+
+  .ledger-row {
+    padding: 7px 0;
+    gap: 8px;
+  }
+
+  .ledger-row__icon {
+    width: 26px;
+    height: 26px;
+    padding-right: 6px;
+  }
+
+  .ledger-row__title {
+    font-size: 0.68rem;
+  }
+
+  .ledger-row__desc {
+    font-size: 0.74rem;
+  }
+
+  .ledger-row__btn {
+    min-width: 58px;
+    min-height: 28px;
+    padding: 3px 8px;
+    font-size: 0.64rem;
+  }
+}
+
+/* 4) Loading Screen Manuscrita — «Folio del Astrónomo: El Perihelio» */
+.codex-loading {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-modal) + 25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(14px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(14px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  background:
+    radial-gradient(ellipse 68% 60% at 32% 48%, rgba(200, 155, 84, 0.09) 0%, transparent 65%),
+    radial-gradient(ellipse 55% 55% at 72% 52%, rgba(143, 36, 38, 0.08) 0%, transparent 68%),
+    #0a0a0c;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 260ms var(--ease-out),
+    visibility 0ms linear 260ms;
+}
+
+.codex-loading[data-open='true'] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    opacity 220ms var(--ease-out),
+    visibility 0ms linear 0ms;
+}
+
+.codex-loading[data-ready='true'] {
+  cursor: pointer;
+}
+
+.codex-folio {
+  position: relative;
+  width: min(760px, 100%);
+  max-height: calc(100dvh - 24px);
+  padding: clamp(16px, 3vw, 30px) clamp(18px, 3.6vw, 36px);
+  background:
+    radial-gradient(circle at 22% 35%, rgba(200, 155, 84, 0.06), transparent 55%),
+    linear-gradient(180deg, #131217 0%, #0d0c10 100%);
+  border: 1px solid rgba(200, 155, 84, 0.36);
+  box-shadow:
+    inset 0 0 0 4px rgba(10, 10, 13, 0.92),
+    inset 0 0 0 5px rgba(200, 155, 84, 0.14),
+    0 24px 64px rgba(0, 0, 0, 0.88);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(12px, 2vw, 20px);
+}
+
+.codex-folio__corner {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-color: rgba(200, 155, 84, 0.65);
+  border-style: solid;
+  pointer-events: none;
+}
+
+.codex-folio__corner--tl { top: 8px; left: 8px; border-width: 1px 0 0 1px; }
+.codex-folio__corner--tr { top: 8px; right: 8px; border-width: 1px 1px 0 0; }
+.codex-folio__corner--bl { bottom: 8px; left: 8px; border-width: 0 0 1px 1px; }
+.codex-folio__corner--br { bottom: 8px; right: 8px; border-width: 0 1px 1px 0; }
+
+.codex-folio__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(14px, 3vw, 28px);
+}
+
+.codex-diagram {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  border-right: 1px solid rgba(200, 155, 84, 0.16);
+}
+
+.codex-diagram__svg {
+  width: 100%;
+  max-width: 310px;
+  height: auto;
+  display: block;
+}
+
+@keyframes codex-peri-pulse {
+  0%, 100% { opacity: 0.78; }
+  50% { opacity: 1; }
+}
+
+.codex-diagram__peri {
+  animation: codex-peri-pulse 2s ease-in-out infinite;
+}
+
+.codex-text {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+}
+
+.codex-text__eyebrow {
+  font-family: var(--font-display);
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--color-accent-hover);
+}
+
+.codex-text__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.25rem, 2.8vw, 1.85rem);
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #f4efe6;
+  line-height: 1.08;
+}
+
+.codex-text__para {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: clamp(0.88rem, 1.5vw, 1.02rem);
+  line-height: 1.44;
+  color: #ded6c8;
+  max-width: 46ch;
+}
+
+.codex-text__para strong {
+  color: #f6d38b;
+  font-weight: 600;
+}
+
+.codex-text__para--lore {
+  font-style: italic;
+  color: #b7afa1;
+  padding-top: 6px;
+  border-top: 1px solid rgba(230, 222, 200, 0.12);
+}
+
+.codex-dropcap {
+  float: left;
+  font-family: var(--font-display);
+  font-size: 2.35rem;
+  line-height: 0.84;
+  padding: 3px 7px 0 0;
+  color: #c89b54;
+  font-weight: 700;
+}
+
+.codex-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(200, 155, 84, 0.18);
+}
+
+.codex-progress {
+  width: 100%;
+  height: 2px;
+  background: rgba(230, 222, 200, 0.12);
+  overflow: hidden;
+}
+
+.codex-progress__fill {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, #8f2426 0%, #c89b54 55%, #f6d38b 100%);
+  transform-origin: left center;
+  transform: scaleX(0.28);
+  transition: transform 900ms var(--ease-out);
+}
+
+.codex-footer__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-family: var(--font-display);
+  font-size: 0.62rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.codex-footer__status {
+  color: #f6d38b;
+}
+
+.codex-footer__hero {
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+@media (max-width: 680px) {
+  .codex-folio__grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .codex-diagram {
+    border-right: 0;
+    border-bottom: 1px solid rgba(200, 155, 84, 0.16);
+    padding: 0 0 8px;
+  }
+
+  .codex-diagram__svg {
+    max-width: 240px;
+  }
+
+  .codex-footer__meta {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 3px;
+  }
+}
+
+@media (max-height: 540px) {
+  .codex-folio {
+    padding: 12px 18px;
+    gap: 8px;
+  }
+
+  .codex-folio__grid {
+    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+    gap: 14px;
+  }
+
+  .codex-diagram {
+    border-right: 1px solid rgba(200, 155, 84, 0.16);
+    border-bottom: 0;
+    padding: 0 8px 0 0;
+  }
+
+  .codex-diagram__svg {
+    max-width: 220px;
+  }
+
+  .codex-text {
+    gap: 4px;
+  }
+
+  .codex-text__eyebrow {
+    font-size: 0.54rem;
+  }
+
+  .codex-text__title {
+    font-size: 1.08rem;
+  }
+
+  .codex-text__para {
+    font-size: 0.8rem;
+    line-height: 1.32;
+  }
+
+  .codex-dropcap {
+    font-size: 1.8rem;
+  }
+
+  .codex-footer {
+    padding-top: 5px;
+    gap: 4px;
+  }
+
+  .codex-footer__meta {
+    flex-direction: row;
+    font-size: 0.54rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .codex-diagram__peri {
+    animation: none;
+  }
+
+  .codex-loading,
+  .codex-progress__fill {
+    transition: none;
+  }
+}
