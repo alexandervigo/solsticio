@@ -88,21 +88,34 @@ export function buildAppShellHtml(): string {
           </div>
         </div>
 
-        <!-- Indicador direccional de Jefe fuera de pantalla -->
-        <div id="boss-indicator" class="boss-indicator" hidden aria-hidden="true">
+        <!-- Indicador direccional de Mini-Jefe / Jefe Final fuera de pantalla -->
+        <div id="boss-indicator" class="boss-indicator" data-kind="boss" hidden aria-hidden="true">
           <div class="boss-indicator__arrow" id="boss-indicator-arrow"></div>
           <div class="boss-indicator__badge">
-            ${renderIcon('skull', 15)}
+            <span id="boss-indicator-icon">${renderIcon('skull', 15)}</span>
             <span class="boss-indicator__dist tabular" id="boss-indicator-dist">0m</span>
           </div>
+          <span class="indicator-tag" id="boss-indicator-tag">JEFE</span>
         </div>
 
-        <!-- Indicador direccional de Altar de Ceniza fuera de pantalla -->
+        <!-- Indicador direccional de Altar de Buff fuera de pantalla -->
         <div id="altar-indicator" class="altar-indicator" hidden aria-hidden="true">
+          <div class="altar-indicator__arrow" id="altar-indicator-arrow"></div>
           <div class="altar-indicator__badge">
             ${renderIcon('altar', 15)}
             <span class="boss-indicator__dist tabular" id="altar-indicator-dist">0m</span>
           </div>
+          <span class="indicator-tag indicator-tag--altar">ALTAR</span>
+        </div>
+
+        <!-- Indicador direccional de Portal del Jefe Final / Pilares Rituales -->
+        <div id="portal-indicator" class="portal-indicator" data-kind="portal" hidden aria-hidden="true">
+          <div class="portal-indicator__arrow" id="portal-indicator-arrow"></div>
+          <div class="portal-indicator__badge">
+            <span id="portal-indicator-icon">${renderIcon('portal', 16)}</span>
+            <span class="boss-indicator__dist tabular" id="portal-indicator-dist">0m</span>
+          </div>
+          <span class="indicator-tag" id="portal-indicator-tag">PORTAL</span>
         </div>
       </section>
 
@@ -484,6 +497,11 @@ export function buildAppShellHtml(): string {
             </div>
           </footer>
         </div>
+      </div>
+
+      <!-- Mini aviso diegético sobre el personaje al subir de nivel -->
+      <div id="hero-levelup-callout" class="hero-levelup-callout" data-active="false" aria-hidden="true">
+        <span class="hero-levelup-callout__text" id="hero-levelup-callout-text">✦ SUBE DE NIVEL ✦</span>
       </div>
 
       <!-- Pantalla Full-Bleed de Subida de Nivel -->

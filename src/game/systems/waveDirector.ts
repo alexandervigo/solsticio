@@ -138,7 +138,13 @@ export function updateWaveDirector(
     }
   }
 
-  // Braseros periódicos
+  // Braseros periódicos (reciclar los que quedaron muy lejos para que sigan apareciendo en toda la partida)
+  for (let i = world.braziers.length - 1; i >= 0; i--) {
+    const b = world.braziers[i];
+    if (Math.hypot(b.x - world.player.x, b.y - world.player.y) > 1500) {
+      world.braziers.splice(i, 1);
+    }
+  }
   d.brazierTimer -= dt;
   if (d.brazierTimer <= 0 && world.braziers.length < 7) {
     d.brazierTimer = 14;

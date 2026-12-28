@@ -160,11 +160,17 @@ export function enterBossZone(
   const centerX = world.bossPortal ? world.bossPortal.x : p.x;
   const centerY = world.bossPortal ? world.bossPortal.y : p.y - 120;
 
-  // Limpiar arena previa para un duelo puro contra el Jefe Final
+  // Limpiar arena previa (incluyendo gemas de XP, pickups y altares) para un duelo puro contra el Jefe Final
   world.enemies.length = 0;
   world.projectiles.length = 0;
   world.telegraphs.length = 0;
   world.fireZones.length = 0;
+  world.gems.length = 0;
+  world.pickups.length = 0;
+  world.altars.length = 0;
+  world.particles.length = 0;
+  world.floatingTexts.length = 0;
+  world.shockwaves.length = 0;
   world.ritualPillars.length = 0;
   world.bossPortal = null;
   world.director.bossSpawned = true;

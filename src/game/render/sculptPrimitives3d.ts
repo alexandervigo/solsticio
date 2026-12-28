@@ -231,7 +231,11 @@ export function buildOrganicCapeAO(opts: {
 
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.computeVertexNormals();
-  return new THREE.Mesh(geo, mat);
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+  return mesh;
 }
 
 /** Construye un cuerno curvo ahusado con TubeGeometry sobre CatmullRomCurve3 */

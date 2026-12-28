@@ -312,6 +312,18 @@ export class EntitySync3D {
     }
   }
 
+  /** Preconstruye un rig (ej. Jefe Final) en escena para compilar sus shaders antes del portal */
+  public prewarmEnemyRig(kind: EnemyKind): Rig3D {
+    const rig = this.acquireEnemyRig(kind);
+    rig.root.position.set(0, 0, 0);
+    rig.root.visible = true;
+    return rig;
+  }
+
+  public releasePrewarmedRig(kind: EnemyKind, rig: Rig3D): void {
+    this.releaseEnemyRig(kind, rig);
+  }
+
   private acquireEnemyRig(kind: EnemyKind): Rig3D {
     const pool = this.freeEnemyPools.get(kind);
     if (pool && pool.length > 0) {

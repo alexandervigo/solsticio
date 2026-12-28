@@ -630,7 +630,7 @@ export class GameEngine {
     updateEffects(this.world, dt);
 
     this.hudThrottle += dt;
-    if (this.hudThrottle >= 0.12) {
+    if (this.hudThrottle >= 0.06) {
       this.hudThrottle = 0;
       this.emitHud();
     }
@@ -655,6 +655,18 @@ export class GameEngine {
     this.upgradeModalOpen = true;
     this.world.paused = true;
     this.input.clear();
+    if (reason === 'level') {
+      const p = this.world.player;
+      this.world.shockwaves.push({
+        x: p.x,
+        y: p.y,
+        radius: 14,
+        maxRadius: 118,
+        life: 0.5,
+        maxLife: 0.5,
+        color: '#F3C776',
+      });
+    }
     try {
       this.sound.playLevelUp();
     } catch {

@@ -172,16 +172,36 @@ export interface HudSnapshot {
   fps: number;
   tier: PerformanceTier;
   pendingUpgrades: number;
-  weapons: Array<{ id: WeaponId; icon: string; name: string; level: number; maxLevel: number; evolved: boolean }>;
+  weapons: Array<{
+    id: WeaponId;
+    icon: string;
+    name: string;
+    level: number;
+    maxLevel: number;
+    evolved: boolean;
+    cdRatio: number; // 0 = lista, 1 = recién disparada
+  }>;
   passives: Array<{ id: PassiveId; icon: string; name: string; level: number; maxLevel: number }>;
   altar: {
     progress: number;
+    dx: number;
+    dy: number;
+    dist: number;
+    screenX: number;
+    screenY: number;
+    offscreen: boolean;
+  } | null;
+  portal: {
+    kind: 'portal' | 'ritual';
+    dx: number;
+    dy: number;
     dist: number;
     screenX: number;
     screenY: number;
     offscreen: boolean;
   } | null;
   boss: {
+    kind: 'miniboss' | 'boss';
     name: string;
     hp: number;
     maxHp: number;

@@ -52,6 +52,21 @@ function handleEnemyDeath(
     if (!world.director.ritualSpawned && !world.director.bossSpawned && ritualHooks) {
       spawnRitualPillars(world, e.x, e.y, combat, ritualHooks);
     }
+  } else if (e.kind !== 'boss') {
+    // Tasa constante de corazones al abatir enemigos durante toda la partida
+    let activeHeals = 0;
+    for (let i = 0; i < world.pickups.length; i++) {
+      if (world.pickups[i].kind === 'heal') activeHeals++;
+    }
+    if (activeHeals < 6) {
+      const hpRatio = p.hp / Math.max(1, p.maxHp);
+      const isTough = e.kind === 'golem' || e.kind === 'cultist';
+      const baseChance = isTough ? 0.045 : 0.015;
+      const lowHpBonus = hpRatio < 0.55 ? 0.018 : 0;
+      if (Math.random() < baseChance + lowHpBonus) {
+        world.pickups.push({ x: e.x, y: e.y, kind: 'heal', value: 25, bob: 0 });
+      }
+    }
   }
 
   if (e.kind === 'boss') {

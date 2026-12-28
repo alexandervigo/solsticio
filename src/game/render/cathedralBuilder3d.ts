@@ -11,6 +11,14 @@ import { createFlameWispTexture } from './proceduralAssets3d';
 export interface CathedralScene3D {
   root: THREE.Group;
   update: (elapsed: number) => void;
+  setOcclusionTarget: (
+    camX: number,
+    camY: number,
+    camZ: number,
+    playerX: number,
+    playerY: number,
+    playerZ: number
+  ) => void;
   dispose: () => void;
 }
 
@@ -157,24 +165,115 @@ export function buildCathedralArchitecture(
     return im;
   };
 
-  const runnerIM = makeInstanced(runnerGeo, runnerMat, bayCount, false, true);
-  const plinthIM = makeInstanced(plinthGeo, materials.slateStone, totalPillars, true, true);
-  const collarIM = makeInstanced(collarGeo, materials.obsidian, totalPillars, true, true);
-  const shaftIM = makeInstanced(shaftGeo, materials.slateStone, totalPillars, true, true);
-  const ringIM = makeInstanced(ringGeo, materials.bronze, totalPillars * 2, false, false);
-  const capitalIM = makeInstanced(capitalGeo, materials.slateStone, totalPillars, false, true);
-  const abacusIM = makeInstanced(abacusGeo, materials.obsidian, totalPillars, false, false);
-  const beamIM = makeInstanced(archBeamGeo, materials.obsidian, bayCount * 2, false, false);
+  // --- Materiales arquitectónicos con recorte de transparencia por oclusión (cámara -> héroe) ---
+  const occUniforms = {
+    uOccCamPos: { value: new THREE.Vector3(0, 14, 12) },
+    uOccPlayerPos: { value: new THREE.Vector3(0, 1.05, 0) },
+    uOccRadius: { value: 1.85 },
+  };
 
-  const standIM = makeInstanced(standGeo, materials.steelDark, totalPillars, true, true);
-  const bowlIM = makeInstanced(bowlGeo, materials.obsidian, totalPillars, true, true);
+  const makeOccludableMaterial = (base: THREE.MeshStandardMaterial, key: string): THREE.MeshStandardMaterial => {
+    const mat = trackMat(base.clone());
+    mat.customProgramCacheKey = () => `cathedral_occ_${key}`;
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uOccCamPos = occUniforms.uOccCamPos;
+      shader.uniforms.uOccPlayerPos = occUniforms.uOccPlayerPos;
+      shader.uniforms.uOccRadius = occUniforms.uOccRadius;
+
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+varying vec3 vOccWorldPos;`
+        )
+        .replace(
+          '#include <project_vertex>',
+          `#include <project_vertex>
+vec4 occWp = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+  occWp = instanceMatrix * occWp;
+#endif
+occWp = modelMatrix * occWp;
+vOccWorldPos = occWp.xyz;`
+        );
+
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+uniform vec3 uOccCamPos;
+uniform vec3 uOccPlayerPos;
+uniform float uOccRadius;
+varying vec3 vOccWorldPos;
+
+float bayer4x4(vec2 p) {
+  int x = int(mod(p.x, 4.0));
+  int y = int(mod(p.y, 4.0));
+  int idx = y * 4 + x;
+  if (idx == 0) return 0.0 / 16.0;
+  if (idx == 1) return 8.0 / 16.0;
+  if (idx == 2) return 2.0 / 16.0;
+  if (idx == 3) return 10.0 / 16.0;
+  if (idx == 4) return 12.0 / 16.0;
+  if (idx == 5) return 4.0 / 16.0;
+  if (idx == 6) return 14.0 / 16.0;
+  if (idx == 7) return 6.0 / 16.0;
+  if (idx == 8) return 3.0 / 16.0;
+  if (idx == 9) return 11.0 / 16.0;
+  if (idx == 10) return 1.0 / 16.0;
+  if (idx == 11) return 9.0 / 16.0;
+  if (idx == 12) return 15.0 / 16.0;
+  if (idx == 13) return 7.0 / 16.0;
+  if (idx == 14) return 13.0 / 16.0;
+  return 5.0 / 16.0;
+}`
+        )
+        .replace(
+          '#include <dithering_fragment>',
+          `{
+  vec3 seg = uOccPlayerPos - uOccCamPos;
+  float segLenSq = max(dot(seg, seg), 0.0001);
+  float t = dot(vOccWorldPos - uOccCamPos, seg) / segLenSq;
+  if (t > 0.06 && t < 0.96) {
+    vec3 closest = uOccCamPos + seg * t;
+    float dist = length(vOccWorldPos - closest);
+    if (dist < uOccRadius) {
+      float radial = 1.0 - smoothstep(uOccRadius * 0.36, uOccRadius, dist);
+      float depthFade = smoothstep(0.06, 0.2, t) * (1.0 - smoothstep(0.86, 0.96, t));
+      float cutout = radial * depthFade * 0.74;
+      if (bayer4x4(gl_FragCoord.xy) < cutout) discard;
+    }
+  }
+}
+#include <dithering_fragment>`
+        );
+    };
+    return mat;
+  };
+
+  const archSlateStone = makeOccludableMaterial(materials.slateStone, 'slate');
+  const archObsidian = makeOccludableMaterial(materials.obsidian, 'obsidian');
+  const archBronze = makeOccludableMaterial(materials.bronze, 'bronze');
+  const archSteelDark = makeOccludableMaterial(materials.steelDark, 'steel');
+
+  const runnerIM = makeInstanced(runnerGeo, runnerMat, bayCount, false, true);
+  const plinthIM = makeInstanced(plinthGeo, archSlateStone, totalPillars, true, true);
+  const collarIM = makeInstanced(collarGeo, archObsidian, totalPillars, true, true);
+  const shaftIM = makeInstanced(shaftGeo, archSlateStone, totalPillars, true, true);
+  const ringIM = makeInstanced(ringGeo, archBronze, totalPillars * 2, false, false);
+  const capitalIM = makeInstanced(capitalGeo, archSlateStone, totalPillars, false, true);
+  const abacusIM = makeInstanced(abacusGeo, archObsidian, totalPillars, false, false);
+  const beamIM = makeInstanced(archBeamGeo, archObsidian, bayCount * 2, false, false);
+
+  const standIM = makeInstanced(standGeo, archSteelDark, totalPillars, true, true);
+  const bowlIM = makeInstanced(bowlGeo, archObsidian, totalPillars, true, true);
   const emberBedIM = makeInstanced(emberBedGeo, emberBedMat, totalPillars, false, false);
   const flameIM = makeInstanced(flameQuadGeo, flameMat, totalPillars, false, false);
   const flameHaloIM = makeInstanced(flameHaloGeo, flameHaloMat, totalPillars, false, false);
 
-  const pewSeatIM = makeInstanced(pewSeatGeo, materials.slateStone, totalPews, true, true);
-  const pewBackIM = makeInstanced(pewBackGeo, materials.obsidian, totalPews, true, true);
-  const pewArmIM = makeInstanced(pewArmGeo, materials.slateStone, totalPews * 2, true, true);
+  const pewSeatIM = makeInstanced(pewSeatGeo, archSlateStone, totalPews, true, true);
+  const pewBackIM = makeInstanced(pewBackGeo, archObsidian, totalPews, true, true);
+  const pewArmIM = makeInstanced(pewArmGeo, archSlateStone, totalPews * 2, true, true);
 
   const stainCoords: Array<[number, number, number]> = [
     [0, -6.2, 0xe59024], // Ámbar solar
@@ -355,13 +454,25 @@ export function buildCathedralArchitecture(
     flameIM.instanceMatrix.needsUpdate = true;
   };
 
+  const setOcclusionTarget = (
+    camX: number,
+    camY: number,
+    camZ: number,
+    playerX: number,
+    playerY: number,
+    playerZ: number
+  ) => {
+    occUniforms.uOccCamPos.value.set(camX, camY, camZ);
+    occUniforms.uOccPlayerPos.value.set(playerX, playerY, playerZ);
+  };
+
   const dispose = () => {
     for (const g of geos) g.dispose();
     for (const m of mats) m.dispose();
     for (const t of texs) t.dispose();
   };
 
-  return { root, update, dispose };
+  return { root, update, setOcclusionTarget, dispose };
 }
 
 /** Creates 2 intersecting vertical quads (X-shape) so 3D flames look volumetric from any camera angle */

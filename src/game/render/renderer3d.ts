@@ -238,6 +238,14 @@ export class Renderer3D {
     this.composer.addPass(new OutputPass());
 
     this.setGraphicsQuality('high');
+
+    // Precalentar rig del Jefe Final y shaders/texturas de la Arena del Jefe en GPU
+    // durante la precarga inicial para eliminar el freeze al cruzar el portal
+    const prewarmedBoss = this.entitySync.prewarmEnemyRig('boss');
+    this.bossArenaScene.root.visible = true;
+    this.renderer.compile(this.scene, this.camera);
+    this.bossArenaScene.root.visible = false;
+    this.entitySync.releasePrewarmedRig('boss', prewarmedBoss);
   }
 
   private buildEmberPoints(): THREE.Points {
@@ -309,9 +317,20 @@ export class Renderer3D {
   public projectToScreen(wx2d: number, wy2d: number, height3d = 1.6): { x: number; y: number } {
     this.tmpVec.set(wx2d * WORLD_SCALE, height3d, wy2d * WORLD_SCALE);
     this.tmpVec.project(this.camera);
+    let ndcX = this.tmpVec.x;
+    let ndcY = this.tmpVec.y;
+    // Si el punto está detrás del plano cercano de la cámara (z > 1), la proyección
+    // perspectiva invierte X/Y 180°. Corregirlo y empujarlo fuera de pantalla.
+    if (this.tmpVec.z > 1) {
+      ndcX = -ndcX;
+      ndcY = -ndcY;
+      const mag = Math.hypot(ndcX, ndcY) || 1;
+      ndcX = (ndcX / mag) * 2.2;
+      ndcY = (ndcY / mag) * 2.2;
+    }
     return {
-      x: (this.tmpVec.x * 0.5 + 0.5) * this.lastWidth,
-      y: (-this.tmpVec.y * 0.5 + 0.5) * this.lastHeight,
+      x: (ndcX * 0.5 + 0.5) * this.lastWidth,
+      y: (-ndcY * 0.5 + 0.5) * this.lastHeight,
     };
   }
 
@@ -557,8 +576,8 @@ export class Renderer3D {
     const ult = state.ultimate;
     const isPhonePortrait = this.lastWidth < 680 && this.lastHeight > this.lastWidth;
     const isPhoneLandscape = this.lastHeight < 540 && this.lastWidth >= this.lastHeight;
-    const baseFov = isPhonePortrait ? 49 : isPhoneLandscape ? 45 : 38;
-    const mobileZoomOut = isPhonePortrait ? 5.6 : isPhoneLandscape ? 4.4 : 0;
+    const baseFov = isPhonePortrait ? 42 : isPhoneLandscape ? 40 : 38;
+    const mobileZoomOut = isPhonePortrait ? 1.8 : isPhoneLandscape ? 1.2 : 0;
 
     let zoomFactor = 0;
     let widePullback = 0;
@@ -709,6 +728,14 @@ export class Renderer3D {
       const snapX = Math.round(px / 24) * 24;
       const snapZ = Math.round(pz / 24) * 24;
       this.cathedral.root.position.set(snapX, 0, snapZ);
+      this.cathedral.setOcclusionTarget(
+        this.camera.position.x,
+        this.camera.position.y,
+        this.camera.position.z,
+        px,
+        1.05,
+        pz
+      );
       this.cathedral.update(state.elapsed);
     }
 

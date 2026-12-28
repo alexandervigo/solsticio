@@ -100,6 +100,10 @@ const SVG_PATHS: Record<string, string> = {
   // HUD & Controles
   skull:
     '<path d="M12 3a7 7 0 0 0-7 7c0 2.6 1.4 4.8 3.5 6v2.5h7V16c2.1-1.2 3.5-3.4 3.5-6a7 7 0 0 0-7-7Z"/><circle cx="9.5" cy="10.5" r="1" fill="currentColor"/><circle cx="14.5" cy="10.5" r="1" fill="currentColor"/>',
+  miniboss:
+    '<path d="M5.5 6.5L3.5 3l4.5 2h8l4.5-2-2 3.5V13c0 3.8-2.8 6.8-6.5 8-3.7-1.2-6.5-4.2-6.5-8V6.5Z" fill="currentColor" fill-opacity="0.28"/><path d="M5.5 6.5L3.5 3l4.5 2h8l4.5-2-2 3.5V13c0 3.8-2.8 6.8-6.5 8-3.7-1.2-6.5-4.2-6.5-8V6.5ZM8.5 11.5h7M12 7.5v8"/>',
+  portal:
+    '<path d="M6.5 20.5V11a5.5 5.5 0 0 1 11 0v9.5" fill="currentColor" fill-opacity="0.24"/><path d="M4.5 20.5h15M6.5 20.5V11a5.5 5.5 0 0 1 11 0v9.5"/><ellipse cx="12" cy="12.5" rx="2.4" ry="4.2" fill="currentColor" fill-opacity="0.45"/><path d="M12 3v2M7 4.8l1 1.5M17 4.8l-1 1.5"/>',
   coin:
     '<circle cx="12" cy="12" r="7.5"/><path d="M12 7.5l3 4.5-3 4.5-3-4.5 3-4.5Z"/>',
   sound_on:

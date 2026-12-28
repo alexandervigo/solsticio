@@ -7,9 +7,11 @@ export class LevelUpView {
   private readonly badgeEl: HTMLElement;
   private readonly gridEl: HTMLElement;
   private readonly btnHide: HTMLButtonElement;
+  private readonly calloutEl: HTMLElement;
   private choices: UpgradeChoice[] = [];
   private isOpen = false;
   private openRafId: number | null = null;
+  private openDelayTimer: number | null = null;
   private pickTimer: number | null = null;
   private readonly onPickConfirm: () => void;
   private readonly onPickApply: (choice: UpgradeChoice) => void;
@@ -29,6 +31,7 @@ export class LevelUpView {
     this.badgeEl = root.querySelector<HTMLElement>('#levelup-badge')!;
     this.gridEl = root.querySelector<HTMLElement>('#upgrade-grid')!;
     this.btnHide = root.querySelector<HTMLButtonElement>('#btn-levelup-hide')!;
+    this.calloutEl = root.querySelector<HTMLElement>('#hero-levelup-callout')!;
     this.btnHide.addEventListener('click', () => this.hide());
   }
 
@@ -123,13 +126,27 @@ export class LevelUpView {
       this.gridEl.appendChild(btn);
     });
 
-    // Reiniciar el estado visual y abrir en el siguiente frame cancelable (sin race condition)
+    // Al subir de nivel: mostrar mini "✦ SUBE DE NIVEL ✦" sobre el personaje y revelar sutilmente la pantalla
+    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.screenEl.dataset.open = 'false';
-    this.openRafId = requestAnimationFrame(() => {
-      this.openRafId = null;
-      if (!this.isOpen) return;
-      this.screenEl.dataset.open = 'true';
-    });
+
+    if (reason === 'level' && !prefersReduced) {
+      this.calloutEl.dataset.active = 'false';
+      void this.calloutEl.offsetWidth;
+      this.calloutEl.dataset.active = 'true';
+      this.openDelayTimer = window.setTimeout(() => {
+        this.openDelayTimer = null;
+        this.calloutEl.dataset.active = 'false';
+        if (!this.isOpen) return;
+        this.screenEl.dataset.open = 'true';
+      }, 540);
+    } else {
+      this.openRafId = requestAnimationFrame(() => {
+        this.openRafId = null;
+        if (!this.isOpen) return;
+        this.screenEl.dataset.open = 'true';
+      });
+    }
   }
 
   public pick(index: number, cardEl?: HTMLButtonElement): void {
@@ -178,9 +195,14 @@ export class LevelUpView {
       cancelAnimationFrame(this.openRafId);
       this.openRafId = null;
     }
+    if (this.openDelayTimer !== null) {
+      window.clearTimeout(this.openDelayTimer);
+      this.openDelayTimer = null;
+    }
     if (this.pickTimer !== null) {
       window.clearTimeout(this.pickTimer);
       this.pickTimer = null;
     }
+    this.calloutEl.dataset.active = 'false';
   }
 }

@@ -162,6 +162,7 @@ export interface WorldState {
   weaponLevels: Map<WeaponId, number>;
   evolvedWeapons: Set<WeaponId>;
   weaponTimers: Map<WeaponId, number>;
+  weaponCooldownMax: Map<WeaponId, number>;
   passiveLevels: Map<PassiveId, number>;
   weaponDamage: Map<string, number>;
 
@@ -282,6 +283,7 @@ export function createWorldState(reducedMotion = false): WorldState {
     weaponLevels: new Map(),
     evolvedWeapons: new Set(),
     weaponTimers: new Map(),
+    weaponCooldownMax: new Map(),
     passiveLevels: new Map(),
     weaponDamage: new Map(),
     nextEnemyId: 1,
@@ -379,6 +381,7 @@ export function resetWorldForRun(
   world.weaponLevels.clear();
   world.evolvedWeapons.clear();
   world.weaponTimers.clear();
+  world.weaponCooldownMax.clear();
   world.passiveLevels.clear();
   world.weaponDamage.clear();
 

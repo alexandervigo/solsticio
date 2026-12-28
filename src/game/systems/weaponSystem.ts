@@ -115,5 +115,6 @@ export function updateWeapons(world: WorldState, dt: number, combat: CombatConte
       areaMult,
     });
     world.weaponTimers.set(wId, nextCooldown);
+    world.weaponCooldownMax.set(wId, nextCooldown);
   }
 }

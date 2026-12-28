@@ -33,6 +33,9 @@ export function buildHudSnapshot(
     weapons: Array.from(world.weaponLevels.entries()).map(([id, level]) => {
       const evolved = world.evolvedWeapons.has(id);
       const def = WEAPONS[id];
+      const maxCd = id === 'orbs' ? 0 : (world.weaponCooldownMax.get(id) ?? 0);
+      const remCd = id === 'orbs' ? 0 : Math.max(0, world.weaponTimers.get(id) ?? 0);
+      const cdRatio = maxCd > 0.05 ? Math.max(0, Math.min(1, remCd / maxCd)) : 0;
       return {
         id,
         icon: evolved ? def.evolvedIcon ?? def.icon : def.icon,
@@ -40,6 +43,7 @@ export function buildHudSnapshot(
         level,
         maxLevel: def.maxLevel,
         evolved,
+        cdRatio,
       };
     }),
     passives: Array.from(world.passiveLevels.entries()).map(([id, level]) => ({
@@ -61,6 +65,52 @@ export function buildHudSnapshot(
         projected.x < 36 || projected.x > w - 36 || projected.y < 36 || projected.y > h - 36;
       return {
         progress: altar.progress,
+        dx,
+        dy,
+        dist,
+        screenX: projected.x,
+        screenY: projected.y,
+        offscreen,
+      };
+    })(),
+    portal: (() => {
+      if (world.bossArena?.active) return null;
+      const openPortal = world.bossPortal && !world.bossPortal.entered ? world.bossPortal : null;
+      let targetX: number | null = null;
+      let targetY: number | null = null;
+      let kind: 'portal' | 'ritual' = 'portal';
+
+      if (openPortal) {
+        targetX = openPortal.x;
+        targetY = openPortal.y;
+        kind = 'portal';
+      } else if (world.ritualPillars.length > 0) {
+        let bestDistSq = Infinity;
+        for (const pillar of world.ritualPillars) {
+          if (pillar.ignited) continue;
+          const dSq = (pillar.x - p.x) ** 2 + (pillar.y - p.y) ** 2;
+          if (dSq < bestDistSq) {
+            bestDistSq = dSq;
+            targetX = pillar.x;
+            targetY = pillar.y;
+          }
+        }
+        kind = 'ritual';
+      }
+
+      if (targetX === null || targetY === null) return null;
+      const dx = targetX - p.x;
+      const dy = targetY - p.y;
+      const dist = Math.round(Math.hypot(dx, dy) / 40);
+      const projected = projector
+        ? projector(targetX, targetY, 1.4)
+        : { x: w * 0.5 + dx, y: h * 0.5 + dy };
+      const offscreen =
+        projected.x < 36 || projected.x > w - 36 || projected.y < 36 || projected.y > h - 36;
+      return {
+        kind,
+        dx,
+        dy,
         dist,
         screenX: projected.x,
         screenY: projected.y,
@@ -78,6 +128,7 @@ export function buildHudSnapshot(
       const offscreen =
         projected.x < 36 || projected.x > w - 36 || projected.y < 36 || projected.y > h - 36;
       return {
+        kind: boss.kind === 'miniboss' ? 'miniboss' : 'boss',
         name: boss.name ?? 'Jefe',
         hp: Math.max(0, boss.hp),
         maxHp: boss.maxHp,
