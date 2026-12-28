@@ -84,6 +84,68 @@ export class DebugSandbox {
     const p = this.world.player;
     p.attackAnimTimer = PLAYER_TIMINGS.attackAnimDuration;
     const angle = Math.atan2(p.facingY, p.facingX);
+    if (p.characterId === 'jayce') {
+      p.attackAnimTimer = 0.74;
+      p.attackAnimKind = 'normal';
+      p.attackComboStep = ((p.attackComboStep + 1) % 3) as 0 | 1 | 2;
+      if (p.attackComboStep === 2) {
+        this.world.slashes.push({
+          x: p.x,
+          y: p.y,
+          angle,
+          radius: 145,
+          arc: Math.PI * 0.92,
+          life: 0.34,
+          maxLife: 0.34,
+          evolved: true,
+          followPlayer: true,
+          style: 'jayce_sweep',
+          outerColor: '#2563EB',
+          innerColor: '#F0FAFF',
+        });
+      } else if (p.attackComboStep === 1) {
+        this.world.shockwaves.push({
+          x: p.x + Math.cos(angle) * 32,
+          y: p.y + Math.sin(angle) * 32,
+          radius: 14,
+          maxRadius: 118,
+          life: 0.28,
+          maxLife: 0.28,
+          color: '#7DD3FC',
+          style: 'jayce_pulse',
+        });
+        this.world.slashes.push({
+          x: p.x + Math.cos(angle) * 32,
+          y: p.y + Math.sin(angle) * 32,
+          angle,
+          radius: 118,
+          arc: Math.PI * 1.75,
+          life: 0.28,
+          maxLife: 0.28,
+          evolved: true,
+          style: 'jayce_spin',
+          outerColor: '#2563EB',
+          innerColor: '#E8F6FF',
+        });
+      } else {
+        this.world.beams.push({
+          x: p.x + Math.cos(angle) * 18,
+          y: p.y + Math.sin(angle) * 18,
+          angle,
+          length: 195,
+          width: 26,
+          life: 0.24,
+          maxLife: 0.24,
+          evolved: true,
+          style: 'jayce_thrust',
+          colorOuter: '#2563EB',
+          colorCore: '#F0FAFF',
+        });
+      }
+      this.hooks.sound.playSpearThrust(true, false);
+      return;
+    }
+
     if (p.characterId === 'vaelen') {
       this.world.slashes.push({
         x: p.x,

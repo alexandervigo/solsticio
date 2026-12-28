@@ -86,6 +86,25 @@ export const CHARACTERS: CharacterDef[] = [
       critChance: 0.14,
     },
   },
+  {
+    id: 'jayce',
+    name: 'Jayce',
+    title: 'Soberano del Relámpago',
+    icon: 'jayce',
+    accentColor: '#5FA8E8',
+    cloakColor: '#181E2B',
+    startWeapon: 'spear',
+    allowedWeapons: ['spear', 'ego_aegis', 'thunder_javelin', 'volt_flurry', 'supremacy_field'],
+    bonusText: '+14% Daño · +16% Crítico · Acometida Eléctrica en Dash',
+    stats: {
+      maxHp: 108,
+      speed: 220,
+      damageMult: 1.14,
+      cooldownMult: 0.94,
+      pickupRadius: 96,
+      critChance: 0.16,
+    },
+  },
 ];
 
 export const CHARACTER_MAP: Record<CharacterId, CharacterDef> = Object.fromEntries(
@@ -302,6 +321,63 @@ export const HERO_SKINS: Record<CharacterId, SkinDef[]> = {
       },
     },
   ],
+  jayce: [
+    {
+      id: 'jayce_sovereign',
+      characterId: 'jayce',
+      name: 'Soberano del Relámpago',
+      subtitle: 'Clámide de tormenta, bronce ateniense y lanza voltaica',
+      swatchColors: ['#1A202E', '#C49A52', '#5FA8E8'],
+      accentColor: '#5FA8E8',
+      dodgeColor: '#8AD0FF',
+      slashOuterHex: 0x265b9c,
+      slashInnerHex: 0xdff4ff,
+      ornament: 'none',
+      materials: {},
+    },
+    {
+      id: 'jayce_olympian',
+      characterId: 'jayce',
+      name: 'Campeón de Marfil',
+      subtitle: 'Lino de mármol, laurel dorado y fulgor celeste',
+      swatchColors: ['#D4CFC4', '#D9AE56', '#74C7FF'],
+      accentColor: '#E0B862',
+      dodgeColor: '#FFE49E',
+      slashOuterHex: 0xb88935,
+      slashInnerHex: 0xf4f9ff,
+      ornament: 'laurel_crown',
+      materials: {
+        primaryColor: 0x3b404d,
+        clothColor: 0x262f42,
+        secondaryColor: 0xd6cfc2,
+        trimColor: 0xe2b862,
+        hairColor: 0xf0eee8,
+        glowColor: 0x9ce0ff,
+        glowEmissive: 0x4ca4e8,
+      },
+    },
+    {
+      id: 'jayce_eclipse_storm',
+      characterId: 'jayce',
+      name: 'Tirano del Cenit',
+      subtitle: 'Obsidiana nocturna y rayo índigo sobrecargado',
+      swatchColors: ['#141622', '#6C84F2', '#B5C4FF'],
+      accentColor: '#7E96FF',
+      dodgeColor: '#A8BAFF',
+      slashOuterHex: 0x3b49b8,
+      slashInnerHex: 0xe6ecff,
+      ornament: 'storm_halo',
+      materials: {
+        primaryColor: 0x1e2130,
+        clothColor: 0x151828,
+        secondaryColor: 0x8e95a8,
+        trimColor: 0x9fa9c8,
+        hairColor: 0xdbe2f5,
+        glowColor: 0xa4b8ff,
+        glowEmissive: 0x4d66e8,
+      },
+    },
+  ],
 };
 
 export const DEFAULT_SKIN_IDS: Record<CharacterId, string> = {
@@ -309,6 +385,7 @@ export const DEFAULT_SKIN_IDS: Record<CharacterId, string> = {
   lyra: HERO_SKINS.lyra[0].id,
   kael: HERO_SKINS.kael[0].id,
   tsuki: HERO_SKINS.tsuki[0].id,
+  jayce: HERO_SKINS.jayce[0].id,
 };
 
 export function getHeroSkins(id: CharacterId): SkinDef[] {
@@ -558,6 +635,73 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       'Evolución · Doble pulso de terror que repele violentamente, aplica sangrado y restaura vitalidad.',
     maxLevel: 5,
   },
+
+  // === JAYCE (5 exclusivas) ===
+  spear: {
+    id: 'spear',
+    name: 'Lanza del Hubris',
+    evolvedName: 'Lanza del Solsticio Eléctrico',
+    evolvesWith: 'obsidian_lens',
+    icon: 'spear',
+    evolvedIcon: 'spear_evo',
+    description:
+      'Estocada eléctrica penetrante hacia el cursor. Al dashear embiste envuelto en rayo y potencia su alcance.',
+    evolvedDescription:
+      'Evolución · Perforación absoluta con cicatriz voltaica y arcos de rayo en cadena al impactar crítico.',
+    maxLevel: 5,
+  },
+  ego_aegis: {
+    id: 'ego_aegis',
+    name: 'Égida del Ego',
+    evolvedName: 'Corona del Inmortal',
+    evolvesWith: 'ember_heart',
+    icon: 'ego_aegis',
+    evolvedIcon: 'ego_aegis',
+    description:
+      'Puntas de lanza voltaicas que orbitan alrededor de Jayce, fulminando y empujando a quien ose acercarse.',
+    evolvedDescription:
+      'Evolución · Corona perpetua de 5 lanzas eléctricas de alta velocidad que electrocutan en cadena.',
+    maxLevel: 5,
+  },
+  thunder_javelin: {
+    id: 'thunder_javelin',
+    name: 'Saetas de Relámpago',
+    evolvedName: 'Tormenta del Olimpo',
+    evolvesWith: 'hourglass',
+    icon: 'thunder_javelin',
+    evolvedIcon: 'thunder_javelin',
+    description:
+      'Dispara mini rayos eléctricos concentrados hacia los enemigos más fuertes, iluminando y descargando en área al impactar.',
+    evolvedDescription:
+      'Evolución · Salva veloz de rayos de alto voltaje que perforan y encadenan relámpagos entre objetivos.',
+    maxLevel: 5,
+  },
+  volt_flurry: {
+    id: 'volt_flurry',
+    name: 'Estocada en Cadena',
+    evolvedName: 'Arco del Olimpo',
+    evolvesWith: 'ash_boots',
+    icon: 'volt_flurry',
+    evolvedIcon: 'volt_flurry',
+    description:
+      'Estocada eléctrica que al impactar libera un arco voltaico encadenado de enemigo en enemigo.',
+    evolvedDescription:
+      'Evolución · Arco voltaico de largo alcance que salta hasta 6 objetivos con daño crítico garantizado.',
+    maxLevel: 5,
+  },
+  supremacy_field: {
+    id: 'supremacy_field',
+    name: 'Ascensión Voltaica',
+    evolvedName: 'Cuerpo de Relámpago',
+    evolvesWith: 'gravity_tome',
+    icon: 'supremacy_field',
+    evolvedIcon: 'supremacy_field',
+    description:
+      'Energiza las extremidades de Jayce en un aura eléctrica viva (+22–45% daño) que descarga arcos a enemigos cercanos.',
+    evolvedDescription:
+      'Evolución · Sobrecarga permanente de alto voltaje (+55% daño, +15% velocidad) con descargas constantes en cadena.',
+    maxLevel: 5,
+  },
 };
 
 export const ULTIMATE_NAMES: Record<CharacterId, { name: string; callout: string; subtitle: string }> = {
@@ -580,6 +724,11 @@ export const ULTIMATE_NAMES: Record<CharacterId, { name: string; callout: string
     name: 'Corte Dimensional',
     callout: 'CORTE DEL VACÍO',
     subtitle: 'Tsuki parte la realidad y despierta Filo del Vacío durante 5s',
+  },
+  jayce: {
+    name: 'Excelsior',
+    callout: 'EXCELSIOR',
+    subtitle: 'Jayce asciende en tormenta eléctrica y desata el juicio del relámpago',
   },
 };
 

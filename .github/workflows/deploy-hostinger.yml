@@ -1,10 +1,13 @@
-name: Deploy Solsticio to Hostinger
+﻿name: Deploy Solsticio to Hostinger
 
 on:
   push:
     branches:
       - main
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: deploy-hostinger
@@ -25,8 +28,8 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Install dependencies (sin scripts de terceros)
+        run: npm ci --ignore-scripts
 
       - name: Typecheck & Build production bundle
         run: npm run build
@@ -41,6 +44,10 @@ jobs:
           FTP_PASSWORD: ${{ secrets.HOSTINGER_FTP_PASSWORD }}
           FTP_DIR: ${{ secrets.HOSTINGER_FTP_DIR || '.' }}
         run: |
+          # Solo borra archivos remotos si definiste una carpeta de destino explícita (HOSTINGER_FTP_DIR)
+          DELETE_FLAG=""
+          if [ -n "${{ secrets.HOSTINGER_FTP_DIR }}" ]; then DELETE_FLAG="--delete"; fi
+          export DELETE_FLAG
           lftp -u "$FTP_USERNAME","$FTP_PASSWORD" "$FTP_SERVER" <<EOF
           set cmd:fail-exit yes
           set ftp:ssl-allow yes
@@ -50,6 +57,8 @@ jobs:
           set net:max-retries 3
           set net:reconnect-interval-base 3
           set net:timeout 20
-          mirror --reverse --delete --only-newer --parallel=4 --verbose ./dist "$FTP_DIR"
+          mirror --reverse $DELETE_FLAG --only-newer --parallel=4 --verbose ./dist "$FTP_DIR"
           bye
           EOF
+
+

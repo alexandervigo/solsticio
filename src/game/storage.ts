@@ -1,7 +1,69 @@
 import { DEFAULT_SKIN_IDS, getSkinDef } from './catalog';
-import type { CharacterId, GraphicsQuality, MetaUpgradeId, SaveData } from './types';
+import { detectDeviceQuality } from './perf';
+import type {
+  CharacterId,
+  GraphicsPresetId,
+  GraphicsQuality,
+  GraphicsSettings,
+  MetaUpgradeId,
+  SaveData,
+} from './types';
 
 const STORAGE_KEY = 'solsticio_ceniza_save_v1';
+
+export function createGraphicsPreset(quality: GraphicsQuality): GraphicsSettings {
+  if (quality === 'low') {
+    return {
+      preset: 'low',
+      baseTier: 'low',
+      shadows: false,
+      bloom: false,
+      colorGrading: false,
+      volumetricFog: false,
+      highDensityMesh: false,
+      motionBlur: false,
+    };
+  }
+  if (quality === 'medium') {
+    return {
+      preset: 'medium',
+      baseTier: 'medium',
+      shadows: true,
+      bloom: true,
+      colorGrading: true,
+      volumetricFog: false,
+      highDensityMesh: true,
+      motionBlur: false,
+    };
+  }
+  return {
+    preset: 'high',
+    baseTier: 'high',
+    shadows: true,
+    bloom: true,
+    colorGrading: true,
+    volumetricFog: true,
+    highDensityMesh: true,
+    motionBlur: false,
+  };
+}
+
+export function resolveGraphicsPreset(s: GraphicsSettings): GraphicsPresetId {
+  for (const q of ['low', 'medium', 'high'] as const) {
+    const p = createGraphicsPreset(q);
+    if (
+      s.shadows === p.shadows &&
+      s.bloom === p.bloom &&
+      s.colorGrading === p.colorGrading &&
+      s.volumetricFog === p.volumetricFog &&
+      s.highDensityMesh === p.highDensityMesh &&
+      s.motionBlur === p.motionBlur
+    ) {
+      return q;
+    }
+  }
+  return 'custom';
+}
 
 const DEFAULT_SAVE: SaveData = {
   gold: 0,
@@ -20,13 +82,23 @@ const DEFAULT_SAVE: SaveData = {
   musicVolume: 0.45,
   sfxVolume: 0.75,
   graphicsQuality: 'high',
+  graphicsSettings: createGraphicsPreset('high'),
   tutorialSeen: false,
 };
+
+/** Primera visita: elige calidad gráfica según el dispositivo (celulares modestos arrancan en 'low'). */
+function firstRunSave(): SaveData {
+  const s = structuredClone(DEFAULT_SAVE);
+  const q = detectDeviceQuality();
+  s.graphicsQuality = q;
+  s.graphicsSettings = createGraphicsPreset(q);
+  return s;
+}
 
 export function loadSave(): SaveData {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return structuredClone(DEFAULT_SAVE);
+    if (!raw) return firstRunSave();
     const parsed = JSON.parse(raw) as Partial<SaveData>;
     const meta: Record<MetaUpgradeId, number> = {
       vitality: clampInt(parsed.metaLevels?.vitality, 0, 5),
@@ -40,7 +112,10 @@ export function loadSave(): SaveData {
       lyra: getSkinDef('lyra', rawSkins.lyra).id,
       kael: getSkinDef('kael', rawSkins.kael).id,
       tsuki: getSkinDef('tsuki', rawSkins.tsuki).id,
+      jayce: getSkinDef('jayce', rawSkins.jayce).id,
     };
+    const baseQuality = parseGraphicsQuality(parsed.graphicsQuality);
+    const graphicsSettings = parseGraphicsSettings(parsed.graphicsSettings, baseQuality);
     return {
       gold: Math.max(0, Math.floor(Number(parsed.gold) || 0)),
       bestTime: Math.max(0, Number(parsed.bestTime) || 0),
@@ -52,7 +127,8 @@ export function loadSave(): SaveData {
       lightMode: Boolean(parsed.lightMode),
       musicVolume: clampFloat(parsed.musicVolume, 0, 1, 0.45),
       sfxVolume: clampFloat(parsed.sfxVolume, 0, 1, 0.75),
-      graphicsQuality: parseGraphicsQuality(parsed.graphicsQuality),
+      graphicsQuality: graphicsSettings.baseTier,
+      graphicsSettings,
       tutorialSeen: Boolean(parsed.tutorialSeen),
     };
   } catch {
@@ -82,4 +158,27 @@ function clampFloat(val: unknown, min: number, max: number, fallback: number): n
 function parseGraphicsQuality(val: unknown): GraphicsQuality {
   if (val === 'low' || val === 'medium' || val === 'high') return val;
   return 'high';
+}
+
+function parseGraphicsSettings(
+  raw: unknown,
+  fallbackQuality: GraphicsQuality
+): GraphicsSettings {
+  const base = createGraphicsPreset(fallbackQuality);
+  if (!raw || typeof raw !== 'object') return base;
+  const r = raw as Partial<GraphicsSettings>;
+  const baseTier = parseGraphicsQuality(r.baseTier ?? fallbackQuality);
+  const next: GraphicsSettings = {
+    preset: baseTier,
+    baseTier,
+    shadows: typeof r.shadows === 'boolean' ? r.shadows : base.shadows,
+    bloom: typeof r.bloom === 'boolean' ? r.bloom : base.bloom,
+    colorGrading: typeof r.colorGrading === 'boolean' ? r.colorGrading : base.colorGrading,
+    volumetricFog: typeof r.volumetricFog === 'boolean' ? r.volumetricFog : base.volumetricFog,
+    highDensityMesh:
+      typeof r.highDensityMesh === 'boolean' ? r.highDensityMesh : base.highDensityMesh,
+    motionBlur: typeof r.motionBlur === 'boolean' ? r.motionBlur : base.motionBlur,
+  };
+  next.preset = resolveGraphicsPreset(next);
+  return next;
 }

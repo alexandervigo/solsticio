@@ -1,4 +1,5 @@
 import { CHARACTER_MAP, DEFAULT_SKIN_IDS, getSkinDef } from '../catalog';
+import { createGraphicsPreset } from '../storage';
 import type { CharacterId, PassiveId, PerformanceTier, SaveData, WeaponId } from '../types';
 import type {
   AlchemySeal,
@@ -41,7 +42,7 @@ export function getUltimateTimings(charId: CharacterId): { duration: number; det
   if (charId === 'kael') {
     return { duration: 4.8, detonateAt: 1.85 };
   }
-  if (charId === 'tsuki') {
+  if (charId === 'tsuki' || charId === 'jayce') {
     return { duration: 4.8, detonateAt: 1.65 };
   }
   // Vaelen: 1.95s ascensión + hoz milagrosa + mano al cielo, ~2.4s lluvia de guadañas, ~1.05s transición sutil
@@ -78,7 +79,7 @@ export interface PlayerState {
   orbAngle: number;
   walkAnim: number;
   attackAnimTimer: number;
-  attackComboStep: 0 | 1;
+  attackComboStep: 0 | 1 | 2;
   attackAnimKind: 'normal' | 'down' | 'up' | 'dash_horizontal';
   spinAnimTimer: number;
   dodgeTimer: number;
@@ -90,6 +91,9 @@ export interface PlayerState {
   perfectDodgeCooldown: number;
   guaranteedCritTimer: number;
   voidBladeTimer: number;
+  stormOverloadTimer: number;
+  voltBodyTimer: number;
+  dashHitIds: Set<number>;
   featherTick: number;
   ultCharge: number;
   ultTimer: number;
@@ -208,6 +212,7 @@ const EMPTY_SAVE: SaveData = {
   musicVolume: 0.45,
   sfxVolume: 0.75,
   graphicsQuality: 'high',
+  graphicsSettings: createGraphicsPreset('high'),
   tutorialSeen: false,
 };
 
@@ -262,6 +267,9 @@ export function createWorldState(reducedMotion = false): WorldState {
       perfectDodgeCooldown: 0,
       guaranteedCritTimer: 0,
       voidBladeTimer: 0,
+      stormOverloadTimer: 0,
+      voltBodyTimer: 0,
+      dashHitIds: new Set<number>(),
       featherTick: 0,
       ultCharge: 0,
       ultTimer: 0,
@@ -368,6 +376,9 @@ export function resetWorldForRun(
     perfectDodgeCooldown: 0,
     guaranteedCritTimer: 0,
     voidBladeTimer: 0,
+    stormOverloadTimer: 0,
+    voltBodyTimer: 0,
+    dashHitIds: new Set<number>(),
     featherTick: 0,
     ultCharge: 0,
     ultTimer: 0,

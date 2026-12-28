@@ -1,15 +1,49 @@
 import * as THREE from 'three';
 import {
+  createAthenianClothPBR,
   createCarvedStonePBR,
   createClothWeaveMaps,
   createForgedSteelPBR,
+  createGothicTrimSheetPBR,
+  createWeatheredLinenPBR,
 } from './pbrTextures3d';
+
+export interface ExternalSkinnedBone {
+  bone: THREE.Object3D;
+  restLocalQuat: THREE.Quaternion;
+  parentRestWorldQuat: THREE.Quaternion;
+  parentRestWorldQuatInv: THREE.Quaternion;
+}
+
+export interface ExternalSkinnedPose {
+  hips?: ExternalSkinnedBone;
+  spine?: ExternalSkinnedBone;
+  chest?: ExternalSkinnedBone;
+  upperChest?: ExternalSkinnedBone;
+  head?: ExternalSkinnedBone;
+  leftShoulder?: ExternalSkinnedBone;
+  leftArm?: ExternalSkinnedBone;
+  leftForearm?: ExternalSkinnedBone;
+  leftHand?: ExternalSkinnedBone;
+  rightShoulder?: ExternalSkinnedBone;
+  rightArm?: ExternalSkinnedBone;
+  rightForearm?: ExternalSkinnedBone;
+  rightHand?: ExternalSkinnedBone;
+  leftThigh?: ExternalSkinnedBone;
+  leftShin?: ExternalSkinnedBone;
+  rightThigh?: ExternalSkinnedBone;
+  rightShin?: ExternalSkinnedBone;
+  /** Grupo hijo del hueso de mano derecha pre-alineado al espacio del personaje (+Y arriba, +Z frente) */
+  weaponMount?: THREE.Object3D;
+}
 
 export interface Rig3D {
   root: THREE.Group;
   /** Centro de masa para rolls y volteretas realistas sin hundirse en el suelo */
   rollPivot?: THREE.Group;
   body: THREE.Group;
+  /** Esqueleto skinned de modelo .glb externo (UniRig / Mixamo) para animación procedural 0 GC */
+  skinnedPose?: ExternalSkinnedPose;
   torso?: THREE.Object3D;
   head?: THREE.Object3D;
   leftLeg?: THREE.Object3D;
@@ -21,6 +55,8 @@ export interface Rig3D {
   leftForearm?: THREE.Object3D;
   rightForearm?: THREE.Object3D;
   weaponPivot?: THREE.Object3D;
+  /** Subgrupo deslizante del asta de la lanza de Jayce (se desliza por la empuñadura sin despegarse jamás de la mano) */
+  spearSlide?: THREE.Object3D;
   offhandPivot?: THREE.Object3D;
   cape?: THREE.Object3D;
   hair?: THREE.Object3D;
@@ -37,9 +73,14 @@ export interface Rig3D {
   thrownBottle?: THREE.Group;
   thrownSplash?: THREE.Mesh;
   castPulse?: THREE.Mesh;
-  /** Materiales dinámicos propios (0 GC) para estados reactivos de Tsuki (ojos carmesí / Filo del Vacío) */
+  /** Materiales dinámicos propios (0 GC) para estados reactivos de Tsuki y Jayce */
   eyeGlowMat?: THREE.MeshStandardMaterial;
   bladeAuraMat?: THREE.MeshStandardMaterial;
+  /** Arcos eléctricos irregulares prealocados alrededor de extremidades/lanza de Jayce (0 GC por frame) */
+  voltAuraNodes?: THREE.Object3D[];
+  /** Geometría y posiciones base de la capa para ondulación de tela en tiempo real (0 GC por frame) */
+  capeGeo?: THREE.BufferGeometry;
+  capeBasePos?: Float32Array;
   /** Estado de inercia/transiciones prealocado por rig (0 GC por frame) */
   animState?: {
     moveBlend: number;
@@ -76,8 +117,11 @@ export interface SharedMaterials {
   skinPale: THREE.MeshStandardMaterial;
   burgundy: THREE.MeshStandardMaterial;
   ashCloth: THREE.MeshStandardMaterial;
+  athenianCloth: THREE.MeshStandardMaterial;
+  weatheredLinen: THREE.MeshStandardMaterial;
   bone: THREE.MeshStandardMaterial;
   leatherDark: THREE.MeshStandardMaterial;
+  gothicTrim: THREE.MeshStandardMaterial;
   hitFlash: THREE.MeshBasicMaterial;
   dispose: () => void;
 }
@@ -86,6 +130,9 @@ export function createSharedMaterials(): SharedMaterials {
   const steelPbr = createForgedSteelPBR();
   const stonePbr = createCarvedStonePBR();
   const clothMaps = createClothWeaveMaps();
+  const athenianPbr = createAthenianClothPBR();
+  const linenPbr = createWeatheredLinenPBR();
+  const trimPbr = createGothicTrimSheetPBR();
 
   const smooth = (
     color: number,
@@ -204,6 +251,26 @@ export function createSharedMaterials(): SharedMaterials {
       roughness: 0.96,
       metalness: 0.04,
     }),
+    athenianCloth: new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: athenianPbr.map,
+      normalMap: athenianPbr.normalMap,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughnessMap: athenianPbr.roughnessMap,
+      roughness: 0.94,
+      metalness: 0.06,
+      side: THREE.DoubleSide,
+    }),
+    weatheredLinen: new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: linenPbr.map,
+      normalMap: linenPbr.normalMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughnessMap: linenPbr.roughnessMap,
+      roughness: 0.95,
+      metalness: 0.02,
+      side: THREE.DoubleSide,
+    }),
     bone: smooth(0xdfd6c7, 0.62, 0.06),
     leatherDark: new THREE.MeshStandardMaterial({
       color: 0x261f23,
@@ -212,11 +279,24 @@ export function createSharedMaterials(): SharedMaterials {
       roughness: 0.52,
       metalness: 0.22,
     }),
+    gothicTrim: new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: trimPbr.map,
+      normalMap: trimPbr.normalMap,
+      normalScale: new THREE.Vector2(0.65, 0.65),
+      roughnessMap: trimPbr.roughnessMap,
+      roughness: 0.88,
+      metalness: 0.48,
+      vertexColors: true,
+    }),
     hitFlash: new THREE.MeshBasicMaterial({ color: 0xf6f0e6 }),
     dispose() {
       steelPbr.dispose();
       stonePbr.dispose();
       clothMaps.dispose();
+      athenianPbr.dispose();
+      linenPbr.dispose();
+      trimPbr.dispose();
       Object.values(this).forEach((v) => {
         if (v instanceof THREE.Material) v.dispose();
       });

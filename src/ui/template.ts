@@ -200,6 +200,7 @@ export function buildAppShellHtml(): string {
             <button type="button" class="studio-chip" data-dbg-hero="lyra">Lyra</button>
             <button type="button" class="studio-chip" data-dbg-hero="kael">Kael</button>
             <button type="button" class="studio-chip" data-dbg-hero="tsuki">Tsuki</button>
+            <button type="button" class="studio-chip" data-dbg-hero="jayce">Jayce</button>
           </div>
         </div>
 
@@ -401,10 +402,17 @@ export function buildAppShellHtml(): string {
             <section id="panel-expedition" class="hub-panel hub-panel--overlay" role="tabpanel" aria-labelledby="tab-expedition" hidden>
               <div class="hub-subbar">
                 <button type="button" class="ds-btn ds-btn--quiet hub-back-btn" data-hub-back>← Volver a la Mesa</button>
-                <span class="hub-subbar__title">Elegí tu Arquetipo</span>
-                <span class="hub-subbar__hint">Clic en un pilar para juramentar</span>
+                <span class="hub-subbar__title">Galería del Panteón</span>
+                <span class="hub-subbar__hint">Clic o ← / → para juramentar</span>
               </div>
-              <div class="metaphor-triptych" id="char-grid"></div>
+              <div class="pantheon-carousel" id="pantheon-carousel">
+                <button type="button" class="pantheon-carousel__nav pantheon-carousel__nav--prev" id="carousel-prev" aria-label="Arquetipo anterior">‹</button>
+                <div class="pantheon-carousel__viewport" id="carousel-viewport">
+                  <div class="metaphor-triptych pantheon-carousel__track" id="char-grid"></div>
+                </div>
+                <button type="button" class="pantheon-carousel__nav pantheon-carousel__nav--next" id="carousel-next" aria-label="Siguiente arquetipo">›</button>
+              </div>
+              <div class="pantheon-dots" id="carousel-dots" role="tablist" aria-label="Navegar arquetipos"></div>
             </section>
 
             <!-- Vista 2: Santuario de Mejoras Permanentes -->
@@ -416,56 +424,155 @@ export function buildAppShellHtml(): string {
               </div>
               <div class="sanctuary-scope">
                 <div>
-                  <div class="sanctuary-scope__title">Bendiciones Globales · Se aplican a todos los arquetipos (Vaelen · Lyra · Kael · Tsuki)</div>
+                  <div class="sanctuary-scope__title">Bendiciones Globales · Se aplican a todos los arquetipos (Vaelen · Lyra · Kael · Tsuki · Jayce)</div>
                   <div class="sanctuary-scope__preview" id="sanctuary-active-preview"></div>
                 </div>
               </div>
               <div class="card-grid card-grid--two" id="meta-grid"></div>
             </section>
 
-            <!-- Vista 3: Ajustes Integrados -->
+            <!-- Vista 3: Ajustes Integrados — Códice de Calibración (Alternativa A) -->
             <section id="panel-settings" class="hub-panel hub-panel--overlay" role="tabpanel" aria-labelledby="tab-settings" hidden>
               <div class="hub-subbar">
                 <button type="button" class="ds-btn ds-btn--quiet hub-back-btn" data-hub-back>← Volver a la Mesa</button>
-                <span class="hub-subbar__title">Ajustes de la Vigilia</span>
-                <span class="hub-subbar__hint">Guardado automático</span>
+                <span class="hub-subbar__title">Códice de Calibración</span>
+                <span class="hub-subbar__hint">Cambios en vivo · Guardado automático</span>
               </div>
-              <div class="hub-settings-grid">
-                <div class="hub-settings-card">
-                  <div class="hub-settings-card__title">Audio de la Vigilia</div>
-                  <div class="audio-slider-row">
-                    <label class="audio-slider-label" for="vol-start-music">
-                      <span>Música</span>
-                      <strong class="tabular" id="vol-start-music-val">45%</strong>
-                    </label>
-                    <input type="range" id="vol-start-music" class="ds-range" min="0" max="100" value="45" />
+              <div class="hub-settings-grid hub-settings-grid--codex">
+                <div class="hub-settings-col">
+                  <div class="hub-settings-card">
+                    <div class="hub-settings-card__title">Audio de la Vigilia</div>
+                    <div class="audio-slider-row">
+                      <label class="audio-slider-label" for="vol-start-music">
+                        <span>Música</span>
+                        <strong class="tabular" id="vol-start-music-val">45%</strong>
+                      </label>
+                      <input type="range" id="vol-start-music" class="ds-range" min="0" max="100" value="45" />
+                    </div>
+                    <div class="audio-slider-row">
+                      <label class="audio-slider-label" for="vol-start-sfx">
+                        <span>Efectos (SFX)</span>
+                        <strong class="tabular" id="vol-start-sfx-val">75%</strong>
+                      </label>
+                      <input type="range" id="vol-start-sfx" class="ds-range" min="0" max="100" value="75" />
+                    </div>
+                    <div class="hub-settings-actions">
+                      <button type="button" class="ds-btn" id="btn-start-mute"></button>
+                    </div>
                   </div>
-                  <div class="audio-slider-row">
-                    <label class="audio-slider-label" for="vol-start-sfx">
-                      <span>Efectos (SFX)</span>
-                      <strong class="tabular" id="vol-start-sfx-val">75%</strong>
-                    </label>
-                    <input type="range" id="vol-start-sfx" class="ds-range" min="0" max="100" value="75" />
-                  </div>
-                  <div class="hub-settings-actions">
-                    <button type="button" class="ds-btn" id="btn-start-mute"></button>
+
+                  <div class="hub-settings-card">
+                    <div class="hub-settings-card__title gfx-preset-head">
+                      <span>Perfil Gráfico</span>
+                      <span class="gfx-custom-badge" data-gfx-custom-badge hidden>Personalizado</span>
+                    </div>
+                    <div class="quality-group" style="margin-top:0;padding-top:0;border-top:0;">
+                      <div class="audio-slider-label">
+                        <span>Calidad base</span>
+                        <strong class="quality-hint" data-gfx-hint>Bloom HDR · Sombras 2K</strong>
+                      </div>
+                      <div class="quality-seg" role="group" aria-label="Perfil gráfico general">
+                        <button type="button" class="quality-seg__btn" data-gfx-quality="low" aria-pressed="false">Bajos</button>
+                        <button type="button" class="quality-seg__btn" data-gfx-quality="medium" aria-pressed="false">Medios</button>
+                        <button type="button" class="quality-seg__btn" data-gfx-quality="high" aria-pressed="true">Altos</button>
+                      </div>
+                    </div>
+                    <p class="gfx-tier-meta" data-gfx-tier-summary>
+                      Incluye ruido procedural, mapas PBR (normales y rugosidad), oclusión de contacto y barniz en vidrios y cristales.
+                    </p>
+                    <div class="gfx-tier0-notice" id="gfx-tier0-notice" role="status" hidden>
+                      Modo ligero sin aceleración GPU detectado: los controles 3D se mantienen desactivados para preservar fluidez.
+                    </div>
+                    <div class="hub-settings-actions">
+                      <button type="button" class="ds-btn ds-btn--quiet" id="btn-gfx-reset" hidden>Restaurar perfil base</button>
+                    </div>
                   </div>
                 </div>
 
-                <div class="hub-settings-card">
-                  <div class="hub-settings-card__title">Calidad Gráfica</div>
-                  <div class="quality-group" style="margin-top:0;padding-top:0;border-top:0;">
-                    <div class="audio-slider-label">
-                      <span>Perfil visual</span>
-                      <strong class="quality-hint" data-gfx-hint>Bloom · Sombras HD</strong>
+                <div class="hub-settings-card hub-settings-card--prefs">
+                  <div class="hub-settings-card__title gfx-preset-head">
+                    <span>Preferencias Visuales</span>
+                    <span class="gfx-prefs-sub">Aplicación inmediata</span>
+                  </div>
+                  <div class="gfx-toggle-list" role="group" aria-label="Preferencias visuales individuales">
+                    <div class="gfx-toggle-row">
+                      <div class="gfx-toggle-row__info">
+                        <div class="gfx-toggle-row__head">
+                          <span class="gfx-toggle-row__name" id="lbl-gfx-shadows">Sombras suaves</span>
+                          <span class="gfx-impact gfx-impact--high">Alto</span>
+                        </div>
+                        <p class="gfx-toggle-row__desc">Sombras direccionales suaves en héroes, enemigos y catedral.</p>
+                      </div>
+                      <button type="button" class="gfx-switch" role="switch" aria-checked="true" aria-labelledby="lbl-gfx-shadows" data-gfx-toggle="shadows">
+                        <span class="gfx-switch__thumb" aria-hidden="true"></span>
+                      </button>
                     </div>
-                    <div class="quality-seg" role="group" aria-label="Calidad gráfica">
-                      <button type="button" class="quality-seg__btn" data-gfx-quality="low" aria-pressed="false">Bajos</button>
-                      <button type="button" class="quality-seg__btn" data-gfx-quality="medium" aria-pressed="false">Medios</button>
-                      <button type="button" class="quality-seg__btn" data-gfx-quality="high" aria-pressed="true">Altos</button>
+
+                    <div class="gfx-toggle-row">
+                      <div class="gfx-toggle-row__info">
+                        <div class="gfx-toggle-row__head">
+                          <span class="gfx-toggle-row__name" id="lbl-gfx-bloom">Resplandor emisivo</span>
+                          <span class="gfx-impact gfx-impact--med">Medio</span>
+                        </div>
+                        <p class="gfx-toggle-row__desc">Halo Bloom HDR en rayos, velas, braseros y habilidades.</p>
+                      </div>
+                      <button type="button" class="gfx-switch" role="switch" aria-checked="true" aria-labelledby="lbl-gfx-bloom" data-gfx-toggle="bloom">
+                        <span class="gfx-switch__thumb" aria-hidden="true"></span>
+                      </button>
+                    </div>
+
+                    <div class="gfx-toggle-row">
+                      <div class="gfx-toggle-row__info">
+                        <div class="gfx-toggle-row__head">
+                          <span class="gfx-toggle-row__name" id="lbl-gfx-grade">Etalonaje cinematográfico</span>
+                          <span class="gfx-impact gfx-impact--low">Bajo</span>
+                        </div>
+                        <p class="gfx-toggle-row__desc">Contraste gótico y viñeteado sutil (mapeo de tonos ACES siempre activo).</p>
+                      </div>
+                      <button type="button" class="gfx-switch" role="switch" aria-checked="true" aria-labelledby="lbl-gfx-grade" data-gfx-toggle="colorGrading">
+                        <span class="gfx-switch__thumb" aria-hidden="true"></span>
+                      </button>
+                    </div>
+
+                    <div class="gfx-toggle-row">
+                      <div class="gfx-toggle-row__info">
+                        <div class="gfx-toggle-row__head">
+                          <span class="gfx-toggle-row__name" id="lbl-gfx-fog">Niebla atmosférica</span>
+                          <span class="gfx-impact gfx-impact--med">Medio</span>
+                        </div>
+                        <p class="gfx-toggle-row__desc">Estratos de bruma en movimiento y brasas flotantes en la catedral.</p>
+                      </div>
+                      <button type="button" class="gfx-switch" role="switch" aria-checked="true" aria-labelledby="lbl-gfx-fog" data-gfx-toggle="volumetricFog">
+                        <span class="gfx-switch__thumb" aria-hidden="true"></span>
+                      </button>
+                    </div>
+
+                    <div class="gfx-toggle-row">
+                      <div class="gfx-toggle-row__info">
+                        <div class="gfx-toggle-row__head">
+                          <span class="gfx-toggle-row__name" id="lbl-gfx-mesh">Modelos HD y nitidez</span>
+                          <span class="gfx-impact gfx-impact--high">Alto</span>
+                        </div>
+                        <p class="gfx-toggle-row__desc">Mallas esculpidas de alta densidad y mayor nitidez de pantalla.</p>
+                      </div>
+                      <button type="button" class="gfx-switch" role="switch" aria-checked="true" aria-labelledby="lbl-gfx-mesh" data-gfx-toggle="highDensityMesh">
+                        <span class="gfx-switch__thumb" aria-hidden="true"></span>
+                      </button>
+                    </div>
+
+                    <div class="gfx-toggle-row">
+                      <div class="gfx-toggle-row__info">
+                        <div class="gfx-toggle-row__head">
+                          <span class="gfx-toggle-row__name" id="lbl-gfx-blur">Desenfoque de movimiento</span>
+                          <span class="gfx-impact gfx-impact--low">Bajo</span>
+                        </div>
+                        <p class="gfx-toggle-row__desc" id="desc-gfx-blur">Estela direccional sutil en esquives (apagado por defecto).</p>
+                      </div>
+                      <button type="button" class="gfx-switch" role="switch" aria-checked="false" aria-labelledby="lbl-gfx-blur" data-gfx-toggle="motionBlur">
+                        <span class="gfx-switch__thumb" aria-hidden="true"></span>
+                      </button>
                     </div>
                   </div>
-                  <p class="hub-settings-note">Los ajustes se guardan automáticamente y se sincronizan con el menú de Pausa.</p>
                 </div>
               </div>
             </section>
@@ -585,12 +692,17 @@ export function buildAppShellHtml(): string {
             <div class="quality-group">
               <div class="audio-slider-label">
                 <span>Gráficos</span>
-                <strong class="quality-hint" data-gfx-hint>Bloom · Sombras HD</strong>
+                <strong class="quality-hint" data-gfx-hint>Bloom HDR · Sombras 2K</strong>
               </div>
               <div class="quality-seg" role="group" aria-label="Calidad gráfica">
                 <button type="button" class="quality-seg__btn" data-gfx-quality="low" aria-pressed="false">Bajos</button>
                 <button type="button" class="quality-seg__btn" data-gfx-quality="medium" aria-pressed="false">Medios</button>
                 <button type="button" class="quality-seg__btn" data-gfx-quality="high" aria-pressed="true">Altos</button>
+              </div>
+              <div class="pause-quick-toggles" role="group" aria-label="Preferencias gráficas rápidas">
+                <button type="button" class="pause-quick-chip" role="switch" aria-checked="true" data-gfx-toggle="shadows">Sombras</button>
+                <button type="button" class="pause-quick-chip" role="switch" aria-checked="true" data-gfx-toggle="bloom">Bloom</button>
+                <button type="button" class="pause-quick-chip" role="switch" aria-checked="true" data-gfx-toggle="colorGrading">Etalonaje</button>
               </div>
             </div>
           </div>

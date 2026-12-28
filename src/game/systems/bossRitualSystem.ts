@@ -135,7 +135,7 @@ export function spawnOpenBossPortal(
     entered: false,
   };
 
-  combat.sound.playBossHorn();
+  combat.sound.playPortalOpen();
   triggerShake(world, 0.4, 8);
   world.shockwaves.push({
     x: cx,
@@ -212,7 +212,8 @@ export function enterBossZone(
   world.shakeTime = 0;
   world.shakeMag = 0;
 
-  // Activar música boss1.mp3 (con ducking para la voz) + monólogo del Arconte
+  // Síntesis procedural inmediata al cruzar el portal + música boss1.mp3 y monólogo del Arconte
+  combat.sound.playPortalEnter();
   combat.sound.playBossIntroVoice();
   combat.sound.setBossMusic(true);
 
@@ -314,7 +315,7 @@ export function stepBossIntro(
       boss.bossAnimTimer = Math.max(0.0001, 1 - p);
 
       // Lluvia intensa de chispas doradas/naranjas en el punto exacto donde el filo del hacha (+X, leve -Y) raspa la obsidiana
-      if (Math.random() < dt * 110) {
+      if (world.particles.length < 180 && Math.random() < dt * 95) {
         const sparkX = boss.x + 148 + (Math.random() - 0.5) * 24;
         const sparkY = boss.y - 34 + (Math.random() - 0.5) * 20;
         world.particles.push({
@@ -493,7 +494,7 @@ export function updateBossRitual(
         openProgress: 0,
         entered: false,
       };
-      combat.sound.playBossHorn();
+      combat.sound.playPortalOpen();
       triggerShake(world, 0.45, 8.5);
       world.shockwaves.push({
         x: cx,

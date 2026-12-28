@@ -1,5 +1,29 @@
 import * as THREE from 'three';
+import {
+  createAthenianSpearTipGeometry,
+  createCrossedLightningRibbonGeometry,
+  createHelixArcTubeGeometry,
+  createJayceAthenianSealMaterial,
+  createJayceChainLightningMaterial,
+  createJayceCrescentRibbonGeometry,
+  createJayceElectricShockwaveMaterial,
+  createJayceSlashMaterial,
+  createJayceStormDomeMaterial,
+  createJayceThrustMaterial,
+  createJayceVoltHelixRibbonGeometry,
+  createJayceVoltRibbonMaterial,
+  createJayceVoltShroudMaterial,
+  createJayceVortexRibbonGeometry,
+  createSpearMachConeGeometry,
+  createThrustHelixGeometry,
+} from './jayceVfx3d';
 import type { SharedMaterials } from './materials3d';
+import {
+  bakeVerticalLightAO,
+  mergeBatchedGeometries,
+  quantizeGeometry,
+  remapUvToTrimBand,
+} from './meshOptimize3d';
 import {
   createCrystalHeartGeometry,
   createDimensionalRiftMaterial,
@@ -31,6 +55,16 @@ export class VfxPools3D {
 
   private readonly orbLights: THREE.PointLight[] = [];
   private readonly fxLight: THREE.PointLight;
+  private readonly portalLight: THREE.PointLight;
+  private readonly cullSphere = new THREE.Sphere();
+  private readonly ritualPillarGeoBase: THREE.BufferGeometry;
+  private readonly ritualPillarGeoShaft: THREE.BufferGeometry;
+  private readonly ritualPillarGeoBowl: THREE.BufferGeometry;
+  private readonly ritualPillarGeoRim: THREE.BufferGeometry;
+  private readonly ritualPillarGeoCrystal: THREE.BufferGeometry;
+  private readonly ritualPillarGeoFlame: THREE.BufferGeometry;
+  private readonly ritualPillarGeoTether: THREE.BufferGeometry;
+  private readonly portalFlameMeta: Array<{ x: number; y: number; z: number; rotY: number }> = [];
 
   // Geometrías compartidas por los pools
   private readonly gemGeo = new THREE.OctahedronGeometry(0.18, 0);
@@ -40,6 +74,17 @@ export class VfxPools3D {
   private readonly trailPlaneGeo = new THREE.PlaneGeometry(1.15, 0.34);
   private readonly projGeo = new THREE.ConeGeometry(0.1, 0.56, 4);
   private readonly spearGeo = new THREE.CylinderGeometry(0.035, 0.045, 1.05, 6);
+  private readonly miniBoltGeo: THREE.TubeGeometry;
+  private readonly voltOrbShardGeo = new THREE.OctahedronGeometry(0.17, 0);
+  private readonly voltOrbArcGeo: THREE.TubeGeometry;
+  private readonly voltCoreMat = new THREE.MeshBasicMaterial({ color: 0xeefaff });
+  private readonly voltArcMat = new THREE.MeshBasicMaterial({
+    color: 0x60beff,
+    transparent: true,
+    opacity: 0.92,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
   private readonly energyOrbGeo = new THREE.SphereGeometry(0.16, 12, 12);
   private readonly enemyProjGeo = new THREE.SphereGeometry(0.16, 10, 10);
   private readonly brazierBaseGeo = new THREE.CylinderGeometry(0.32, 0.24, 0.72, 6);
@@ -71,6 +116,16 @@ export class VfxPools3D {
   private readonly beamCylGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 12, 1, true);
   private readonly goldenWaveGeo = new THREE.RingGeometry(0.55, 1.0, 20, 1, -Math.PI * 0.42, Math.PI * 0.84);
   private readonly overheadCrescentGeos = createOverheadCrescentGeometries();
+  // Geometrías 3D volumétricas exclusivas para el remake de VFX de Jayce
+  private readonly jayceCrescentGeo = createJayceCrescentRibbonGeometry();
+  private readonly jayceCrescentHelixGeo = createHelixArcTubeGeometry();
+  private readonly jayceVortexGeo = createJayceVortexRibbonGeometry();
+  private readonly jayceMachConeGeo = createSpearMachConeGeometry();
+  private readonly jayceThrustHelixA = createThrustHelixGeometry(3.2, 0);
+  private readonly jayceThrustHelixB = createThrustHelixGeometry(3.2, Math.PI);
+  private readonly jayceChainGeo = createCrossedLightningRibbonGeometry(28);
+  private readonly jayceSpearTipGeo = createAthenianSpearTipGeometry();
+  private readonly jayceShockRingGeo = new THREE.TorusGeometry(0.42, 0.024, 8, 24);
 
   private readonly crystalHeartMat = new THREE.MeshStandardMaterial({
     color: 0xff2b4a,
@@ -119,6 +174,11 @@ export class VfxPools3D {
   private readonly boltPool: THREE.Group[] = [];
   private readonly slashPool: THREE.Group[] = [];
   private readonly tsukiDownPool: THREE.Group[] = [];
+  private readonly jayceSweepPool: THREE.Group[] = [];
+  private readonly jayceSpinPool: THREE.Group[] = [];
+  private readonly jayceThrustPool: THREE.Group[] = [];
+  private readonly jayceChainPool: THREE.Group[] = [];
+  private readonly jaycePulsePool: THREE.Group[] = [];
 
   // InstancedMeshes de alto rendimiento para gemas XP y chispas (3 + 1 draw calls en vez de 200+)
   private readonly gemShardIM: THREE.InstancedMesh;
@@ -133,6 +193,8 @@ export class VfxPools3D {
   private readonly ultScytheGroup: THREE.Group;
   private readonly ultAtomicGroup: THREE.Group;
   private readonly ultDimensionGroup: THREE.Group;
+  private readonly ultJayceGroup: THREE.Group;
+  private readonly jayceVoltAuraGroup: THREE.Group;
   private readonly ultAlchemyMesh: THREE.Mesh;
   private readonly heavenlyScythePool: THREE.Group[] = [];
   private readonly sacredScytheGeos: {
@@ -151,12 +213,19 @@ export class VfxPools3D {
   private readonly ownedMaterials: THREE.Material[] = [];
   private readonly ownedGeometries: THREE.BufferGeometry[] = [];
 
-  // Buffers reutilizables para separar proyectiles y tajos sin asignar arrays por frame
+  // Buffers reutilizables para separar proyectiles, tajos, haces y ondas sin asignar arrays por frame
   private readonly normalProjs: RenderState3D['projectiles'] = [];
   private readonly energyProjs: RenderState3D['projectiles'] = [];
   private readonly waveProjs: RenderState3D['projectiles'] = [];
   private readonly normalSlashes: RenderState3D['slashes'] = [];
   private readonly downSlashes: RenderState3D['slashes'] = [];
+  private readonly jayceSweepSlashes: RenderState3D['slashes'] = [];
+  private readonly jayceSpinSlashes: RenderState3D['slashes'] = [];
+  private readonly normalBeams: RenderState3D['beams'] = [];
+  private readonly jayceThrustBeams: RenderState3D['beams'] = [];
+  private readonly jayceChainBeams: RenderState3D['beams'] = [];
+  private readonly normalWaves: RenderState3D['shockwaves'] = [];
+  private readonly jaycePulseWaves: RenderState3D['shockwaves'] = [];
 
   constructor(
     scene: THREE.Scene,
@@ -171,6 +240,46 @@ export class VfxPools3D {
 
     this.fxLight = new THREE.PointLight(0xffd28a, 0, 14, 2);
     this.scene.add(this.fxLight);
+
+    // Luz del Portal del Jefe siempre montada en la escena (intensity=0 cuando cerrado)
+    // para que NUM_POINT_LIGHTS jamás cambie y no recompilen los shaders al abrir/cruzar el portal
+    this.portalLight = new THREE.PointLight(0xff6b1a, 0, 16, 2);
+    this.portalLight.position.set(0, -20, 0);
+    this.scene.add(this.portalLight);
+
+    // Geometrías compartidas y cuantizadas para los 3 Pilares Rituales (Object Pooling + Mesh Quantization)
+    this.ritualPillarGeoBase = this.trackGeo(quantizeGeometry(new THREE.CylinderGeometry(0.68, 0.88, 0.34, 6)));
+    this.ritualPillarGeoShaft = this.trackGeo(quantizeGeometry(new THREE.CylinderGeometry(0.36, 0.5, 2.35, 6)));
+    this.ritualPillarGeoBowl = this.trackGeo(quantizeGeometry(new THREE.CylinderGeometry(0.56, 0.34, 0.32, 8)));
+    this.ritualPillarGeoRim = this.trackGeo(quantizeGeometry(new THREE.TorusGeometry(0.54, 0.04, 8, 20)));
+    this.ritualPillarGeoCrystal = this.trackGeo(quantizeGeometry(new THREE.OctahedronGeometry(0.32, 0)));
+    this.ritualPillarGeoFlame = this.trackGeo(quantizeGeometry(new THREE.PlaneGeometry(1.15, 2.2)));
+    this.ritualPillarGeoTether = this.trackGeo(quantizeGeometry(new THREE.CylinderGeometry(0.07, 0.07, 1, 8, 1, true)));
+
+    // Geometrías eléctricas únicas de Jayce (mini rayo zig-zag para Saetas de Relámpago + anillo quebrado para Égida del Ego)
+    this.miniBoltGeo = new THREE.TubeGeometry(
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.62, 0.0, 0.0),
+        new THREE.Vector3(-0.36, 0.06, 0.11),
+        new THREE.Vector3(-0.12, -0.05, -0.1),
+        new THREE.Vector3(0.14, 0.07, 0.09),
+        new THREE.Vector3(0.38, -0.04, -0.08),
+        new THREE.Vector3(0.68, 0.0, 0.0),
+      ]),
+      18,
+      0.036,
+      5,
+      false
+    );
+    const arcPts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const r = 0.34 + (i % 2 === 0 ? 0.075 : -0.055);
+      arcPts.push(new THREE.Vector3(Math.cos(a) * r, (i % 3 - 1) * 0.045, Math.sin(a) * r));
+    }
+    this.voltOrbArcGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(arcPts, true), 24, 0.02, 5, true);
+    this.ownedGeometries.push(this.miniBoltGeo, this.voltOrbShardGeo, this.voltOrbArcGeo);
+    this.ownedMaterials.push(this.voltCoreMat, this.voltArcMat);
 
     for (let i = 0; i < 2; i++) {
       const ol = new THREE.PointLight(0x5ef0d4, 0, 10, 2);
@@ -264,6 +373,14 @@ export class VfxPools3D {
     this.ultDimensionGroup.visible = false;
     this.scene.add(this.ultDimensionGroup);
 
+    this.ultJayceGroup = this.createJayceExcelsiorGroup();
+    this.ultJayceGroup.visible = false;
+    this.scene.add(this.ultJayceGroup);
+
+    this.jayceVoltAuraGroup = this.createJayceVoltAuraGroup();
+    this.jayceVoltAuraGroup.visible = false;
+    this.scene.add(this.jayceVoltAuraGroup);
+
     const ultAlchemyGeo = this.trackGeo(new THREE.PlaneGeometry(2.2, 2.2));
     this.ultAlchemyMesh = new THREE.Mesh(
       ultAlchemyGeo,
@@ -292,13 +409,29 @@ export class VfxPools3D {
     this.bossArenaRingGroup.visible = false;
     this.scene.add(this.bossArenaRingGroup);
 
+    // Pre-calentar pool de los 3 Pilares Rituales en el arranque (0 picos de asignación al invocarse el ritual)
+    for (let i = 0; i < 3; i++) {
+      const p = this.createRitualPillarGroup();
+      p.visible = false;
+      this.ritualPillarPool.push(p);
+    }
+
     // Brasas ámbar orbitando a Tsuki cuando Farol de Ánimas está equipado (progresión visual en la silueta)
     this.lanternWispGroup = this.buildLanternWispGroup();
     this.lanternWispGroup.visible = false;
     this.scene.add(this.lanternWispGroup);
   }
 
-  public sync(state: RenderState3D, px: number, pz: number): void {
+  /** Muestra temporalmente el portal y anillo del jefe durante el precalentamiento de shaders al inicio */
+  public setBossPortalPrewarmVisible(visible: boolean): void {
+    this.bossPortalGroup.visible = visible;
+    this.bossArenaRingGroup.visible = visible;
+    if (this.ritualPillarPool.length > 0) {
+      this.ritualPillarPool[0].visible = visible;
+    }
+  }
+
+  public sync(state: RenderState3D, px: number, pz: number, frustum?: THREE.Frustum): void {
     this.syncUltimates(state, px, pz);
     this.syncHeavenlyScythes(state);
     this.syncOrbs(state, px, pz);
@@ -307,7 +440,7 @@ export class VfxPools3D {
     this.syncProjectiles(state);
     this.syncBeams(state);
     this.syncFlasks(state);
-    this.syncGems(state);
+    this.syncGems(state, frustum);
     this.syncBraziers(state);
     this.syncPickups(state);
     this.syncFireZones(state);
@@ -325,6 +458,7 @@ export class VfxPools3D {
     this.syncOniExposed(state);
     this.syncVoidCutThreads(state);
     this.syncLanternWisps(state, px, pz);
+    this.syncJayceVoltAura(state, px, pz);
     this.syncDashStreaks(state);
     this.syncGroundScars(state);
     this.syncCrowFeathers(state);
@@ -403,27 +537,61 @@ export class VfxPools3D {
       const glow = grp.children[3] as THREE.Sprite;
       const trail = grp.children[4] as THREE.Sprite;
 
-      ring1.rotation.set(state.elapsed * 4.2 + i, state.elapsed * 3.1, 0);
-      ring2.rotation.set(-state.elapsed * 3.5, state.elapsed * 4.8 + i, Math.PI * 0.35);
-      ring1.material = o.evolved ? this.materials.goldGlow : this.materials.jadeGlow;
-      (core.material as THREE.MeshBasicMaterial).color.setHex(o.evolved ? 0xffe4a0 : 0x9cf0e0);
-      const pulse = 1.14 + Math.sin(state.elapsed * 10 + i * 2) * 0.1;
-      glow.scale.set(pulse, pulse, 1);
-      (glow.material as THREE.SpriteMaterial).color.setHex(o.evolved ? 0xe5aa44 : 0x45bfa8);
+      if (o.kind === 'electric') {
+        // Égida del Ego (Jayce): Punta de Lanza Ateniense 3D orientada tangencialmente + doble arco voltaico + aura HDR
+        if (core.geometry !== this.jayceSpearTipGeo) core.geometry = this.jayceSpearTipGeo;
+        if (ring1.geometry !== this.voltOrbArcGeo) ring1.geometry = this.voltOrbArcGeo;
+        if (ring2.geometry !== this.voltOrbArcGeo) ring2.geometry = this.voltOrbArcGeo;
+        const dx = ox - px;
+        const dz = oz - pz;
+        const d = Math.hypot(dx, dz) || 1;
+        // Orientar la punta de lanza siguiendo la tangente exacta de su órbita
+        const tangentYaw = Math.atan2(-dx, dz);
+        core.scale.set(1.25, 1.15, 1.15);
+        core.rotation.set(0.28, tangentYaw, Math.sin(state.elapsed * 14 + i) * 0.14);
+        ring1.rotation.set(state.elapsed * 9.5 + i * 1.4, state.elapsed * 6.2, 0);
+        ring2.rotation.set(-state.elapsed * 7.8, state.elapsed * 10.4 + i, Math.PI * 0.45);
+        ring1.material = this.voltArcMat;
+        ring2.material = o.evolved ? this.materials.goldGlow : this.voltCoreMat;
+        (core.material as THREE.MeshBasicMaterial).color.setHex(o.evolved ? 0xffffff : 0xdff5ff);
+        const pulse = (o.evolved ? 1.55 : 1.32) + Math.sin(state.elapsed * 22 + i * 2.5) * 0.18;
+        glow.scale.set(pulse, pulse, 1);
+        (glow.material as THREE.SpriteMaterial).color.setHex(o.evolved ? 0xa8e0ff : 0x4ca8ff);
+        trail.position.set((dz / d) * 0.52, 0, (-dx / d) * 0.52);
+        trail.scale.set(1.05, 1.05, 1);
+        (trail.material as THREE.SpriteMaterial).color.setHex(o.evolved ? 0xf6d38b : 0x6cc8ff);
+      } else {
+        // Orbes de Eclipse (Lyra)
+        if (core.geometry !== this.orbCoreGeo) core.geometry = this.orbCoreGeo;
+        if (ring1.geometry !== this.orbHaloGeo) ring1.geometry = this.orbHaloGeo;
+        if (ring2.geometry !== this.orbHalo2Geo) ring2.geometry = this.orbHalo2Geo;
+        core.scale.setScalar(1);
+        core.rotation.set(0, 0, 0);
+        ring1.rotation.set(state.elapsed * 4.2 + i, state.elapsed * 3.1, 0);
+        ring2.rotation.set(-state.elapsed * 3.5, state.elapsed * 4.8 + i, Math.PI * 0.35);
+        ring1.material = o.evolved ? this.materials.goldGlow : this.materials.jadeGlow;
+        ring2.material = this.materials.bronze;
+        (core.material as THREE.MeshBasicMaterial).color.setHex(o.evolved ? 0xffe4a0 : 0x9cf0e0);
+        const pulse = 1.14 + Math.sin(state.elapsed * 10 + i * 2) * 0.1;
+        glow.scale.set(pulse, pulse, 1);
+        (glow.material as THREE.SpriteMaterial).color.setHex(o.evolved ? 0xe5aa44 : 0x45bfa8);
 
-      const dx = ox - px;
-      const dz = oz - pz;
-      const d = Math.hypot(dx, dz) || 1;
-      trail.position.set((dz / d) * 0.38, 0, (-dx / d) * 0.38);
-      (trail.material as THREE.SpriteMaterial).color.setHex(o.evolved ? 0xe59834 : 0x3ec4aa);
+        const dx = ox - px;
+        const dz = oz - pz;
+        const d = Math.hypot(dx, dz) || 1;
+        trail.position.set((dz / d) * 0.38, 0, (-dx / d) * 0.38);
+        (trail.material as THREE.SpriteMaterial).color.setHex(o.evolved ? 0xe59834 : 0x3ec4aa);
+      }
     });
 
     for (let i = 0; i < this.orbLights.length; i++) {
       const o = state.orbs[i];
       if (o) {
         this.orbLights[i].position.set(o.x * WORLD_SCALE, 1.25, o.y * WORLD_SCALE);
-        this.orbLights[i].color.setHex(o.evolved ? 0xffc857 : 0x56f0d2);
-        this.orbLights[i].intensity = o.evolved ? 5.4 : 4.2;
+        this.orbLights[i].color.setHex(
+          o.kind === 'electric' ? (o.evolved ? 0xa8e0ff : 0x4ca8ff) : o.evolved ? 0xffc857 : 0x56f0d2
+        );
+        this.orbLights[i].intensity = o.kind === 'electric' ? (o.evolved ? 6.4 : 5.2) : o.evolved ? 5.4 : 4.2;
       } else {
         this.orbLights[i].intensity = 0;
       }
@@ -433,11 +601,153 @@ export class VfxPools3D {
   private syncSlashes(state: RenderState3D): void {
     this.normalSlashes.length = 0;
     this.downSlashes.length = 0;
+    this.jayceSweepSlashes.length = 0;
+    this.jayceSpinSlashes.length = 0;
     for (let i = 0; i < state.slashes.length; i++) {
       const sl = state.slashes[i];
       if (sl.style === 'tsuki_down') this.downSlashes.push(sl);
+      else if (sl.style === 'jayce_sweep') this.jayceSweepSlashes.push(sl);
+      else if (sl.style === 'jayce_spin') this.jayceSpinSlashes.push(sl);
       else this.normalSlashes.push(sl);
     }
+
+    // 0A. Jayce Combo 2 — Arco Creciente Voltaico 3D (cinta combada 3D + shader GLSL HDR + hélice eléctrica)
+    this.syncPool(this.jayceSweepPool, this.jayceSweepSlashes.length, () => {
+      const grp = new THREE.Group();
+      const primaryMat = this.trackMat(createJayceSlashMaterial());
+      const secondaryMat = this.trackMat(createJayceSlashMaterial());
+      const helixMat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0xeefaff,
+          transparent: true,
+          opacity: 0.96,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      const primaryRibbon = new THREE.Mesh(this.jayceCrescentGeo, primaryMat);
+      const secondaryRibbon = new THREE.Mesh(this.jayceCrescentGeo, secondaryMat);
+      secondaryRibbon.position.y = 0.24;
+      secondaryRibbon.rotation.z = 0.14;
+      secondaryRibbon.scale.set(0.9, 1.15, 0.9);
+      const helixTube = new THREE.Mesh(this.jayceCrescentHelixGeo, helixMat);
+      const tipFlare = new THREE.Sprite(
+        this.trackMat(
+          new THREE.SpriteMaterial({
+            map: this.glowTex,
+            color: 0x93d5ff,
+            transparent: true,
+            opacity: 0.92,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
+        )
+      );
+      tipFlare.scale.set(0.95, 0.95, 1);
+      grp.add(primaryRibbon, secondaryRibbon, helixTube, tipFlare);
+      grp.userData = { primaryMat, secondaryMat, helixMat, helixTube, tipFlare };
+      this.scene.add(grp);
+      return grp;
+    });
+
+    this.jayceSweepSlashes.forEach((s, i) => {
+      const grp = this.jayceSweepPool[i];
+      const primaryMat = grp.userData.primaryMat as THREE.ShaderMaterial;
+      const secondaryMat = grp.userData.secondaryMat as THREE.ShaderMaterial;
+      const helixMat = grp.userData.helixMat as THREE.MeshBasicMaterial;
+      const helixTube = grp.userData.helixTube as THREE.Mesh;
+      const tipFlare = grp.userData.tipFlare as THREE.Sprite;
+
+      const prog = 1 - s.alpha; // 0 -> 1
+      const expand = 0.86 + Math.pow(prog, 0.6) * 0.24;
+      const r = s.radius * WORLD_SCALE * expand;
+      grp.position.set(s.x * WORLD_SCALE, 1.08, s.y * WORLD_SCALE);
+      grp.rotation.order = 'YXZ';
+      // Ligera inclinación 3D para que el arco tenga volumen real en cámara isométrica
+      grp.rotation.set(0.16, -s.angle + (prog - 0.35) * 0.22, 0.08);
+      grp.scale.set(r, Math.max(0.85, r * 0.42), r);
+
+      primaryMat.uniforms.uTime.value = state.elapsed;
+      primaryMat.uniforms.uProgress.value = prog;
+      primaryMat.uniforms.uAlpha.value = Math.min(1, s.alpha * 1.35);
+      primaryMat.uniforms.uEvolved.value = s.evolved ? 1.0 : 0.0;
+
+      secondaryMat.uniforms.uTime.value = state.elapsed * 1.18 + 1.3;
+      secondaryMat.uniforms.uProgress.value = Math.max(0, prog - 0.07);
+      secondaryMat.uniforms.uAlpha.value = Math.min(1, s.alpha * 1.1) * 0.72;
+      secondaryMat.uniforms.uEvolved.value = s.evolved ? 1.0 : 0.0;
+
+      // Hélice eléctrica parpadeando rápido en la punta del barrido
+      const flicker = 0.6 + 0.4 * Math.sin(state.elapsed * 55 + i * 3);
+      helixMat.opacity = Math.max(0, s.alpha * 1.15 * flicker);
+      helixTube.rotation.y = prog * 0.35;
+
+      // Destello HDR viajando en la cabeza del arco
+      const headAngle = (Math.min(0.96, prog * 1.75) - 0.5) * Math.PI * 1.02;
+      tipFlare.position.set(Math.cos(headAngle) * 0.96, 0.14, Math.sin(headAngle) * 0.96);
+      (tipFlare.material as THREE.SpriteMaterial).opacity = Math.max(0, (1 - prog * 1.1) * 0.95);
+    });
+
+    // 0B. Jayce Combo 1 — Torbellino Helicoidal 720° 3D (doble cinta espiral 3D contrarrotante + shader GLSL HDR)
+    this.syncPool(this.jayceSpinPool, this.jayceSpinSlashes.length, () => {
+      const grp = new THREE.Group();
+      const matA = this.trackMat(createJayceSlashMaterial());
+      const matB = this.trackMat(createJayceSlashMaterial());
+      const vortexA = new THREE.Mesh(this.jayceVortexGeo, matA);
+      const vortexB = new THREE.Mesh(this.jayceVortexGeo, matB);
+      vortexB.rotation.set(0.22, Math.PI, -0.18);
+      vortexB.position.y = 0.22;
+      vortexB.scale.set(0.84, 1.18, 0.84);
+      const helixRing = new THREE.Mesh(
+        this.jayceCrescentHelixGeo,
+        this.trackMat(
+          new THREE.MeshBasicMaterial({
+            color: 0xbfe8ff,
+            transparent: true,
+            opacity: 0.9,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
+        )
+      );
+      helixRing.scale.set(1.04, 1.35, 1.04);
+      grp.add(vortexA, vortexB, helixRing);
+      grp.userData = { matA, matB, vortexA, vortexB, helixRing };
+      this.scene.add(grp);
+      return grp;
+    });
+
+    this.jayceSpinSlashes.forEach((s, i) => {
+      const grp = this.jayceSpinPool[i];
+      const matA = grp.userData.matA as THREE.ShaderMaterial;
+      const matB = grp.userData.matB as THREE.ShaderMaterial;
+      const vortexA = grp.userData.vortexA as THREE.Mesh;
+      const vortexB = grp.userData.vortexB as THREE.Mesh;
+      const helixRing = grp.userData.helixRing as THREE.Mesh;
+
+      const prog = 1 - s.alpha;
+      const expand = 0.72 + Math.pow(prog, 0.55) * 0.36;
+      const r = s.radius * WORLD_SCALE * expand;
+      grp.position.set(s.x * WORLD_SCALE, 1.02 + prog * 0.18, s.y * WORLD_SCALE);
+      grp.rotation.set(0.14, -s.angle + prog * 7.8, 0);
+      grp.scale.set(r, Math.max(0.85, r * 0.48), r);
+
+      vortexA.rotation.y = prog * 3.4;
+      vortexB.rotation.y = Math.PI - prog * 2.2;
+      helixRing.rotation.y = prog * 6.5;
+
+      matA.uniforms.uTime.value = state.elapsed * 1.4;
+      matA.uniforms.uProgress.value = prog * 0.85 + 0.15;
+      matA.uniforms.uAlpha.value = Math.min(1, s.alpha * 1.35);
+      matA.uniforms.uEvolved.value = s.evolved ? 1.0 : 0.0;
+
+      matB.uniforms.uTime.value = state.elapsed * 1.7 + 2.1;
+      matB.uniforms.uProgress.value = prog * 0.8 + 0.12;
+      matB.uniforms.uAlpha.value = Math.min(1, s.alpha * 1.15) * 0.8;
+      matB.uniforms.uEvolved.value = s.evolved ? 1.0 : 0.0;
+
+      (helixRing.material as THREE.MeshBasicMaterial).opacity = Math.max(0, s.alpha * 0.92);
+    });
 
     // 1. Media luna vertical aérea dedicada para el corte descendente de Tsuki (arquea por arriba de la cabeza y cae al suelo)
     this.syncPool(this.tsukiDownPool, this.downSlashes.length, () => {
@@ -687,6 +997,25 @@ export class VfxPools3D {
         hMat.color.set(p.color || '#ff2b4a');
         hMat.opacity = 0.92;
         halo.scale.set(1.05, 1.05, 1);
+      } else if (p.visual === 'lightning_bolt') {
+        // Saetas de Relámpago (Jayce): punta de lanza voltaica 3D + rayo zig-zag envolvente + estela supersónica HDR
+        m.geometry = this.jayceSpearTipGeo;
+        m.material = this.voltCoreMat;
+        m.rotation.set(state.elapsed * 22 + i * 2.1, 0, 0);
+        m.scale.set(1.65, 1.18, 1.18);
+        trail.visible = true;
+        trail.scale.set(2.35, 1.42, 1);
+        tMat.color.setHex(0x60c2ff);
+        tMat.opacity = 0.96;
+        halo.visible = true;
+        hMat.color.setHex(0x88dcff);
+        hMat.opacity = 0.92;
+        halo.scale.set(1.38, 1.38, 1);
+        if (i === 0) {
+          this.fxLight.position.set(p.x * WORLD_SCALE, 1.4, p.y * WORLD_SCALE);
+          this.fxLight.color.setHex(0x5eb8ff);
+          this.fxLight.intensity = 7.2;
+        }
       } else if (p.visual === 'spear') {
         m.geometry = this.spearGeo;
         m.material = this.materials.goldGlow;
@@ -825,7 +1154,197 @@ export class VfxPools3D {
   }
 
   private syncBeams(state: RenderState3D): void {
-    this.syncPool(this.beamPool, state.beams.length, () => {
+    this.normalBeams.length = 0;
+    this.jayceThrustBeams.length = 0;
+    this.jayceChainBeams.length = 0;
+    for (let i = 0; i < state.beams.length; i++) {
+      const b = state.beams[i];
+      if (b.style === 'jayce_thrust') this.jayceThrustBeams.push(b);
+      else if (b.style === 'jayce_chain') this.jayceChainBeams.push(b);
+      else this.normalBeams.push(b);
+    }
+
+    // 1. Estocada Voltaica 3D de Jayce: Cono Mach esculpido (GLSL Fresnel + Mach Waves) + doble hélice eléctrica + 3 anillos supersónicos
+    this.syncPool(this.jayceThrustPool, this.jayceThrustBeams.length, () => {
+      const grp = new THREE.Group();
+      const coneMat = this.trackMat(createJayceThrustMaterial());
+      const cone = new THREE.Mesh(this.jayceMachConeGeo, coneMat);
+
+      const coreMat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0xf4fbff,
+          transparent: true,
+          opacity: 0.96,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      const coreCone = new THREE.Mesh(this.jayceMachConeGeo, coreMat);
+      coreCone.scale.set(1.02, 0.34, 0.34);
+
+      const helixMatA = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0x93d5ff,
+          transparent: true,
+          opacity: 0.95,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      const helixMatB = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0xf6d38b,
+          transparent: true,
+          opacity: 0.85,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      const helixA = new THREE.Mesh(this.jayceThrustHelixA, helixMatA);
+      const helixB = new THREE.Mesh(this.jayceThrustHelixB, helixMatB);
+
+      const ringMat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0xbfe8ff,
+          transparent: true,
+          opacity: 0.85,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      const rings: THREE.Mesh[] = [];
+      for (let r = 0; r < 3; r++) {
+        const ring = new THREE.Mesh(this.jayceShockRingGeo, ringMat);
+        ring.rotation.y = Math.PI * 0.5;
+        ring.position.x = -0.32 + r * 0.34;
+        rings.push(ring);
+        grp.add(ring);
+      }
+
+      const tipFlare = new THREE.Sprite(
+        this.trackMat(
+          new THREE.SpriteMaterial({
+            map: this.glowTex,
+            color: 0xd8f3ff,
+            transparent: true,
+            opacity: 0.95,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
+        )
+      );
+      tipFlare.position.x = 0.48;
+      tipFlare.scale.set(0.32, 1.65, 1);
+
+      grp.add(cone, coreCone, helixA, helixB, tipFlare);
+      grp.userData = { coneMat, coreMat, helixA, helixB, helixMatA, helixMatB, rings, ringMat, tipFlare };
+      this.scene.add(grp);
+      return grp;
+    });
+
+    this.jayceThrustBeams.forEach((b, i) => {
+      const grp = this.jayceThrustPool[i];
+      const prog = 1 - b.alpha;
+      const len3d = b.length * WORLD_SCALE * (0.85 + Math.min(1, prog * 2.5) * 0.22);
+      const w3d = Math.max(0.28, b.width * WORLD_SCALE * (0.85 + b.alpha * 0.35));
+      const midX = (b.x + Math.cos(b.angle) * (b.length * 0.5)) * WORLD_SCALE;
+      const midZ = (b.y + Math.sin(b.angle) * (b.length * 0.5)) * WORLD_SCALE;
+
+      grp.position.set(midX, 1.18, midZ);
+      grp.rotation.y = -b.angle;
+      grp.scale.set(len3d, w3d, w3d);
+
+      const coneMat = grp.userData.coneMat as THREE.ShaderMaterial;
+      const coreMat = grp.userData.coreMat as THREE.MeshBasicMaterial;
+      const helixA = grp.userData.helixA as THREE.Mesh;
+      const helixB = grp.userData.helixB as THREE.Mesh;
+      const helixMatA = grp.userData.helixMatA as THREE.MeshBasicMaterial;
+      const helixMatB = grp.userData.helixMatB as THREE.MeshBasicMaterial;
+      const rings = grp.userData.rings as THREE.Mesh[];
+      const ringMat = grp.userData.ringMat as THREE.MeshBasicMaterial;
+      const tipFlare = grp.userData.tipFlare as THREE.Sprite;
+
+      coneMat.uniforms.uTime.value = state.elapsed;
+      coneMat.uniforms.uProgress.value = prog;
+      coneMat.uniforms.uAlpha.value = Math.min(1, b.alpha * 1.35);
+      coneMat.uniforms.uEvolved.value = b.evolved ? 1.0 : 0.0;
+
+      coreMat.opacity = Math.min(1, b.alpha * 1.25);
+      helixA.rotation.x = state.elapsed * 22 + i * 1.7;
+      helixB.rotation.x = -state.elapsed * 19 + i * 2.3;
+      helixMatA.opacity = Math.min(1, b.alpha * 1.2);
+      helixMatB.opacity = (b.evolved ? 0.92 : 0.45) * b.alpha;
+
+      ringMat.opacity = Math.max(0, b.alpha * 0.88);
+      for (let r = 0; r < rings.length; r++) {
+        const ringExpand = 0.65 + prog * (1.2 + r * 0.35);
+        rings[r].position.x = -0.34 + r * 0.32 + prog * 0.16;
+        rings[r].scale.set(ringExpand, ringExpand, 0.45);
+      }
+      (tipFlare.material as THREE.SpriteMaterial).opacity = b.alpha * 0.92;
+    });
+
+    // 2. Arcos de Relámpago Encadenado 3D (Estocada en Cadena / Ascensión Voltaica): cinta cruzada 3D con Vertex Displacement quebrado
+    this.syncPool(this.jayceChainPool, this.jayceChainBeams.length, () => {
+      const grp = new THREE.Group();
+      const arcMat = this.trackMat(createJayceChainLightningMaterial());
+      const arcMesh = new THREE.Mesh(this.jayceChainGeo, arcMat);
+      const secondaryMat = this.trackMat(createJayceChainLightningMaterial());
+      const secondaryArc = new THREE.Mesh(this.jayceChainGeo, secondaryMat);
+      secondaryArc.scale.set(1, 0.7, 0.7);
+      const endBurst = new THREE.Sprite(
+        this.trackMat(
+          new THREE.SpriteMaterial({
+            map: this.glowTex,
+            color: 0x9cdbff,
+            transparent: true,
+            opacity: 0.9,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
+        )
+      );
+      endBurst.position.x = 0.5;
+      grp.add(arcMesh, secondaryArc, endBurst);
+      grp.userData = { arcMat, secondaryMat, endBurst };
+      this.scene.add(grp);
+      return grp;
+    });
+
+    this.jayceChainBeams.forEach((b, i) => {
+      const grp = this.jayceChainPool[i];
+      const len3d = Math.max(0.2, b.length * WORLD_SCALE);
+      const w3d = Math.max(0.24, b.width * WORLD_SCALE * 1.15);
+      const midX = (b.x + Math.cos(b.angle) * (b.length * 0.5)) * WORLD_SCALE;
+      const midZ = (b.y + Math.sin(b.angle) * (b.length * 0.5)) * WORLD_SCALE;
+
+      grp.position.set(midX, 1.16, midZ);
+      grp.rotation.y = -b.angle;
+      grp.scale.set(len3d, w3d, w3d);
+
+      const arcMat = grp.userData.arcMat as THREE.ShaderMaterial;
+      const secondaryMat = grp.userData.secondaryMat as THREE.ShaderMaterial;
+      const endBurst = grp.userData.endBurst as THREE.Sprite;
+
+      arcMat.uniforms.uTime.value = state.elapsed;
+      arcMat.uniforms.uSeed.value = (i + 1) * 3.71;
+      arcMat.uniforms.uAlpha.value = Math.min(1, b.alpha * 1.35);
+      arcMat.uniforms.uEvolved.value = b.evolved ? 1.0 : 0.0;
+
+      secondaryMat.uniforms.uTime.value = state.elapsed * 1.15;
+      secondaryMat.uniforms.uSeed.value = (i + 1) * 9.17 + 4.2;
+      secondaryMat.uniforms.uAlpha.value = Math.min(1, b.alpha * 1.1) * 0.72;
+      secondaryMat.uniforms.uEvolved.value = b.evolved ? 1.0 : 0.0;
+
+      const invX = 1 / Math.max(0.25, len3d);
+      const invY = 1 / Math.max(0.25, w3d);
+      const burstS = (0.95 + (1 - b.alpha) * 0.7) * b.alpha;
+      endBurst.scale.set(burstS * invX, burstS * invY, 1);
+      (endBurst.material as THREE.SpriteMaterial).opacity = b.alpha * 0.92;
+    });
+
+    // 3. Haces estándar (Lyra, etc.)
+    this.syncPool(this.beamPool, this.normalBeams.length, () => {
       const grp = new THREE.Group();
       const outer = new THREE.Mesh(
         this.beamCylGeo,
@@ -861,7 +1380,7 @@ export class VfxPools3D {
       return grp;
     });
 
-    state.beams.forEach((b, i) => {
+    this.normalBeams.forEach((b, i) => {
       const grp = this.beamPool[i];
       const len3d = b.length * WORLD_SCALE;
       const w3d = b.width * WORLD_SCALE * 0.72 * b.alpha;
@@ -917,16 +1436,20 @@ export class VfxPools3D {
     });
   }
 
-  private syncGems(state: RenderState3D): void {
-    const count = Math.min(state.gems.length, 256);
-    this.gemShardIM.count = count;
-    this.gemGlowIM.count = count;
+  private syncGems(state: RenderState3D, frustum?: THREE.Frustum): void {
+    const rawCount = Math.min(state.gems.length, 256);
+    let visibleCount = 0;
     let ringCount = 0;
 
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < rawCount; i++) {
       const g = state.gems[i];
       const gx = g.x * WORLD_SCALE;
       const gz = g.y * WORLD_SCALE;
+      if (frustum) {
+        this.cullSphere.center.set(gx, 0.5, gz);
+        this.cullSphere.radius = 1.25;
+        if (!frustum.intersectsSphere(this.cullSphere)) continue;
+      }
       const bob = Math.sin(state.elapsed * 4.5 + i * 0.9) * 0.1;
       const isLarge = g.tier === 'large';
       const isMed = g.tier === 'med';
@@ -937,9 +1460,9 @@ export class VfxPools3D {
       this.instDummy.rotation.set(0, state.elapsed * 2.8 + i, 0);
       this.instDummy.scale.set(0.75 * baseScale, 1.65 * baseScale, 0.75 * baseScale);
       this.instDummy.updateMatrix();
-      this.gemShardIM.setMatrixAt(i, this.instDummy.matrix);
+      this.gemShardIM.setMatrixAt(visibleCount, this.instDummy.matrix);
       this.instColor.setHex(isLarge ? 0xffd46b : isMed ? 0x7cf7e4 : 0x52e0c4);
-      this.gemShardIM.setColorAt(i, this.instColor);
+      this.gemShardIM.setColorAt(visibleCount, this.instColor);
 
       // Ground glow pool
       const glowScale = isLarge ? 1.35 : isMed ? 1.05 : 0.8;
@@ -947,8 +1470,9 @@ export class VfxPools3D {
       this.instDummy.rotation.set(0, 0, 0);
       this.instDummy.scale.set(glowScale, 1, glowScale);
       this.instDummy.updateMatrix();
-      this.gemGlowIM.setMatrixAt(i, this.instDummy.matrix);
-      this.gemGlowIM.setColorAt(i, this.instColor);
+      this.gemGlowIM.setMatrixAt(visibleCount, this.instDummy.matrix);
+      this.gemGlowIM.setColorAt(visibleCount, this.instColor);
+      visibleCount++;
 
       // Orbiting halo ring for med & large gems
       if (!isLarge && !isMed) continue;
@@ -961,8 +1485,10 @@ export class VfxPools3D {
       ringCount++;
     }
 
+    this.gemShardIM.count = visibleCount;
+    this.gemGlowIM.count = visibleCount;
     this.gemRingIM.count = ringCount;
-    if (count > 0) {
+    if (visibleCount > 0) {
       this.gemShardIM.instanceMatrix.needsUpdate = true;
       if (this.gemShardIM.instanceColor) this.gemShardIM.instanceColor.needsUpdate = true;
       this.gemGlowIM.instanceMatrix.needsUpdate = true;
@@ -1363,149 +1889,134 @@ export class VfxPools3D {
     });
   }
 
+  private createRitualPillarGroup(): THREE.Group {
+    const grp = new THREE.Group();
+
+    // Obelisco gótico alto con brasero ritual en la cima (geometrías compartidas cuantizadas)
+    const base = new THREE.Mesh(this.ritualPillarGeoBase, this.materials.obsidian);
+    base.position.y = 0.17;
+    base.castShadow = true;
+
+    const shaft = new THREE.Mesh(this.ritualPillarGeoShaft, this.materials.slateStone);
+    shaft.position.y = 1.5;
+    shaft.castShadow = true;
+
+    const crownBowl = new THREE.Mesh(this.ritualPillarGeoBowl, this.materials.obsidian);
+    crownBowl.position.y = 2.78;
+
+    const crownRim = new THREE.Mesh(this.ritualPillarGeoRim, this.materials.bronze);
+    crownRim.rotation.x = Math.PI * 0.5;
+    crownRim.position.y = 2.94;
+
+    const crystalMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: 0x34d399,
+        emissiveIntensity: 0.7,
+        roughness: 0.2,
+        metalness: 0.3,
+      })
+    );
+    const crystal = new THREE.Mesh(this.ritualPillarGeoCrystal, crystalMat);
+    crystal.position.y = 3.45;
+
+    const flameMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        map: this.flameWispTex,
+        color: 0x34d399,
+        transparent: true,
+        opacity: 0.0,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    const flameA = new THREE.Mesh(this.ritualPillarGeoFlame, flameMat);
+    flameA.position.y = 3.75;
+    const flameB = new THREE.Mesh(this.ritualPillarGeoFlame, flameMat);
+    flameB.position.y = 3.75;
+    flameB.rotation.y = Math.PI * 0.5;
+
+    const glowMat = this.trackMat(
+      new THREE.SpriteMaterial({
+        map: this.glowTex,
+        color: 0x34d399,
+        transparent: true,
+        opacity: 0.38,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    const glowSprite = new THREE.Sprite(glowMat);
+    glowSprite.position.y = 3.5;
+    glowSprite.scale.set(2.4, 2.4, 1);
+
+    const ringMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x34d399,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.8,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    const outerRing = new THREE.Mesh(this.altarRingGeo, ringMat);
+    outerRing.rotation.x = -Math.PI * 0.5;
+    outerRing.position.y = 0.05;
+
+    const discMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x34d399,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.16,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    const progDisc = new THREE.Mesh(this.altarDiscGeo, discMat);
+    progDisc.rotation.x = -Math.PI * 0.5;
+    progDisc.position.y = 0.04;
+
+    const tetherMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x34d399,
+        transparent: true,
+        opacity: 0.0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    const tether = new THREE.Mesh(this.ritualPillarGeoTether, tetherMat);
+    tether.visible = false;
+
+    grp.add(base, shaft, crownBowl, crownRim, crystal, flameA, flameB, glowSprite, outerRing, progDisc, tether);
+    grp.userData = {
+      crystal,
+      crystalMat,
+      flameA,
+      flameB,
+      flameMat,
+      glowSprite,
+      glowMat,
+      outerRing,
+      ringMat,
+      progDisc,
+      discMat,
+      tether,
+      tetherMat,
+    };
+    this.scene.add(grp);
+    return grp;
+  }
+
   private syncRitualPillars(state: RenderState3D): void {
     const colorMap = { green: 0x34d399, purple: 0xa855f7, red: 0xe11d48 } as const;
 
-    this.syncPool(this.ritualPillarPool, state.ritualPillars.length, () => {
-      const grp = new THREE.Group();
-
-      // Obelisco gótico alto con brasero ritual en la cima
-      const base = new THREE.Mesh(
-        this.trackGeo(new THREE.CylinderGeometry(0.68, 0.88, 0.34, 6)),
-        this.materials.obsidian
-      );
-      base.position.y = 0.17;
-      base.castShadow = true;
-
-      const shaft = new THREE.Mesh(
-        this.trackGeo(new THREE.CylinderGeometry(0.36, 0.5, 2.35, 6)),
-        this.materials.slateStone
-      );
-      shaft.position.y = 1.5;
-      shaft.castShadow = true;
-
-      const crownBowl = new THREE.Mesh(
-        this.trackGeo(new THREE.CylinderGeometry(0.56, 0.34, 0.32, 8)),
-        this.materials.obsidian
-      );
-      crownBowl.position.y = 2.78;
-
-      const crownRim = new THREE.Mesh(
-        this.trackGeo(new THREE.TorusGeometry(0.54, 0.04, 8, 20)),
-        this.materials.bronze
-      );
-      crownRim.rotation.x = Math.PI * 0.5;
-      crownRim.position.y = 2.94;
-
-      // Cristal y llama mística coloreada en la cima
-      const crystalMat = this.trackMat(
-        new THREE.MeshStandardMaterial({
-          color: 0xffffff,
-          emissive: 0x34d399,
-          emissiveIntensity: 0.7,
-          roughness: 0.2,
-          metalness: 0.3,
-        })
-      );
-      const crystal = new THREE.Mesh(this.trackGeo(new THREE.OctahedronGeometry(0.32, 0)), crystalMat);
-      crystal.position.y = 3.45;
-
-      const flameMat = this.trackMat(
-        new THREE.MeshBasicMaterial({
-          map: this.flameWispTex,
-          color: 0x34d399,
-          transparent: true,
-          opacity: 0.0,
-          blending: THREE.AdditiveBlending,
-          side: THREE.DoubleSide,
-          depthWrite: false,
-        })
-      );
-      const flameGeo = this.trackGeo(new THREE.PlaneGeometry(1.15, 2.2));
-      const flameA = new THREE.Mesh(flameGeo, flameMat);
-      flameA.position.y = 3.75;
-      const flameB = new THREE.Mesh(flameGeo, flameMat);
-      flameB.position.y = 3.75;
-      flameB.rotation.y = Math.PI * 0.5;
-
-      const glowMat = this.trackMat(
-        new THREE.SpriteMaterial({
-          map: this.glowTex,
-          color: 0x34d399,
-          transparent: true,
-          opacity: 0.38,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        })
-      );
-      const glowSprite = new THREE.Sprite(glowMat);
-      glowSprite.position.y = 3.5;
-      glowSprite.scale.set(2.4, 2.4, 1);
-
-      // Sello y anillo en el suelo
-      const ringMat = this.trackMat(
-        new THREE.MeshBasicMaterial({
-          color: 0x34d399,
-          side: THREE.DoubleSide,
-          transparent: true,
-          opacity: 0.8,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        })
-      );
-      const outerRing = new THREE.Mesh(this.altarRingGeo, ringMat);
-      outerRing.rotation.x = -Math.PI * 0.5;
-      outerRing.position.y = 0.05;
-
-      const discMat = this.trackMat(
-        new THREE.MeshBasicMaterial({
-          color: 0x34d399,
-          side: THREE.DoubleSide,
-          transparent: true,
-          opacity: 0.16,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        })
-      );
-      const progDisc = new THREE.Mesh(this.altarDiscGeo, discMat);
-      progDisc.rotation.x = -Math.PI * 0.5;
-      progDisc.position.y = 0.04;
-
-      // Haz de enlace energético hacia el centro del Portal al encenderse
-      const tetherMat = this.trackMat(
-        new THREE.MeshBasicMaterial({
-          color: 0x34d399,
-          transparent: true,
-          opacity: 0.0,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        })
-      );
-      const tether = new THREE.Mesh(
-        this.trackGeo(new THREE.CylinderGeometry(0.07, 0.07, 1, 8, 1, true)),
-        tetherMat
-      );
-      tether.visible = false;
-
-      grp.add(base, shaft, crownBowl, crownRim, crystal, flameA, flameB, glowSprite, outerRing, progDisc, tether);
-      grp.userData = {
-        crystal,
-        crystalMat,
-        flameA,
-        flameB,
-        flameMat,
-        glowSprite,
-        glowMat,
-        outerRing,
-        ringMat,
-        progDisc,
-        discMat,
-        tether,
-        tetherMat,
-      };
-      this.scene.add(grp);
-      return grp;
-    });
+    this.syncPool(this.ritualPillarPool, state.ritualPillars.length, () =>
+      this.createRitualPillarGroup()
+    );
 
     state.ritualPillars.forEach((rp, i) => {
       const grp = this.ritualPillarPool[i];
@@ -1564,31 +2075,28 @@ export class VfxPools3D {
   }
 
   private buildBossPortalGroup(): THREE.Group {
-    // Portal Místico Prendido Fuego (Arco Gótico + Vórtice + Corona de Llamas 3D)
+    // Portal Místico Prendido Fuego (Draw Call Batching + Trim Sheet + Light Baking + InstancedMesh de llamas)
     const grp = new THREE.Group();
 
-    // Pilares laterales del arco
-    const pillarGeo = this.trackGeo(new THREE.BoxGeometry(0.62, 3.4, 0.72));
-    const leftPillar = new THREE.Mesh(pillarGeo, this.materials.obsidian);
-    leftPillar.position.set(-1.65, 1.7, 0);
-    const rightPillar = new THREE.Mesh(pillarGeo, this.materials.obsidian);
-    rightPillar.position.set(1.65, 1.7, 0);
+    // Fusionar los 2 pilares + arco de obsidiana + ribete de bronce en 1 solo mesh con Trim Sheet PBR + AO horneado
+    const leftPillar = remapUvToTrimBand(new THREE.BoxGeometry(0.62, 3.4, 0.72), 0, 4);
+    leftPillar.translate(-1.65, 1.7, 0);
+    const rightPillar = remapUvToTrimBand(new THREE.BoxGeometry(0.62, 3.4, 0.72), 0, 4);
+    rightPillar.translate(1.65, 1.7, 0);
+    const archStone = remapUvToTrimBand(new THREE.TorusGeometry(1.65, 0.34, 10, 24, Math.PI), 2, 4);
+    archStone.translate(0, 3.35, 0);
+    const archTrim = remapUvToTrimBand(new THREE.TorusGeometry(1.62, 0.08, 8, 24, Math.PI), 1, 4);
+    archTrim.translate(0, 3.35, 0.24);
 
-    // Arco superior de obsidiana y ribete de bronce ardiente
-    const archStone = new THREE.Mesh(
-      this.trackGeo(new THREE.TorusGeometry(1.65, 0.34, 10, 28, Math.PI)),
-      this.materials.obsidian
-    );
-    archStone.position.set(0, 3.35, 0);
-
-    const archTrim = new THREE.Mesh(
-      this.trackGeo(new THREE.TorusGeometry(1.62, 0.08, 8, 28, Math.PI)),
-      this.materials.goldGlow
-    );
-    archTrim.position.set(0, 3.35, 0.24);
+    const archBatchedGeo = mergeBatchedGeometries([leftPillar, rightPillar, archStone, archTrim]);
+    bakeVerticalLightAO(archBatchedGeo, 0.0, 5.2, 0.62, 1.05, 0xffffff);
+    this.ownedGeometries.push(archBatchedGeo);
+    const archMesh = new THREE.Mesh(archBatchedGeo, this.materials.gothicTrim);
+    archMesh.matrixAutoUpdate = false;
+    archMesh.updateMatrix();
 
     const keystone = new THREE.Mesh(
-      this.trackGeo(new THREE.OctahedronGeometry(0.42, 0)),
+      this.trackGeo(quantizeGeometry(new THREE.OctahedronGeometry(0.42, 0))),
       this.materials.crimsonGlow
     );
     keystone.position.set(0, 5.05, 0.14);
@@ -1605,7 +2113,7 @@ export class VfxPools3D {
         depthWrite: false,
       })
     );
-    const vortexDisc = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(3.2, 4.4)), vortexMat);
+    const vortexDisc = new THREE.Mesh(this.trackGeo(quantizeGeometry(new THREE.PlaneGeometry(3.2, 4.4))), vortexMat);
     vortexDisc.position.set(0, 2.35, 0);
 
     const darkCoreMat = this.trackMat(
@@ -1616,35 +2124,44 @@ export class VfxPools3D {
         side: THREE.DoubleSide,
       })
     );
-    const darkCore = new THREE.Mesh(this.trackGeo(new THREE.CircleGeometry(1.45, 24)), darkCoreMat);
+    const darkCore = new THREE.Mesh(this.trackGeo(quantizeGeometry(new THREE.CircleGeometry(1.45, 24))), darkCoreMat);
     darkCore.scale.set(1.0, 1.45, 1);
     darkCore.position.set(0, 2.25, -0.04);
 
-    // Corona de 12 lenguas de fuego místico lamiendo todo el arco del portal
-    const flames: THREE.Mesh[] = [];
-    const flameGeo = this.trackGeo(new THREE.PlaneGeometry(1.15, 2.05));
+    // Corona de 12 lenguas de fuego místico agrupadas en 1 solo InstancedMesh (12 draw calls -> 1)
+    const flameGeo = this.trackGeo(quantizeGeometry(new THREE.PlaneGeometry(1.15, 2.05)));
+    const flameMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        map: this.flameWispTex,
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.88,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    const flameIM = new THREE.InstancedMesh(flameGeo, flameMat, 12);
     const fireColors = [0xff6b1a, 0xff3b1f, 0xfde68a, 0xa855f7];
+    this.portalFlameMeta.length = 0;
     for (let f = 0; f < 12; f++) {
-      const fMat = this.trackMat(
-        new THREE.MeshBasicMaterial({
-          map: this.flameWispTex,
-          color: fireColors[f % fireColors.length],
-          transparent: true,
-          opacity: 0.88,
-          blending: THREE.AdditiveBlending,
-          side: THREE.DoubleSide,
-          depthWrite: false,
-        })
-      );
-      const fm = new THREE.Mesh(flameGeo, fMat);
       const ang = (Math.PI * f) / 11;
       const fx = Math.cos(ang) * 1.85;
       const fy = f === 0 || f === 11 ? 1.2 : 2.8 + Math.sin(ang) * 2.15;
-      fm.position.set(fx, fy, (f % 2 === 0 ? 1 : -1) * 0.22);
-      fm.rotation.y = (f % 3 - 1) * 0.35;
-      flames.push(fm);
-      grp.add(fm);
+      const fz = (f % 2 === 0 ? 1 : -1) * 0.22;
+      const rotY = ((f % 3) - 1) * 0.35;
+      this.portalFlameMeta.push({ x: fx, y: fy, z: fz, rotY });
+      this.instDummy.position.set(fx, fy, fz);
+      this.instDummy.rotation.set(0, rotY, 0);
+      this.instDummy.scale.set(1, 1, 1);
+      this.instDummy.updateMatrix();
+      flameIM.setMatrixAt(f, this.instDummy.matrix);
+      this.instColor.setHex(fireColors[f % fireColors.length]);
+      flameIM.setColorAt(f, this.instColor);
     }
+    flameIM.instanceMatrix.needsUpdate = true;
+    if (flameIM.instanceColor) flameIM.instanceColor.needsUpdate = true;
+    flameIM.computeBoundingSphere();
 
     // Sello ardiente en el suelo del portal
     const floorRingMat = this.trackMat(
@@ -1658,15 +2175,12 @@ export class VfxPools3D {
         depthWrite: false,
       })
     );
-    const floorSeal = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(4.6, 4.6)), floorRingMat);
+    const floorSeal = new THREE.Mesh(this.trackGeo(quantizeGeometry(new THREE.PlaneGeometry(4.6, 4.6))), floorRingMat);
     floorSeal.rotation.x = -Math.PI * 0.5;
     floorSeal.position.y = 0.05;
 
-    const portalLight = new THREE.PointLight(0xff6b1a, 28, 16, 2);
-    portalLight.position.set(0, 2.6, 1.2);
-
-    grp.add(leftPillar, rightPillar, archStone, archTrim, keystone, darkCore, vortexDisc, floorSeal, portalLight);
-    grp.userData = { vortexDisc, keystone, flames, floorSeal, portalLight };
+    grp.add(archMesh, keystone, darkCore, vortexDisc, flameIM, floorSeal);
+    grp.userData = { vortexDisc, keystone, flameIM, floorSeal };
     return grp;
   }
 
@@ -1674,25 +2188,37 @@ export class VfxPools3D {
     const portal = state.bossPortal;
     if (!portal) {
       this.bossPortalGroup.visible = false;
+      this.portalLight.intensity = 0;
       return;
     }
     this.bossPortalGroup.visible = true;
     const t = state.elapsed;
     const op = Math.max(0.05, portal.openProgress);
-    this.bossPortalGroup.position.set(portal.x * WORLD_SCALE, 0, portal.y * WORLD_SCALE);
+    const px = portal.x * WORLD_SCALE;
+    const pz = portal.y * WORLD_SCALE;
+    this.bossPortalGroup.position.set(px, 0, pz);
     this.bossPortalGroup.scale.set(op, op, op);
 
     const ud = this.bossPortalGroup.userData;
     (ud.vortexDisc as THREE.Mesh).rotation.z = t * 1.9;
     (ud.keystone as THREE.Mesh).rotation.y = t * 3.0;
     (ud.floorSeal as THREE.Mesh).rotation.z = -t * 1.1;
-    (ud.portalLight as THREE.PointLight).intensity = (24 + Math.sin(t * 16) * 5.5) * op;
 
-    const flames = ud.flames as THREE.Mesh[];
-    for (let i = 0; i < flames.length; i++) {
+    this.portalLight.position.set(px, 2.6 * op, pz + 1.2 * op);
+    this.portalLight.intensity = (24 + Math.sin(t * 16) * 5.5) * op;
+
+    const flameIM = ud.flameIM as THREE.InstancedMesh;
+    for (let i = 0; i < this.portalFlameMeta.length; i++) {
+      const m = this.portalFlameMeta[i];
       const s = 0.88 + Math.sin(t * 13 + i * 1.4) * 0.24;
-      flames[i].scale.set(s, 0.92 + Math.cos(t * 15 + i) * 0.28, 1);
+      const sy = 0.92 + Math.cos(t * 15 + i) * 0.28;
+      this.instDummy.position.set(m.x, m.y, m.z);
+      this.instDummy.rotation.set(0, m.rotY, 0);
+      this.instDummy.scale.set(s, sy, 1);
+      this.instDummy.updateMatrix();
+      flameIM.setMatrixAt(i, this.instDummy.matrix);
     }
+    flameIM.instanceMatrix.needsUpdate = true;
   }
 
   private buildBossArenaRingGroup(): THREE.Group {
@@ -1753,6 +2279,7 @@ export class VfxPools3D {
       this.ultScytheGroup.visible = false;
       this.ultAtomicGroup.visible = false;
       this.ultDimensionGroup.visible = false;
+      this.ultJayceGroup.visible = false;
       this.ultAlchemyMesh.visible = false;
       return;
     }
@@ -1763,7 +2290,9 @@ export class VfxPools3D {
           ? 0xe63c3e
           : ult.characterId === 'tsuki'
             ? 0xdce4f2
-            : 0xfde68a;
+            : ult.characterId === 'jayce'
+              ? 0x60c2ff
+              : 0xfde68a;
     const auraAlpha = !ult.detonated ? Math.sin(Math.min(1, ult.progress / 0.44) * Math.PI) : Math.max(0, 1 - (ult.progress - 0.44) / 0.24);
     this.ultAuraGroup.visible = auraAlpha > 0.02;
     if (this.ultAuraGroup.visible) {
@@ -1980,6 +2509,78 @@ export class VfxPools3D {
         }
       }
     }
+
+    // Jayce — Excelsior (Juicio del Único): Sello Ateniense de Tormenta + Vórtice ascendente + Cúpula Fresnel de Relámpagos 3D
+    this.ultJayceGroup.visible = ult.characterId === 'jayce' && ult.progress > 0.01 && ult.progress < 0.98;
+    if (this.ultJayceGroup.visible) {
+      const sealMesh = this.ultJayceGroup.userData.sealMesh as THREE.Mesh;
+      const sealMat = this.ultJayceGroup.userData.sealMat as THREE.ShaderMaterial;
+      const stormDome = this.ultJayceGroup.userData.stormDome as THREE.Mesh;
+      const stormDomeMat = this.ultJayceGroup.userData.stormDomeMat as THREE.ShaderMaterial;
+      const stormVortex = this.ultJayceGroup.userData.stormVortex as THREE.Mesh;
+      const stormVortexMat = this.ultJayceGroup.userData.stormVortexMat as THREE.ShaderMaterial;
+      const orbitalRingA = this.ultJayceGroup.userData.orbitalRingA as THREE.Mesh;
+      const orbitalRingB = this.ultJayceGroup.userData.orbitalRingB as THREE.Mesh;
+
+      this.ultJayceGroup.position.set(px, 0, pz);
+
+      if (!ult.detonated) {
+        const chargeT = Math.min(1, ult.progress / 0.42);
+        const ease = 1 - Math.pow(1 - chargeT, 2.2);
+        sealMesh.visible = true;
+        stormVortex.visible = true;
+        stormDome.visible = false;
+        orbitalRingA.visible = true;
+        orbitalRingB.visible = true;
+
+        const sealScale = 2.6 + ease * 4.8;
+        sealMesh.scale.set(sealScale, sealScale, 1);
+        sealMat.uniforms.uTime.value = state.elapsed;
+        sealMat.uniforms.uAlpha.value = Math.min(1, chargeT * 1.4) * 0.92;
+        sealMat.uniforms.uCharge.value = chargeT;
+
+        stormVortex.position.y = 1.4 + ease * 0.6;
+        stormVortex.rotation.y = state.elapsed * 7.2;
+        stormVortex.scale.set(1.3 + ease * 1.4, 1.4 + ease * 2.2, 1.3 + ease * 1.4);
+        stormVortexMat.uniforms.uTime.value = state.elapsed * 1.8;
+        stormVortexMat.uniforms.uProgress.value = 0.42;
+        stormVortexMat.uniforms.uAlpha.value = Math.sin(chargeT * Math.PI * 0.9) * 0.85;
+        stormVortexMat.uniforms.uEvolved.value = 1.0;
+
+        orbitalRingA.position.y = 1.5 + ease * 0.9;
+        orbitalRingA.rotation.set(0.45 + state.elapsed * 3.1, state.elapsed * 4.2, 0.25);
+        orbitalRingA.scale.setScalar(0.9 + ease * 1.15);
+        orbitalRingB.position.y = 1.5 + ease * 0.9;
+        orbitalRingB.rotation.set(-0.55 - state.elapsed * 2.8, -state.elapsed * 3.7, 0.4);
+        orbitalRingB.scale.setScalar(0.75 + ease * 0.95);
+      } else {
+        const postP = Math.max(0, Math.min(1, (ult.progress - 0.42) / 0.56));
+        const ease = 1 - Math.pow(1 - postP, 2.4);
+        const fade = postP > 0.45 ? Math.max(0, 1 - (postP - 0.45) / 0.55) : 1;
+
+        sealMesh.visible = fade > 0.02;
+        sealMesh.scale.set(7.4 + ease * 8.5, 7.4 + ease * 8.5, 1);
+        sealMat.uniforms.uTime.value = state.elapsed;
+        sealMat.uniforms.uAlpha.value = fade * 0.72;
+        sealMat.uniforms.uCharge.value = 1.0;
+
+        stormVortex.visible = false;
+        stormDome.visible = fade > 0.02;
+        const domeR = 1.6 + ease * 14.5;
+        stormDome.scale.set(domeR, domeR * 0.46, domeR);
+        stormDomeMat.uniforms.uTime.value = state.elapsed;
+        stormDomeMat.uniforms.uAlpha.value = fade * 0.85;
+
+        orbitalRingA.visible = fade > 0.02;
+        orbitalRingB.visible = fade > 0.02;
+        orbitalRingA.position.y = 0.65 + ease * 1.2;
+        orbitalRingA.rotation.set(Math.PI * 0.5 + 0.14, state.elapsed * 2.4, 0);
+        orbitalRingA.scale.setScalar(2.0 + ease * 9.5);
+        orbitalRingB.position.y = 1.15 + ease * 1.8;
+        orbitalRingB.rotation.set(Math.PI * 0.5 - 0.16, -state.elapsed * 2.9, 0);
+        orbitalRingB.scale.setScalar(1.4 + ease * 7.2);
+      }
+    }
   }
 
   private syncHeavenlyScythes(state: RenderState3D): void {
@@ -2121,7 +2722,55 @@ export class VfxPools3D {
   }
 
   private syncShockwaves(state: RenderState3D): void {
-    this.syncPool(this.wavePool, state.shockwaves.length, () => {
+    this.normalWaves.length = 0;
+    this.jaycePulseWaves.length = 0;
+    for (let i = 0; i < state.shockwaves.length; i++) {
+      const w = state.shockwaves[i];
+      if (w.style === 'jayce_pulse') this.jaycePulseWaves.push(w);
+      else this.normalWaves.push(w);
+    }
+
+    // 1. Pulso Eléctrico 3D de Jayce (shader GLSL de venas voltaicas + anillo torus 3D elevado)
+    this.syncPool(this.jaycePulsePool, this.jaycePulseWaves.length, () => {
+      const grp = new THREE.Group();
+      const discMat = this.trackMat(createJayceElectricShockwaveMaterial());
+      const disc = new THREE.Mesh(this.waveGeo, discMat);
+      disc.rotation.x = -Math.PI * 0.5;
+      const torusMat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0xbfe8ff,
+          transparent: true,
+          opacity: 0.9,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      const torus = new THREE.Mesh(this.trackGeo(new THREE.TorusGeometry(0.86, 0.022, 8, 36)), torusMat);
+      torus.rotation.x = Math.PI * 0.5;
+      torus.position.y = 0.36;
+      grp.add(disc, torus);
+      grp.userData = { discMat, torus, torusMat };
+      this.scene.add(grp);
+      return grp;
+    });
+
+    this.jaycePulseWaves.forEach((w, i) => {
+      const grp = this.jaycePulsePool[i];
+      const discMat = grp.userData.discMat as THREE.ShaderMaterial;
+      const torus = grp.userData.torus as THREE.Mesh;
+      const torusMat = grp.userData.torusMat as THREE.MeshBasicMaterial;
+      grp.position.set(w.x * WORLD_SCALE, 0.14, w.y * WORLD_SCALE);
+      const r = Math.max(0.25, w.radius * WORLD_SCALE);
+      grp.scale.set(r, 1, r);
+      discMat.uniforms.uTime.value = state.elapsed + i * 0.37;
+      discMat.uniforms.uAlpha.value = Math.max(0, Math.min(1, w.alpha * 1.25));
+      torus.position.y = 0.22 + (1 - w.alpha) * 0.42;
+      torus.rotation.z = state.elapsed * 3.5;
+      torusMat.opacity = Math.max(0, w.alpha * 0.85);
+    });
+
+    // 2. Ondas expansivas estándar
+    this.syncPool(this.wavePool, this.normalWaves.length, () => {
       const m = new THREE.Mesh(
         this.waveGeo,
         this.trackMat(
@@ -2140,7 +2789,7 @@ export class VfxPools3D {
       this.scene.add(m);
       return m;
     });
-    state.shockwaves.forEach((w, i) => {
+    this.normalWaves.forEach((w, i) => {
       const m = this.wavePool[i];
       m.position.set(w.x * WORLD_SCALE, 0.14, w.y * WORLD_SCALE);
       const r = Math.max(0.2, w.radius * WORLD_SCALE);
@@ -3218,6 +3867,125 @@ export class VfxPools3D {
     }
   }
 
+  /** Grupo 3D de la Ultimate "Excelsior" de Jayce: Sello Ateniense + Vórtice de carga + Cúpula Fresnel de Tormenta */
+  private createJayceExcelsiorGroup(): THREE.Group {
+    const grp = new THREE.Group();
+    const sealMat = this.trackMat(createJayceAthenianSealMaterial());
+    const sealMesh = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(2.0, 2.0)), sealMat);
+    sealMesh.rotation.x = -Math.PI * 0.5;
+    sealMesh.position.y = 0.07;
+
+    const stormDomeMat = this.trackMat(createJayceStormDomeMaterial());
+    const stormDome = new THREE.Mesh(
+      this.trackGeo(new THREE.SphereGeometry(1.0, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.5)),
+      stormDomeMat
+    );
+    stormDome.position.y = 0.08;
+
+    const stormVortexMat = this.trackMat(createJayceSlashMaterial());
+    const stormVortex = new THREE.Mesh(this.jayceVortexGeo, stormVortexMat);
+
+    const ringGeo = this.trackGeo(new THREE.TorusGeometry(1.0, 0.025, 8, 40));
+    const orbitalRingA = new THREE.Mesh(
+      ringGeo,
+      this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0x9cdbff,
+          transparent: true,
+          opacity: 0.88,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      )
+    );
+    const orbitalRingB = new THREE.Mesh(
+      ringGeo,
+      this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0xf6d38b,
+          transparent: true,
+          opacity: 0.75,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      )
+    );
+
+    grp.add(sealMesh, stormDome, stormVortex, orbitalRingA, orbitalRingB);
+    grp.userData = {
+      sealMesh,
+      sealMat,
+      stormDome,
+      stormDomeMat,
+      stormVortex,
+      stormVortexMat,
+      orbitalRingA,
+      orbitalRingB,
+    };
+    return grp;
+  }
+
+  /** Aura Volumétrica 3D de Ascensión Voltaica / Sobrecarga Soberana alrededor de Jayce */
+  private createJayceVoltAuraGroup(): THREE.Group {
+    const grp = new THREE.Group();
+
+    // 1. Sello ateniense eléctrico en el suelo
+    const sealMat = this.trackMat(createJayceAthenianSealMaterial());
+    const groundSeal = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(2.35, 2.35)), sealMat);
+    groundSeal.rotation.x = -Math.PI * 0.5;
+    groundSeal.position.y = 0.055;
+
+    // 2. Manto volumétrico de plasma y rayos crepitantes (Fresnel suave, cero bordes poligonales)
+    const shroudMat = this.trackMat(createJayceVoltShroudMaterial());
+    const shroudGeo = this.trackGeo(new THREE.CylinderGeometry(0.92, 0.62, 2.15, 28, 1, true));
+    const shroud = new THREE.Mesh(shroudGeo, shroudMat);
+    shroud.position.y = 1.08;
+
+    // 3. Dos corrientes helicoidales 3D ultra-finas y ahusadas subiendo en espiral alrededor del cuerpo
+    const ribbonMat = this.trackMat(createJayceVoltRibbonMaterial());
+    const ribbonA = new THREE.Mesh(
+      this.trackGeo(createJayceVoltHelixRibbonGeometry(0.68, 1.72, 1.25, 0.085, 0)),
+      ribbonMat
+    );
+    const ribbonB = new THREE.Mesh(
+      this.trackGeo(createJayceVoltHelixRibbonGeometry(0.84, 1.62, 1.15, 0.072, Math.PI)),
+      ribbonMat
+    );
+
+    grp.add(groundSeal, shroud, ribbonA, ribbonB);
+    grp.userData = { sealMat, shroudMat, ribbonMat, ribbonA, ribbonB };
+    return grp;
+  }
+
+  private syncJayceVoltAura(state: RenderState3D, px: number, pz: number): void {
+    const active = state.player.characterId === 'jayce' && state.player.voltBodyActive;
+    if (!active) {
+      this.jayceVoltAuraGroup.visible = false;
+      return;
+    }
+    this.jayceVoltAuraGroup.visible = true;
+    this.jayceVoltAuraGroup.position.set(px, 0, pz);
+    const ud = this.jayceVoltAuraGroup.userData;
+    const sealMat = ud.sealMat as THREE.ShaderMaterial;
+    const shroudMat = ud.shroudMat as THREE.ShaderMaterial;
+    const ribbonMat = ud.ribbonMat as THREE.ShaderMaterial;
+    const ribbonA = ud.ribbonA as THREE.Mesh;
+    const ribbonB = ud.ribbonB as THREE.Mesh;
+
+    const t = state.elapsed;
+    sealMat.uniforms.uTime.value = t * 1.4;
+    sealMat.uniforms.uAlpha.value = 0.56 + Math.sin(t * 12) * 0.1;
+    sealMat.uniforms.uCharge.value = 0.85;
+
+    shroudMat.uniforms.uTime.value = t;
+    shroudMat.uniforms.uAlpha.value = 0.88 + Math.sin(t * 15) * 0.1;
+
+    ribbonMat.uniforms.uTime.value = t;
+    ribbonMat.uniforms.uAlpha.value = 0.92;
+    ribbonA.rotation.y = t * 3.2;
+    ribbonB.rotation.y = -t * 2.5 + 1.1;
+  }
+
   private syncSparks(state: RenderState3D): void {
     const maxSparks = Math.min(state.particles.length, 64);
     this.sparkIM.count = maxSparks;
@@ -3280,6 +4048,15 @@ export class VfxPools3D {
       this.overheadCrescentGeos.ink,
       this.overheadCrescentGeos.edge,
       this.overheadCrescentGeos.crimson,
+      this.jayceCrescentGeo,
+      this.jayceCrescentHelixGeo,
+      this.jayceVortexGeo,
+      this.jayceMachConeGeo,
+      this.jayceThrustHelixA,
+      this.jayceThrustHelixB,
+      this.jayceChainGeo,
+      this.jayceSpearTipGeo,
+      this.jayceShockRingGeo,
     ];
     for (const g of geometries) g.dispose();
     for (const g of this.ownedGeometries) g.dispose();

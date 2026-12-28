@@ -30,7 +30,7 @@ export class SoundEngine {
   private bossFadeRaf: number | null = null;
   // Voces de Ultimate decodificadas directamente en Web Audio API (0ms latencia, 100% fiables)
   private ultVoiceBuffers = new Map<CharacterId, AudioBuffer>();
-  private ultVoiceLoading = new Set<CharacterId>();
+  private ultVoiceLoading = new Map<CharacterId, Promise<AudioBuffer | null>>();
   // Voz cinematográfica del Jefe Final (/audio/sfx/boss_voice.mp3) en HTMLAudioElement para pause/resume exacto
   private bossVoiceAudio: HTMLAudioElement | null = null;
   private bossVoicePausedByGame = false;
@@ -223,7 +223,7 @@ export class SoundEngine {
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume();
     }
-    // Decodificar las 3 voces de Ultimate en Web Audio API apenas se desbloquea el AudioContext
+    // Decodificar las voces de Ultimate en Web Audio API apenas se desbloquea el AudioContext
     this.preloadUltimateVoices();
     if (!this.sfxPreloaded) {
       this.sfxPreloaded = true;
@@ -233,7 +233,7 @@ export class SoundEngine {
 
   private preloadUltimateVoices(): void {
     if (!this.ctx) return;
-    (['vaelen', 'lyra', 'kael'] as const).forEach((hero) => {
+    (['vaelen', 'lyra', 'kael', 'jayce'] as const).forEach((hero) => {
       void this.loadUltimateVoiceBuffer(hero);
     });
   }
@@ -242,25 +242,36 @@ export class SoundEngine {
     if (hero === 'tsuki') return null;
     const existing = this.ultVoiceBuffers.get(hero);
     if (existing) return existing;
-    if (!this.ctx || this.ultVoiceLoading.has(hero)) return null;
-    this.ultVoiceLoading.add(hero);
-    try {
-      for (const ext of ['mp3', 'wav']) {
-        const res = await fetch(`/audio/sfx/ult_${hero}_voice.${ext}?v=7`, { cache: 'no-store' });
-        const ct = res.headers.get('content-type') ?? '';
-        if (!res.ok || ct.includes('text/html')) continue;
-        const arr = await res.arrayBuffer();
-        if (!this.ctx) return null;
-        const decoded = await this.ctx.decodeAudioData(arr);
-        this.ultVoiceBuffers.set(hero, decoded);
-        return decoded;
+    if (!this.ctx) return null;
+    const inFlight = this.ultVoiceLoading.get(hero);
+    if (inFlight) return inFlight;
+
+    const promise = (async (): Promise<AudioBuffer | null> => {
+      const candidates =
+        hero === 'jayce'
+          ? ['/audio/sfx/jayce_excelsior.MP3', '/audio/sfx/jayce_excelsior.mp3', '/audio/sfx/ult_jayce_voice.mp3']
+          : [`/audio/sfx/ult_${hero}_voice.mp3`, `/audio/sfx/ult_${hero}_voice.wav`];
+      for (const baseUrl of candidates) {
+        try {
+          const res = await fetch(`${baseUrl}?v=8`, { cache: 'no-store' });
+          const ct = res.headers.get('content-type') ?? '';
+          if (!res.ok || ct.includes('text/html')) continue;
+          const arr = await res.arrayBuffer();
+          if (!this.ctx) return null;
+          const decoded = await this.ctx.decodeAudioData(arr);
+          this.ultVoiceBuffers.set(hero, decoded);
+          return decoded;
+        } catch {
+          // probar siguiente candidato
+        }
       }
       return null;
-    } catch {
-      return null;
-    } finally {
+    })().finally(() => {
       this.ultVoiceLoading.delete(hero);
-    }
+    });
+
+    this.ultVoiceLoading.set(hero, promise);
+    return promise;
   }
 
   private async preloadCustomSfx(): Promise<void> {
@@ -790,6 +801,16 @@ export class SoundEngine {
     this.swoosh(t, 0.13, 900, 2600, 620, 0.18);
   }
 
+  /** Estocada eléctrica de lanza de Jayce (chasquido voltaico + empuje de aire + armónico de bronce) */
+  public playSpearThrust(evolved = false, isDash = false): void {
+    if (!this.canPlay('spear', isDash ? 75 : 90) || !this.ctx || !this.dryBus || !this.reverbBus) return;
+    const t = this.ctx.currentTime;
+    this.swoosh(t, isDash ? 0.17 : 0.12, this.jitter(680), this.jitter(3600), 420, isDash ? 0.4 : 0.28);
+    this.noiseBurst(t + 0.006, isDash ? 0.095 : 0.06, 'highpass', this.jitter(3400), 1400, 1.8, isDash ? 0.34 : 0.22, true);
+    this.synthTone(t, this.jitter(isDash ? 320 : 240), 58, isDash ? 0.16 : 0.11, 'sawtooth', isDash ? 0.16 : 0.1, false);
+    this.bellTone(t + 0.01, this.jitter(evolved || isDash ? 1680 : 1240, 0.05), 0.18, 0.075);
+  }
+
   /** Relámpago de Runa (3 variantes rotativas + trueno grave en catedral, sin monotonía) */
   public playLightning(): void {
     if (!this.canPlay('lightning', 230) || !this.ctx) return;
@@ -1082,25 +1103,41 @@ export class SoundEngine {
 
   private playUltimateVoice(charId: CharacterId): boolean {
     if (charId === 'tsuki') return false;
-    if (this.muted || this.sfxVolume <= 0.001 || !this.ctx) return false;
+    if (this.muted || this.sfxVolume <= 0.001) return false;
+    if (!this.ctx) this.unlock();
+    if (!this.ctx) return false;
+    if (this.ctx.state === 'suspended') {
+      void this.ctx.resume();
+    }
     const cached = this.ultVoiceBuffers.get(charId);
     if (cached) {
       this.playVoiceBufferNow(cached);
       return true;
     }
-    // Si todavía no había terminado de decodificar, cargarlo y dispararlo al instante
+    // Si todavía no había terminado de decodificar, esperar la carga y dispararlo al instante (con fallback HTMLAudioElement)
     void this.loadUltimateVoiceBuffer(charId).then((buf) => {
-      if (buf) this.playVoiceBufferNow(buf);
+      if (buf) {
+        this.playVoiceBufferNow(buf);
+      } else if (charId === 'jayce' && !this.muted && this.sfxVolume > 0.001) {
+        const a = new Audio('/audio/sfx/jayce_excelsior.MP3?v=8');
+        a.volume = Math.min(1, this.sfxVolume);
+        void a.play().catch(() => {});
+      }
     });
     return true;
   }
 
   /** Sonido cinematográfico especial al iniciar la Ultimate (carga / ascensión del Perihelio) */
   public playUltimateCharge(charId: CharacterId): void {
-    if (!this.canPlay('ult_charge', 400) || !this.ctx) return;
+    if (!this.canPlay('ult_charge', 400)) return;
+    if (!this.ctx) this.unlock();
+    if (!this.ctx) return;
+    if (this.ctx.state === 'suspended') {
+      void this.ctx.resume();
+    }
     this.duckMusic(charId === 'lyra' ? 5400 : 4800, 0.09);
 
-    // Línea de voz limpia del personaje (Vaelen / Lyra / Kael)
+    // Línea de voz limpia del personaje (Vaelen / Lyra / Kael / Jayce)
     const hasVoice = this.playUltimateVoice(charId);
 
     // Si existe un archivo específico del héroe en /audio/sfx/ult_<heroe>_charge.(mp3|ogg|wav), priorizarlo
@@ -1111,7 +1148,8 @@ export class SoundEngine {
 
     const t = this.ctx.currentTime;
     // Truco de "micro-silencio / vacío" de 110ms justo antes del impacto para multiplicar el golpe del Bass Drop
-    const detAt = charId === 'lyra' ? 2.25 : charId === 'vaelen' ? 1.95 : charId === 'tsuki' ? 1.65 : 1.85;
+    const detAt =
+      charId === 'lyra' ? 2.25 : charId === 'vaelen' ? 1.95 : charId === 'tsuki' || charId === 'jayce' ? 1.65 : 1.85;
     if (this.masterGain && !this.muted) {
       const baseMaster = 0.42 * this.sfxVolume;
       const vacStart = t + Math.max(0.4, detAt - 0.13);
@@ -1146,6 +1184,13 @@ export class SoundEngine {
       this.noiseBurst(t + 0.08, 0.38, 'bandpass', 2400, 5200, 4.5, 0.22 * bed, true);
       this.bellTone(t + 0.18, 880.0, 1.4, 0.14 * bed);
       this.bellTone(t + 0.56, 1318.5, 1.2, 0.13 * bed);
+    } else if (charId === 'jayce') {
+      // Jayce — Carga voltaica ateniense: arcos ascendentes + bronce resonante + trueno contenido
+      this.subBassDrop(t, 108, 32, 1.5, 0.38 * bed, 2.2, true);
+      this.noiseBurst(t + 0.05, 1.35, 'highpass', 1800, 5600, 2.8, 0.24 * bed, true);
+      this.bellTone(t + 0.1, 587.33, 1.4, 0.16 * bed);
+      this.bellTone(t + 0.42, 880.0, 1.3, 0.15 * bed);
+      this.bellTone(t + 0.78, 1174.66, 1.1, 0.15 * bed);
     } else {
       // "ALL MATTER DISSOLVES" — Presión alquímica ascendente + efervescencia cristalina
       this.subBassDrop(t, 42, 112, 1.68, 0.42 * bed, 2.3, true);
@@ -1193,6 +1238,16 @@ export class SoundEngine {
       this.swoosh(t + 0.02, 0.34, 420, 4600, 260, 0.5);
       [880.0, 1318.5, 1760.0].forEach((f, idx) => {
         this.bellTone(t + 0.03 + idx * 0.05, f, 1.4, 0.13);
+      });
+    } else if (charId === 'jayce') {
+      // Jayce — Juicio del Único: trueno colosal + 3 impactos de lanza eléctrica + subgrave
+      this.playLightning();
+      this.noiseBurst(t, 0.1, 'highpass', 4600, 1200, 1.0, 0.54, false);
+      this.subBassDrop(t, 132, 24, 2.2, 0.78, 3.2, true);
+      this.darkBraam(t + 0.01, [73.42, 110.0, 146.83, 220.0], 1.85, 0.32);
+      [0.08, 0.22, 0.38].forEach((off, idx) => {
+        this.noiseBurst(t + off, 0.14, 'bandpass', 2400 + idx * 600, 620, 2.0, 0.28, true);
+        this.bellTone(t + off, 587.33 * (1 + idx * 0.25), 1.1, 0.14);
       });
     } else {
       // "ALL MATTER DISSOLVES" — Estallido de cristal alquímico + subgrave + 4 detonaciones en cadena
@@ -1262,6 +1317,62 @@ export class SoundEngine {
     });
 
     this.bellTone(t + 0.05, 146.83, 1.7, 0.18);
+  }
+
+  /** Síntesis procedural Web Audio (0ms latencia, 0 decode) al abrirse el Portal en Llamas del Jefe */
+  public playPortalOpen(): void {
+    if (!this.canPlay('portal_open', 400) || !this.ctx || !this.dryBus || !this.reverbBus) return;
+    const t = this.ctx.currentTime;
+
+    // 1. Subgrave dimensional en Re (D1 -> D2 -> D1)
+    this.synthTone(t, 55, 110, 0.26, 'sine', 0.22, true);
+    this.synthTone(t + 0.18, 110, 36.71, 0.95, 'sine', 0.24, true);
+
+    // 2. Ignición de llamas arcanas (ruido filtrado resonante ascendente)
+    this.noiseBurst(t, 0.78, 'bandpass', 240, 1650, 2.2, 0.2, true);
+    this.noiseBurst(t + 0.12, 0.65, 'lowpass', 920, 180, 1.4, 0.16, true);
+
+    // 3. Acorde litúrgico FM (Re menor / quinta justa en campana de catedral)
+    this.bellTone(t + 0.04, 146.83, 1.85, 0.17);
+    this.bellTone(t + 0.14, 220.0, 1.55, 0.12);
+    this.bellTone(t + 0.24, 293.66, 1.35, 0.09);
+  }
+
+  /** Síntesis procedural Web Audio al cruzar el Portal hacia la Dimensión del Solsticio */
+  public playPortalEnter(): void {
+    if (!this.canPlay('portal_enter', 500) || !this.ctx || !this.dryBus || !this.reverbBus) return;
+    const t = this.ctx.currentTime;
+
+    // Barrido de distorsión espacial con 2 osciladores desafinados + filtro paso-bajo
+    const freqs = [110.0, 111.4, 164.81];
+    for (const f of freqs) {
+      const osc = this.ctx.createOscillator();
+      const lp = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f * 1.4, t);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.55, t + 1.15);
+
+      lp.type = 'lowpass';
+      lp.Q.value = 3.2;
+      lp.frequency.setValueAtTime(1400, t);
+      lp.frequency.exponentialRampToValueAtTime(140, t + 1.1);
+
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.095, t + 0.09);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 1.25);
+
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(this.dryBus);
+      g.connect(this.reverbBus);
+      osc.start(t);
+      osc.stop(t + 1.3);
+    }
+
+    // Golpe de vacío + estela de ceniza en reverb de catedral
+    this.noiseBurst(t, 0.9, 'bandpass', 1900, 190, 2.4, 0.18, true);
+    this.bellTone(t + 0.08, 73.42, 2.2, 0.2);
   }
 
   /** Reliquia / Cofre / Ofrenda en el Santuario */

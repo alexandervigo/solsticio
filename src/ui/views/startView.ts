@@ -1,6 +1,12 @@
 import { CHARACTER_MAP, CHARACTERS, META_UPGRADES, WEAPONS, getMetaCost } from '../../game/catalog';
 import { HubTable3D, type HubTableZone } from '../../game/hubTable3d';
-import type { CharacterId, GraphicsQuality, MetaUpgradeId, SaveData } from '../../game/types';
+import type {
+  CharacterId,
+  GraphicsPresetId,
+  GraphicsSettings,
+  MetaUpgradeId,
+  SaveData,
+} from '../../game/types';
 import { formatTime, ROMAN } from '../format';
 import { renderIcon } from '../icons';
 
@@ -21,12 +27,14 @@ const SLASH_COLORS: Record<CharacterId, string> = {
   lyra: 'rgba(42, 118, 108, 0.42)',
   kael: 'rgba(142, 27, 32, 0.48)',
   tsuki: 'rgba(130, 144, 174, 0.38)',
+  jayce: 'rgba(65, 134, 214, 0.44)',
 };
 
-const GFX_LABELS: Record<GraphicsQuality, string> = {
+const GFX_LABELS: Record<GraphicsPresetId, string> = {
   low: 'Gráficos Bajos',
   medium: 'Gráficos Medios',
   high: 'Gráficos Altos',
+  custom: 'Gráficos Personalizados',
 };
 
 export class StartView {
@@ -50,6 +58,10 @@ export class StartView {
   private readonly goldPillEl: HTMLElement;
   private readonly hubGoldPillEl: HTMLElement;
   private readonly charGridEl: HTMLElement;
+  private readonly carouselViewportEl: HTMLElement;
+  private readonly carouselPrevBtn: HTMLButtonElement;
+  private readonly carouselNextBtn: HTMLButtonElement;
+  private readonly carouselDotsEl: HTMLElement;
   private readonly metaGridEl: HTMLElement;
   private readonly previewEl: HTMLElement;
   private readonly btnPlay: HTMLButtonElement;
@@ -59,7 +71,17 @@ export class StartView {
   private readonly hubTable3d: HubTable3D | null = null;
 
   private activeTab: HubTab = 'table';
+  private carouselIndex = 0;
+  private lastSave: SaveData | null = null;
+  private dragActive = false;
+  private dragStartX = 0;
+  private dragStartScroll = 0;
+  private dragMoved = false;
+  private suppressClickUntil = 0;
   private readonly selectedArtCache = new Map<CharacterId, string | null>();
+  private readonly onKeyDownBound: (e: KeyboardEvent) => void;
+  private readonly onDragMoveBound: (e: PointerEvent) => void;
+  private readonly onDragEndBound: () => void;
 
   constructor(root: HTMLElement, callbacks: StartViewCallbacks) {
     this.callbacks = callbacks;
@@ -83,6 +105,10 @@ export class StartView {
     this.goldPillEl = root.querySelector<HTMLElement>('#start-gold-pill')!;
     this.hubGoldPillEl = root.querySelector<HTMLElement>('#hub-gold-pill')!;
     this.charGridEl = root.querySelector<HTMLElement>('#char-grid')!;
+    this.carouselViewportEl = root.querySelector<HTMLElement>('#carousel-viewport')!;
+    this.carouselPrevBtn = root.querySelector<HTMLButtonElement>('#carousel-prev')!;
+    this.carouselNextBtn = root.querySelector<HTMLButtonElement>('#carousel-next')!;
+    this.carouselDotsEl = root.querySelector<HTMLElement>('#carousel-dots')!;
     this.metaGridEl = root.querySelector<HTMLElement>('#meta-grid')!;
     this.previewEl = root.querySelector<HTMLElement>('#sanctuary-active-preview')!;
     this.btnPlay = root.querySelector<HTMLButtonElement>('#btn-play')!;
@@ -156,6 +182,147 @@ export class StartView {
     });
     root.querySelector('#btn-start-studio')!.addEventListener('click', () => this.callbacks.onStartStudio());
     this.btnMute.addEventListener('click', () => this.callbacks.onToggleMute());
+
+    this.carouselPrevBtn.addEventListener('click', () => {
+      this.callbacks.onTabClick();
+      this.stepCarousel(-1);
+    });
+    this.carouselNextBtn.addEventListener('click', () => {
+      this.callbacks.onTabClick();
+      this.stepCarousel(1);
+    });
+
+    // Arrastre 1:1 con mouse/puntero sobre el carrete + rueda horizontal
+    this.onDragMoveBound = (e: PointerEvent) => {
+      if (!this.dragActive) return;
+      const dx = e.clientX - this.dragStartX;
+      if (!this.dragMoved && Math.abs(dx) > 6) {
+        this.dragMoved = true;
+        this.carouselViewportEl.classList.add('is-dragging');
+      }
+      if (this.dragMoved) {
+        this.carouselViewportEl.scrollLeft = this.dragStartScroll - dx;
+      }
+    };
+
+    this.onDragEndBound = () => {
+      if (!this.dragActive) return;
+      this.dragActive = false;
+      this.carouselViewportEl.classList.remove('is-dragging');
+      window.removeEventListener('pointermove', this.onDragMoveBound);
+      window.removeEventListener('pointerup', this.onDragEndBound);
+      window.removeEventListener('pointercancel', this.onDragEndBound);
+      if (this.dragMoved) {
+        this.suppressClickUntil = performance.now() + 180;
+        this.syncCarouselIndexFromScroll();
+      }
+    };
+
+    this.carouselViewportEl.addEventListener('pointerdown', (e: PointerEvent) => {
+      if (e.pointerType === 'touch' || e.button !== 0) return;
+      this.dragActive = true;
+      this.dragMoved = false;
+      this.dragStartX = e.clientX;
+      this.dragStartScroll = this.carouselViewportEl.scrollLeft;
+      window.addEventListener('pointermove', this.onDragMoveBound);
+      window.addEventListener('pointerup', this.onDragEndBound);
+      window.addEventListener('pointercancel', this.onDragEndBound);
+    });
+
+    this.carouselViewportEl.addEventListener(
+      'wheel',
+      (e: WheelEvent) => {
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+          e.preventDefault();
+          this.carouselViewportEl.scrollLeft += e.deltaY;
+          this.syncCarouselIndexFromScroll();
+        }
+      },
+      { passive: false }
+    );
+
+    this.carouselViewportEl.addEventListener('scroll', () => {
+      if (!this.dragActive) {
+        this.syncCarouselIndexFromScroll();
+      }
+    });
+
+    this.onKeyDownBound = (e: KeyboardEvent) => {
+      if (this.screenEl.hidden || this.activeTab !== 'expedition') return;
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        this.callbacks.onTabClick();
+        this.stepCarousel(-1);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        this.callbacks.onTabClick();
+        this.stepCarousel(1);
+      }
+    };
+    window.addEventListener('keydown', this.onKeyDownBound);
+  }
+
+  private stepCarousel(delta: number): void {
+    const nextIdx = (this.carouselIndex + delta + CHARACTERS.length) % CHARACTERS.length;
+    this.focusCarouselIndex(nextIdx, true, true);
+  }
+
+  private syncCarouselIndexFromScroll(): void {
+    const cards = this.charGridEl.querySelectorAll<HTMLButtonElement>('.archetype-col');
+    if (cards.length === 0) return;
+    const viewCenter = this.carouselViewportEl.scrollLeft + this.carouselViewportEl.clientWidth * 0.5;
+    let closestIdx = this.carouselIndex;
+    let bestDist = Infinity;
+    cards.forEach((card, i) => {
+      const cardCenter = card.offsetLeft + card.offsetWidth * 0.5;
+      const dist = Math.abs(cardCenter - viewCenter);
+      if (dist < bestDist) {
+        bestDist = dist;
+        closestIdx = i;
+      }
+    });
+    if (closestIdx !== this.carouselIndex) {
+      this.carouselIndex = closestIdx;
+      this.carouselDotsEl.querySelectorAll<HTMLButtonElement>('.pantheon-dot').forEach((dot, i) => {
+        dot.setAttribute('aria-selected', String(i === this.carouselIndex));
+      });
+    }
+  }
+
+  private focusCarouselIndex(idx: number, smooth: boolean, selectHero: boolean): void {
+    this.carouselIndex = Math.max(0, Math.min(CHARACTERS.length - 1, idx));
+    const cards = this.charGridEl.querySelectorAll<HTMLButtonElement>('.archetype-col');
+    const targetCard = cards[this.carouselIndex];
+
+    if (selectHero) {
+      const hero = CHARACTERS[this.carouselIndex];
+      this.callbacks.onSelectChar(hero.id);
+      this.screenEl.dataset.char = hero.id;
+      this.syncPlayButton(hero.id);
+      cards.forEach((el, i) => {
+        el.setAttribute('aria-pressed', String(i === this.carouselIndex));
+        el.classList.remove('archetype-col--pulse');
+      });
+      if (targetCard) {
+        void targetCard.offsetWidth;
+        targetCard.classList.add('archetype-col--pulse');
+      }
+      if (this.lastSave) this.updateSanctuaryPreview(this.lastSave);
+    }
+
+    this.carouselDotsEl.querySelectorAll<HTMLButtonElement>('.pantheon-dot').forEach((dot, i) => {
+      dot.setAttribute('aria-selected', String(i === this.carouselIndex));
+    });
+
+    if (targetCard) {
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const targetLeft =
+        targetCard.offsetLeft - (this.carouselViewportEl.clientWidth - targetCard.offsetWidth) / 2;
+      this.carouselViewportEl.scrollTo({
+        left: Math.max(0, targetLeft),
+        behavior: smooth && !reduced ? 'smooth' : 'auto',
+      });
+    }
   }
 
   private applyPinProjection(
@@ -211,7 +378,16 @@ export class StartView {
     const totalRanks = META_UPGRADES.reduce((acc, m) => acc + save.metaLevels[m.id], 0);
     const maxRanks = META_UPGRADES.reduce((acc, m) => acc + m.maxLevel, 0);
     this.pinSanctuarySub.textContent = `${totalRanks}/${maxRanks} rangos`;
-    this.pinSettingsSub.textContent = save.muted ? 'Audio silenciado' : GFX_LABELS[save.graphicsQuality];
+    const presetKey = save.graphicsSettings?.preset ?? save.graphicsQuality;
+    this.pinSettingsSub.textContent = save.muted ? 'Audio silenciado' : GFX_LABELS[presetKey];
+  }
+
+  public syncGraphicsSettings(settings: GraphicsSettings): void {
+    this.hubTable3d?.setGraphicsSettings(settings);
+  }
+
+  public isHub3DSupported(): boolean {
+    return this.hubTable3d !== null;
   }
 
   public syncMuteButton(muted: boolean): void {
@@ -237,6 +413,12 @@ export class StartView {
     this.panelSettings.hidden = tab !== 'settings';
 
     this.hubTable3d?.setZone(tab);
+
+    if (tab === 'expedition') {
+      requestAnimationFrame(() => {
+        this.focusCarouselIndex(this.carouselIndex, false, false);
+      });
+    }
 
     if (animate && changed && tab !== 'table') {
       const activePanel =
@@ -273,6 +455,7 @@ export class StartView {
   }
 
   public render(save: SaveData): void {
+    this.lastSave = save;
     this.syncMuteButton(save.muted);
     this.setTab(this.activeTab);
     this.syncTableSummaries(save);
@@ -302,7 +485,13 @@ export class StartView {
     this.screenEl.dataset.char = selectedChar ?? 'none';
     this.syncPlayButton(selectedChar);
 
+    if (selectedChar) {
+      const foundIdx = CHARACTERS.findIndex((c) => c.id === selectedChar);
+      if (foundIdx >= 0) this.carouselIndex = foundIdx;
+    }
+
     this.charGridEl.innerHTML = '';
+    this.carouselDotsEl.innerHTML = '';
     CHARACTERS.forEach((c, idx) => {
       const startW = WEAPONS[c.startWeapon];
       const isSelected = selectedChar === c.id;
@@ -317,7 +506,7 @@ export class StartView {
         <span class="archetype-col__numeral">${ROMAN[idx + 1]}</span>
         <span class="archetype-col__badge" aria-hidden="true">Elegido</span>
         <span class="archetype-col__halo" aria-hidden="true"></span>
-        <img class="archetype-col__art" src="/portraits/${c.id}.webp" alt="${c.name}" width="640" height="820" decoding="async" />
+        <img class="archetype-col__art" src="/portraits/${c.id}.webp" alt="${c.name}" width="640" height="820" decoding="async" draggable="false" />
         <div class="archetype-col__scrim">
           <h2 class="archetype-col__name">${c.name}</h2>
           <p class="archetype-col__title">${c.title}</p>
@@ -339,21 +528,28 @@ export class StartView {
         selImg.width = 640;
         selImg.height = 820;
         selImg.decoding = 'async';
+        selImg.draggable = false;
         baseImg.after(selImg);
       });
       btn.addEventListener('click', () => {
-        this.callbacks.onSelectChar(c.id);
-        this.screenEl.dataset.char = c.id;
-        this.syncPlayButton(c.id);
-        this.charGridEl.querySelectorAll<HTMLButtonElement>('.archetype-col').forEach((el, i) => {
-          el.setAttribute('aria-pressed', String(CHARACTERS[i].id === c.id));
-          el.classList.remove('archetype-col--pulse');
-        });
-        void btn.offsetWidth;
-        btn.classList.add('archetype-col--pulse');
-        this.updateSanctuaryPreview(save);
+        if (performance.now() < this.suppressClickUntil) return;
+        this.focusCarouselIndex(idx, true, true);
       });
       this.charGridEl.appendChild(btn);
+
+      const dot = document.createElement('button');
+      dot.type = 'button';
+      dot.className = 'pantheon-dot';
+      dot.role = 'tab';
+      dot.style.setProperty('--dot-accent', c.accentColor);
+      dot.setAttribute('aria-selected', String(idx === this.carouselIndex));
+      dot.setAttribute('aria-label', `${ROMAN[idx + 1]} · ${c.name}`);
+      dot.innerHTML = `<span class="pantheon-dot__num">${ROMAN[idx + 1]}</span><span class="pantheon-dot__name">${c.name}</span>`;
+      dot.addEventListener('click', () => {
+        this.callbacks.onTabClick();
+        this.focusCarouselIndex(idx, true, true);
+      });
+      this.carouselDotsEl.appendChild(dot);
     });
 
     this.updateSanctuaryPreview(save);
@@ -403,6 +599,10 @@ export class StartView {
   }
 
   public dispose(): void {
+    window.removeEventListener('keydown', this.onKeyDownBound);
+    window.removeEventListener('pointermove', this.onDragMoveBound);
+    window.removeEventListener('pointerup', this.onDragEndBound);
+    window.removeEventListener('pointercancel', this.onDragEndBound);
     this.hubTable3d?.dispose();
   }
 }

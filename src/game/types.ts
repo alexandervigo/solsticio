@@ -1,4 +1,4 @@
-export type CharacterId = 'vaelen' | 'lyra' | 'kael' | 'tsuki';
+export type CharacterId = 'vaelen' | 'lyra' | 'kael' | 'tsuki' | 'jayce';
 
 export type SkinOrnament =
   | 'none'
@@ -9,7 +9,9 @@ export type SkinOrnament =
   | 'plague_censer'
   | 'gilded_band'
   | 'tengu_mask'
-  | 'frost_bell';
+  | 'frost_bell'
+  | 'laurel_crown'
+  | 'storm_halo';
 
 export interface SkinMaterialSpec {
   primaryColor?: number;
@@ -61,7 +63,13 @@ export type WeaponId =
   | 'shadow_clone'
   | 'cold_moon_thrust'
   | 'soul_lantern'
-  | 'oni_presence';
+  | 'oni_presence'
+  // Jayce (5 exclusivas)
+  | 'spear'
+  | 'ego_aegis'
+  | 'thunder_javelin'
+  | 'volt_flurry'
+  | 'supremacy_field';
 
 export type PassiveId =
   | 'ember_heart'
@@ -75,6 +83,24 @@ export type MetaUpgradeId = 'vitality' | 'might' | 'swiftness' | 'greed';
 
 export type PerformanceTier = 0 | 1 | 2;
 export type GraphicsQuality = 'low' | 'medium' | 'high';
+export type GraphicsPresetId = GraphicsQuality | 'custom';
+
+export interface GraphicsSettings {
+  preset: GraphicsPresetId;
+  baseTier: GraphicsQuality;
+  /** 5. Sombras direccionales suaves */
+  shadows: boolean;
+  /** 11. Resplandor emisivo (Bloom) */
+  bloom: boolean;
+  /** 12. Etalonaje cinematográfico (color grading + viñeteado; ACES siempre activo) */
+  colorGrading: boolean;
+  /** 9. Niebla atmosférica (estratos volumétricos + brasas) */
+  volumetricFog: boolean;
+  /** 6. Malla de alta densidad (modelos .glb esculpidos + DPR alto) */
+  highDensityMesh: boolean;
+  /** 10. Desenfoque de movimiento sutil en esquives (OFF por defecto, respeta reduced-motion) */
+  motionBlur: boolean;
+}
 
 export interface CharacterDef {
   id: CharacterId;
@@ -153,6 +179,7 @@ export interface SaveData {
   musicVolume: number; // 0..1
   sfxVolume: number; // 0..1
   graphicsQuality: GraphicsQuality;
+  graphicsSettings: GraphicsSettings;
   tutorialSeen: boolean;
 }
 

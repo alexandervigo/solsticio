@@ -24,12 +24,14 @@ export class RenderStateBuilder {
       isMoving: false,
       attackProgress: 0,
       attackAnimKind: 'normal',
+      attackComboStep: 0,
       spinProgress: 0,
       dodgeProgress: 0,
       ultProgress: 0,
       ultReady: false,
       voidBladeActive: false,
       voidBladeProgress: 0,
+      voltBodyActive: false,
       guaranteedCrit: false,
       dashSlashReady: false,
       moveForwardDot: 1,
@@ -86,9 +88,11 @@ export class RenderStateBuilder {
     s.player.facingY = p.facingY;
     s.player.walkPhase = p.walkAnim;
     s.player.isMoving = p.isMoving;
+    const attackAnimDur = p.characterId === 'jayce' ? 0.74 : PLAYER_TIMINGS.attackAnimDuration;
     s.player.attackProgress =
-      p.attackAnimTimer > 0 ? p.attackAnimTimer / PLAYER_TIMINGS.attackAnimDuration : 0;
+      p.attackAnimTimer > 0 ? Math.min(1, p.attackAnimTimer / attackAnimDur) : 0;
     s.player.attackAnimKind = p.attackAnimKind;
+    s.player.attackComboStep = p.attackComboStep;
     s.player.spinProgress =
       p.spinAnimTimer > 0 ? p.spinAnimTimer / PLAYER_TIMINGS.spinAnimDuration : 0;
     s.player.dodgeProgress =
@@ -99,6 +103,7 @@ export class RenderStateBuilder {
     s.player.ultReady = p.ultCharge >= 100;
     s.player.voidBladeActive = p.voidBladeTimer > 0;
     s.player.voidBladeProgress = Math.min(1, p.voidBladeTimer / 5.0);
+    s.player.voltBodyActive = p.voltBodyTimer > 0 || p.stormOverloadTimer > 0;
     s.player.guaranteedCrit = p.guaranteedCritTimer > 0;
     s.player.dashSlashReady = p.dashSlashReadyTimer > 0;
     const speedLen = Math.hypot(p.vx, p.vy);
@@ -217,16 +222,25 @@ export class RenderStateBuilder {
           }
         : null;
 
-    // Orbs
+    // Orbs (Lyra: orbs, Jayce: ego_aegis)
     s.orbs.length = 0;
     const orbLvl = world.weaponLevels.get('orbs') ?? 0;
+    const aegisLvl = world.weaponLevels.get('ego_aegis') ?? 0;
     if (orbLvl > 0) {
       const evolved = world.evolvedWeapons.has('orbs');
       const count = evolved ? 6 : Math.min(5, 1 + orbLvl);
       const orbitR = (evolved ? 112 : 76 + orbLvl * 6) * getAreaMult(world);
       for (let i = 0; i < count; i++) {
         const a = p.orbAngle + (Math.PI * 2 * i) / count;
-        s.orbs.push({ x: p.x + Math.cos(a) * orbitR, y: p.y + Math.sin(a) * orbitR, evolved });
+        s.orbs.push({ x: p.x + Math.cos(a) * orbitR, y: p.y + Math.sin(a) * orbitR, evolved, kind: 'arcane' });
+      }
+    } else if (aegisLvl > 0) {
+      const evolved = world.evolvedWeapons.has('ego_aegis');
+      const count = evolved ? 5 : Math.min(4, 1 + aegisLvl);
+      const orbitR = (evolved ? 114 : 78 + aegisLvl * 6) * getAreaMult(world);
+      for (let i = 0; i < count; i++) {
+        const a = p.orbAngle + (Math.PI * 2 * i) / count;
+        s.orbs.push({ x: p.x + Math.cos(a) * orbitR, y: p.y + Math.sin(a) * orbitR, evolved, kind: 'electric' });
       }
     }
 
@@ -245,6 +259,7 @@ export class RenderStateBuilder {
         width: b.width,
         alpha: b.life / b.maxLife,
         evolved: b.evolved,
+        style: b.style,
         colorOuter: b.colorOuter,
         colorCore: b.colorCore,
       });
@@ -416,6 +431,7 @@ export class RenderStateBuilder {
         radius: sw.radius,
         alpha: sw.life / sw.maxLife,
         color: sw.color,
+        style: sw.style,
       });
     }
 

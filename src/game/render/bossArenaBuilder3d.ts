@@ -1,9 +1,22 @@
 import * as THREE from 'three';
 import type { SharedMaterials } from './materials3d';
+import {
+  bakeVerticalLightAO,
+  mergeBatchedGeometries,
+  quantizeGeometry,
+  remapUvToTrimBand,
+} from './meshOptimize3d';
 
 export interface BossArenaScene3D {
   root: THREE.Group;
-  update: (elapsed: number, centerX: number, centerZ: number, radius: number) => void;
+  update: (
+    elapsed: number,
+    centerX: number,
+    centerZ: number,
+    radius: number,
+    frustum?: THREE.Frustum,
+    perfTier?: number
+  ) => void;
   dispose: () => void;
 }
 
@@ -38,14 +51,20 @@ const CHAOTIC_SKY_FRAG = /* glsl */ `
     );
   }
 
-  float fbm(vec3 p) {
+  float fbm3(vec3 p) {
     float v = 0.0;
-    float a = 0.52;
-    for (int i = 0; i < 4; i++) {
+    float a = 0.54;
+    for (int i = 0; i < 3; i++) {
       v += a * noise(p);
       p = p * 2.04 + vec3(0.31, -0.27, 0.19);
       a *= 0.5;
     }
+    return v;
+  }
+
+  float fbm2(vec3 p) {
+    float v = 0.58 * noise(p);
+    v += 0.34 * noise(p * 2.06 + vec3(0.31, -0.27, 0.19));
     return v;
   }
 
@@ -55,8 +74,8 @@ const CHAOTIC_SKY_FRAG = /* glsl */ `
     float swirl = ang + d.y * 2.5 - uTime * 0.13;
     vec3 q = vec3(cos(swirl) * 2.3, d.y * 3.0 + uTime * 0.07, sin(swirl) * 2.3);
 
-    float n1 = fbm(q);
-    float n2 = fbm(q * 1.95 + vec3(n1 * 2.1, -uTime * 0.16, n1 * 1.5));
+    float n1 = fbm3(q);
+    float n2 = fbm2(q * 1.95 + vec3(n1 * 2.1, -uTime * 0.16, n1 * 1.5));
     float ridge = pow(1.0 - abs(n2 * 2.0 - 1.0), 3.4);
 
     // Paleta Solsticio sombría (Ash & Cinder — sin resplandor blanco cegador)
@@ -251,6 +270,7 @@ export function buildChaoticBossArena(
   const mats: THREE.Material[] = [];
 
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+    quantizeGeometry(g);
     geos.push(g);
     return g;
   };
@@ -447,15 +467,13 @@ export function buildChaoticBossArena(
       depthWrite: false,
     })
   );
-  const giantRingA = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(20.5, 0.22, 8, 64)), ringMatViolet);
+  const giantRingA = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(20.5, 0.22, 8, 48)), ringMatViolet);
   giantRingA.position.y = 5.5;
   giantRingA.rotation.set(0.62, 0.3, 0.45);
-  giantRingA.frustumCulled = false;
 
-  const giantRingB = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(25.5, 0.18, 8, 64)), ringMatCrimson);
+  const giantRingB = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(25.5, 0.18, 8, 48)), ringMatCrimson);
   giantRingB.position.y = 7.2;
   giantRingB.rotation.set(-0.54, 0.8, -0.38);
-  giantRingB.frustumCulled = false;
 
   root.add(giantRingA, giantRingB);
 
@@ -560,28 +578,12 @@ export function buildChaoticBossArena(
   root.add(chaosSparks);
 
   // =========================================================================
-  // TRONO COLOSAL DEL ARCONTE DEL SOLSTICIO (proporcionado a escala 2.25× del Jefe)
-  // Posicionado al norte (z = -4.55) mirando hacia el sur (+Z) hacia el héroe
+  // TRONO COLOSAL DEL ARCONTE DEL SOLSTICIO (Draw Call Batching + Trim Sheet + Light Baking)
+  // 19 mallas sólidas fusionadas en 1 sola geometría cuantizada con Trim Sheet PBR y AO horneado
   // =========================================================================
   const throneGroup = new THREE.Group();
   throneGroup.position.set(0, 0, -4.55);
 
-  const throneObsidianMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0x26242d,
-      roughness: 0.48,
-      metalness: 0.45,
-    })
-  );
-  const throneBronzeMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0xc89b54,
-      roughness: 0.34,
-      metalness: 0.72,
-      emissive: 0x3b2408,
-      emissiveIntensity: 0.28,
-    })
-  );
   const throneGlowMat = trackMat(
     new THREE.MeshBasicMaterial({
       color: 0xf6d38b,
@@ -591,60 +593,50 @@ export function buildChaoticBossArena(
     })
   );
 
-  // Estrado escalonado bajo y amplio (altura total 0.36u para que los pies apoyen sin atravesar)
-  const dais1 = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(4.5, 4.9, 0.12, 8)), throneObsidianMat);
-  dais1.position.set(0, 0.06, 0.45);
-  dais1.receiveShadow = true;
-  throneGroup.add(dais1);
+  const throneParts: THREE.BufferGeometry[] = [];
+  const bakeMatrix = new THREE.Matrix4();
+  const bakePos = new THREE.Vector3();
+  const bakeQuat = new THREE.Quaternion();
+  const bakeEuler = new THREE.Euler();
+  const bakeScale = new THREE.Vector3();
 
-  const dais2 = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(3.55, 3.9, 0.12, 8)), throneObsidianMat);
-  dais2.position.set(0, 0.18, 0.15);
-  dais2.receiveShadow = true;
-  throneGroup.add(dais2);
+  const addThronePart = (
+    geo: THREE.BufferGeometry,
+    band: number,
+    px: number,
+    py: number,
+    pz: number,
+    ry = 0,
+    sc = 1
+  ) => {
+    remapUvToTrimBand(geo, band, 4);
+    bakePos.set(px, py, pz);
+    bakeEuler.set(0, ry, 0);
+    bakeQuat.setFromEuler(bakeEuler);
+    bakeScale.set(sc, sc, sc);
+    bakeMatrix.compose(bakePos, bakeQuat, bakeScale);
+    geo.applyMatrix4(bakeMatrix);
+    throneParts.push(geo);
+  };
 
-  const dais3 = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(2.75, 3.05, 0.12, 8)), throneObsidianMat);
-  dais3.position.set(0, 0.3, -0.15);
-  dais3.receiveShadow = true;
-  throneGroup.add(dais3);
+  // Estrado escalonado bajo y amplio (altura total 0.36u) — Banda 0: Obsidiana labrada
+  addThronePart(new THREE.CylinderGeometry(4.5, 4.9, 0.12, 8), 0, 0, 0.06, 0.45);
+  addThronePart(new THREE.CylinderGeometry(3.55, 3.9, 0.12, 8), 0, 0, 0.18, 0.15);
+  addThronePart(new THREE.CylinderGeometry(2.75, 3.05, 0.12, 8), 0, 0, 0.3, -0.15);
 
-  // Asiento monolítico calibrado (top y = 1.56, borde frontal en z_local = +0.57 -> z_world = -3.98)
-  // Así las caderas apoyan ENCIMA del asiento y las rodillas/pantorrillas caen limpias por delante sin clipping
-  const seatBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.1, 1.12, 1.84)), throneObsidianMat);
-  seatBase.position.set(0, 0.92, -0.35);
-  seatBase.castShadow = true;
-  seatBase.receiveShadow = true;
-  throneGroup.add(seatBase);
+  // Asiento monolítico + cenefa de bronce alquímico (Banda 1: Bronce martillado)
+  addThronePart(new THREE.BoxGeometry(4.1, 1.12, 1.84), 0, 0, 0.92, -0.35);
+  addThronePart(new THREE.BoxGeometry(4.26, 0.14, 1.94), 1, 0, 1.5, -0.35);
 
-  const seatTrim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.26, 0.14, 1.94)), throneBronzeMat);
-  seatTrim.position.set(0, 1.5, -0.35);
-  throneGroup.add(seatTrim);
-
-  // Apoyabrazos amplios exteriores (x = ±2.18) acompañando la profundidad real del asiento
-  const armGeo = trackGeo(new THREE.BoxGeometry(0.62, 1.44, 2.05));
-  const armTrimGeo = trackGeo(new THREE.BoxGeometry(0.7, 0.14, 2.16));
-  const armCapGeo = trackGeo(new THREE.OctahedronGeometry(0.34, 0));
+  // Apoyabrazos amplios exteriores (x = ±2.18)
   for (const side of [-1, 1]) {
-    const arm = new THREE.Mesh(armGeo, throneObsidianMat);
-    arm.position.set(side * 2.18, 1.84, -0.28);
-    arm.castShadow = true;
-    throneGroup.add(arm);
-
-    const trim = new THREE.Mesh(armTrimGeo, throneBronzeMat);
-    trim.position.set(side * 2.18, 2.58, -0.28);
-    throneGroup.add(trim);
-
-    const cap = new THREE.Mesh(armCapGeo, throneBronzeMat);
-    cap.position.set(side * 2.18, 2.72, 0.72);
-    throneGroup.add(cap);
+    addThronePart(new THREE.BoxGeometry(0.62, 1.44, 2.05), 0, side * 2.18, 1.84, -0.28);
+    addThronePart(new THREE.BoxGeometry(0.7, 0.14, 2.16), 1, side * 2.18, 2.58, -0.28);
+    addThronePart(new THREE.OctahedronGeometry(0.34, 0), 3, side * 2.18, 2.72, 0.72);
   }
 
-  // Respaldo catedralicio altísimo con 5 agujas góticas y arco del Eclipse
-  const backMain = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.2, 6.2, 0.58)), throneObsidianMat);
-  backMain.position.set(0, 4.35, -1.25);
-  backMain.castShadow = true;
-  throneGroup.add(backMain);
-
-  const spireGeo = trackGeo(new THREE.ConeGeometry(0.36, 2.6, 4));
+  // Respaldo catedralicio + 5 agujas góticas (Banda 2: Piedra acanalada, aguja central en Banda 1: Bronce)
+  addThronePart(new THREE.BoxGeometry(4.2, 6.2, 0.58), 2, 0, 4.35, -1.25);
   const spireSpecs: Array<[number, number, number]> = [
     [0, 8.65, 1.38],
     [-1.18, 8.05, 1.1],
@@ -653,30 +645,49 @@ export function buildChaoticBossArena(
     [2.08, 7.25, 0.88],
   ];
   for (const [sx, sy, sc] of spireSpecs) {
-    const spire = new THREE.Mesh(spireGeo, sx === 0 ? throneBronzeMat : throneObsidianMat);
-    spire.position.set(sx, sy, -1.25);
-    spire.scale.set(sc, sc, sc);
-    spire.rotation.y = Math.PI * 0.25;
-    throneGroup.add(spire);
+    addThronePart(new THREE.ConeGeometry(0.36, 2.6, 4), sx === 0 ? 1 : 2, sx, sy, -1.25, Math.PI * 0.25, sc);
   }
 
-  // Columnas laterales del respaldo + aro monumental de Eclipse detrás de la corona
-  const pillarGeo = trackGeo(new THREE.CylinderGeometry(0.22, 0.26, 6.6, 8));
+  // Columnas laterales del respaldo (Banda 1: Bronce)
   for (const side of [-1, 1]) {
-    const p = new THREE.Mesh(pillarGeo, throneBronzeMat);
-    p.position.set(side * 2.12, 4.5, -1.08);
-    throneGroup.add(p);
+    addThronePart(new THREE.CylinderGeometry(0.22, 0.26, 6.6, 8), 1, side * 2.12, 4.5, -1.08);
   }
+
+  // Fusionar las 19 piezas en 1 solo draw call + Light Baking vertical + Mesh Quantization
+  const throneBatchedGeo = mergeBatchedGeometries(throneParts);
+  bakeVerticalLightAO(throneBatchedGeo, 0.0, 9.6, 0.58, 1.04, 0xffffff);
+  geos.push(throneBatchedGeo);
+
+  const throneMesh = new THREE.Mesh(throneBatchedGeo, materials.gothicTrim);
+  throneMesh.castShadow = true;
+  throneMesh.receiveShadow = true;
+  throneMesh.matrixAutoUpdate = false;
+  throneMesh.updateMatrix();
+  throneGroup.add(throneMesh);
 
   const throneHalo = new THREE.Mesh(trackGeo(new THREE.RingGeometry(1.75, 1.98, 40)), throneGlowMat);
   throneHalo.position.set(0, 5.75, -0.92);
+  throneHalo.matrixAutoUpdate = false;
+  throneHalo.updateMatrix();
   throneGroup.add(throneHalo);
 
+  throneGroup.matrixAutoUpdate = false;
+  throneGroup.updateMatrix();
   root.add(throneGroup);
 
   const dummy = new THREE.Object3D();
+  const cullSphere = new THREE.Sphere();
+  let frameCounter = 0;
 
-  const update = (elapsed: number, centerX: number, centerZ: number, radius: number) => {
+  const update = (
+    elapsed: number,
+    centerX: number,
+    centerZ: number,
+    radius: number,
+    frustum?: THREE.Frustum,
+    perfTier = 2
+  ) => {
+    frameCounter++;
     root.position.set(centerX, 0, centerZ);
     platformGroup.scale.set(radius, 1, radius);
 
@@ -686,45 +697,85 @@ export function buildChaoticBossArena(
 
     borderRingMat.opacity = 0.58 + Math.sin(elapsed * 4.2) * 0.18;
 
-    // Rocas e islas flotantes orbitando en caos
-    for (let i = 0; i < ROCK_COUNT; i++) {
-      const m = rockMeta[i];
-      const ang = m.angle + elapsed * m.orbitSpeed;
-      const y = m.baseY + Math.sin(elapsed * m.bobSpeed + m.phase) * m.bobAmp;
-      dummy.position.set(Math.cos(ang) * m.radius, y, Math.sin(ang) * m.radius);
-      dummy.rotation.set(
-        m.rotX + elapsed * m.spinX,
-        m.rotY + elapsed * m.spinY,
-        m.rotZ
-      );
-      dummy.scale.set(m.scaleX, m.scaleY, m.scaleZ);
-      dummy.updateMatrix();
-      rockIM.setMatrixAt(i, dummy.matrix);
-    }
-    rockIM.instanceMatrix.needsUpdate = true;
+    // LOD temporal: en tiers bajos (< 2), actualizar matrices de entorno cada 2 frames
+    const updateInstances = perfTier >= 2 || (frameCounter & 1) === 0;
 
-    // Monolitos inclinados flotando y latiendo
-    for (let i = 0; i < MONOLITH_COUNT; i++) {
-      const m = monolithMeta[i];
-      const y = m.baseY + Math.sin(elapsed * 1.15 + m.phase) * 0.65;
-      const mx = Math.cos(m.angle) * m.radius;
-      const mz = Math.sin(m.angle) * m.radius;
-      dummy.position.set(mx, y, mz);
-      dummy.rotation.set(m.tiltX, m.rotY, m.tiltZ);
-      dummy.scale.set(m.scale, m.scale, m.scale);
-      dummy.updateMatrix();
-      monolithIM.setMatrixAt(i, dummy.matrix);
+    if (updateInstances) {
+      // Rocas e islas flotantes con Frustum Culling por instancia (cero draw para rocas fuera de cámara)
+      let visibleRocks = 0;
+      for (let i = 0; i < ROCK_COUNT; i++) {
+        const m = rockMeta[i];
+        const ang = m.angle + elapsed * m.orbitSpeed;
+        const lx = Math.cos(ang) * m.radius;
+        const ly = m.baseY + Math.sin(elapsed * m.bobSpeed + m.phase) * m.bobAmp;
+        const lz = Math.sin(ang) * m.radius;
+        if (frustum) {
+          cullSphere.center.set(centerX + lx, ly, centerZ + lz);
+          cullSphere.radius = Math.max(m.scaleX, m.scaleY, m.scaleZ) * 1.35;
+          if (!frustum.intersectsSphere(cullSphere)) continue;
+        }
+        dummy.position.set(lx, ly, lz);
+        dummy.rotation.set(m.rotX + elapsed * m.spinX, m.rotY + elapsed * m.spinY, m.rotZ);
+        dummy.scale.set(m.scaleX, m.scaleY, m.scaleZ);
+        dummy.updateMatrix();
+        rockIM.setMatrixAt(visibleRocks++, dummy.matrix);
+      }
+      rockIM.count = visibleRocks;
+      rockIM.instanceMatrix.needsUpdate = true;
 
-      // Anillo rúnico orbitando el monolito
-      dummy.position.set(mx, y + Math.sin(elapsed * 2.2 + m.phase) * 0.9, mz);
-      dummy.rotation.set(m.tiltX * 0.7, elapsed * 1.4 + m.phase, m.tiltZ * 0.7);
-      const rScale = m.scale * (1.0 + Math.sin(elapsed * 3.1 + m.phase) * 0.1);
-      dummy.scale.set(rScale, rScale, rScale);
-      dummy.updateMatrix();
-      monolithRingIM.setMatrixAt(i, dummy.matrix);
+      // Monolitos inclinados + anillos rúnicos con Frustum Culling por instancia
+      let visibleMonoliths = 0;
+      for (let i = 0; i < MONOLITH_COUNT; i++) {
+        const m = monolithMeta[i];
+        const y = m.baseY + Math.sin(elapsed * 1.15 + m.phase) * 0.65;
+        const mx = Math.cos(m.angle) * m.radius;
+        const mz = Math.sin(m.angle) * m.radius;
+        if (frustum) {
+          cullSphere.center.set(centerX + mx, y, centerZ + mz);
+          cullSphere.radius = 5.4 * m.scale;
+          if (!frustum.intersectsSphere(cullSphere)) continue;
+        }
+        dummy.position.set(mx, y, mz);
+        dummy.rotation.set(m.tiltX, m.rotY, m.tiltZ);
+        dummy.scale.set(m.scale, m.scale, m.scale);
+        dummy.updateMatrix();
+        monolithIM.setMatrixAt(visibleMonoliths, dummy.matrix);
+
+        dummy.position.set(mx, y + Math.sin(elapsed * 2.2 + m.phase) * 0.9, mz);
+        dummy.rotation.set(m.tiltX * 0.7, elapsed * 1.4 + m.phase, m.tiltZ * 0.7);
+        const rScale = m.scale * (1.0 + Math.sin(elapsed * 3.1 + m.phase) * 0.1);
+        dummy.scale.set(rScale, rScale, rScale);
+        dummy.updateMatrix();
+        monolithRingIM.setMatrixAt(visibleMonoliths, dummy.matrix);
+        visibleMonoliths++;
+      }
+      monolithIM.count = visibleMonoliths;
+      monolithRingIM.count = visibleMonoliths;
+      monolithIM.instanceMatrix.needsUpdate = true;
+      monolithRingIM.instanceMatrix.needsUpdate = true;
+
+      // Grietas de realidad con Frustum Culling por instancia
+      let visibleRifts = 0;
+      for (let i = 0; i < RIFT_COUNT; i++) {
+        const rm = riftMeta[i];
+        const rx = Math.cos(rm.angle) * rm.radius;
+        const ry = rm.baseY + Math.sin(elapsed * 1.5 + rm.phase) * 0.4;
+        const rz = Math.sin(rm.angle) * rm.radius;
+        if (frustum) {
+          cullSphere.center.set(centerX + rx, ry, centerZ + rz);
+          cullSphere.radius = 4.0 * rm.scaleY;
+          if (!frustum.intersectsSphere(cullSphere)) continue;
+        }
+        const pulse = 0.8 + Math.sin(elapsed * 3.8 + rm.phase) * 0.25;
+        dummy.position.set(rx, ry, rz);
+        dummy.rotation.set(0, -rm.angle + Math.PI * 0.5, Math.sin(elapsed * 1.2 + rm.phase) * 0.12);
+        dummy.scale.set(pulse, rm.scaleY * (0.9 + pulse * 0.15), 1);
+        dummy.updateMatrix();
+        riftIM.setMatrixAt(visibleRifts++, dummy.matrix);
+      }
+      riftIM.count = visibleRifts;
+      riftIM.instanceMatrix.needsUpdate = true;
     }
-    monolithIM.instanceMatrix.needsUpdate = true;
-    monolithRingIM.instanceMatrix.needsUpdate = true;
 
     // Anillos dimensionales gigantes
     giantRingA.rotation.z = elapsed * 0.22;
@@ -732,29 +783,17 @@ export function buildChaoticBossArena(
     giantRingB.rotation.z = -elapsed * 0.18;
     giantRingB.rotation.x = -0.54 + Math.sin(elapsed * 0.4) * 0.12;
 
-    // Grietas de realidad
-    for (let i = 0; i < RIFT_COUNT; i++) {
-      const rm = riftMeta[i];
-      const rx = Math.cos(rm.angle) * rm.radius;
-      const rz = Math.sin(rm.angle) * rm.radius;
-      const pulse = 0.8 + Math.sin(elapsed * 3.8 + rm.phase) * 0.25;
-      dummy.position.set(rx, rm.baseY + Math.sin(elapsed * 1.5 + rm.phase) * 0.4, rz);
-      dummy.rotation.set(0, -rm.angle + Math.PI * 0.5, Math.sin(elapsed * 1.2 + rm.phase) * 0.12);
-      dummy.scale.set(pulse, rm.scaleY * (0.9 + pulse * 0.15), 1);
-      dummy.updateMatrix();
-      riftIM.setMatrixAt(i, dummy.matrix);
-    }
-    riftIM.instanceMatrix.needsUpdate = true;
-
     // Relámpagos abisales intermitentes
     for (let i = 0; i < lightningMats.length; i++) {
       const burst = Math.sin(elapsed * 7.3 + i * 2.9) * Math.sin(elapsed * 19.7 + i * 4.1);
       lightningMats[i].opacity = burst > 0.62 ? (burst - 0.62) * 2.5 : 0.0;
     }
 
-    // Chispas del caos ascendiendo en espiral
+    // Chispas del caos ascendiendo en espiral (LOD de cantidad según tier de rendimiento)
+    const activeSparks = perfTier >= 2 ? SPARK_COUNT : perfTier === 1 ? 72 : 40;
+    sparkGeo.setDrawRange(0, activeSparks);
     const posAttr = sparkGeo.getAttribute('position') as THREE.BufferAttribute;
-    for (let i = 0; i < SPARK_COUNT; i++) {
+    for (let i = 0; i < activeSparks; i++) {
       const sm = sparkMeta[i];
       const ang = sm.angle + elapsed * sm.swirl;
       const y = ((elapsed * sm.speedY + sm.phase * 2.0) % 13.5) - 1.5;

@@ -1,9 +1,16 @@
 import { SoundEngine } from '../game/audio';
 import { GameEngine } from '../game/engine';
-import { loadSave, persistSave } from '../game/storage';
+import {
+  createGraphicsPreset,
+  loadSave,
+  persistSave,
+  resolveGraphicsPreset,
+} from '../game/storage';
 import type {
   CharacterId,
+  GraphicsPresetId,
   GraphicsQuality,
+  GraphicsSettings,
   HudSnapshot,
   MetaUpgradeId,
   RunSummary,
@@ -62,7 +69,7 @@ export function mountApp(root: HTMLElement): () => void {
 
   // Precargar y decodificar los 4 retratos de Ultimate para evitar cualquier flash del héroe anterior
   const preloadedPortraits = new Map<CharacterId, HTMLImageElement>();
-  const HERO_IDS: CharacterId[] = ['vaelen', 'lyra', 'kael', 'tsuki'];
+  const HERO_IDS: CharacterId[] = ['vaelen', 'lyra', 'kael', 'tsuki', 'jayce'];
   for (const id of HERO_IDS) {
     const img = new Image();
     img.decoding = 'sync';
@@ -512,37 +519,123 @@ export function mountApp(root: HTMLElement): () => void {
     });
   });
 
-  // Controles sincronizados de Calidad Gráfica (Menú Principal + Pausa)
+  // Controles sincronizados de Calidad Gráfica — Códice de Calibración (Hub + Mesa 3D + Pausa + Combate)
+  type GraphicsToggleKey =
+    | 'shadows'
+    | 'bloom'
+    | 'colorGrading'
+    | 'volumetricFog'
+    | 'highDensityMesh'
+    | 'motionBlur';
+
   const gfxButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-gfx-quality]'));
   const gfxHints = Array.from(root.querySelectorAll<HTMLElement>('[data-gfx-hint]'));
-  const GFX_HINT_LABELS: Record<GraphicsQuality, string> = {
-    low: 'Máx. FPS · Sin sombras',
-    medium: 'Sombras · Sin Bloom',
-    high: 'Bloom HDR · Sombras HD',
+  const gfxToggleButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-gfx-toggle]'));
+  const gfxCustomBadges = Array.from(root.querySelectorAll<HTMLElement>('[data-gfx-custom-badge]'));
+  const gfxTierSummary = root.querySelector<HTMLElement>('[data-gfx-tier-summary]');
+  const gfxResetBtn = root.querySelector<HTMLButtonElement>('#btn-gfx-reset');
+  const gfxTier0Notice = root.querySelector<HTMLElement>('#gfx-tier0-notice');
+  const gfxBlurDesc = root.querySelector<HTMLElement>('#desc-gfx-blur');
+  const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const hasHardware3D = startView.isHub3DSupported();
+
+  const GFX_HINT_LABELS: Record<GraphicsPresetId, string> = {
+    low: 'Máx. FPS · PBR ligero',
+    medium: 'PBR · Sombras 1K · Bloom suave',
+    high: 'Bloom HDR · Sombras 2K · Bruma',
+    custom: 'Ajuste personalizado',
   };
 
+  const GFX_TIER_DESCRIPTIONS: Record<GraphicsQuality, string> = {
+    low: 'Nivel base ligero: ruido procedural básico, sin mapas de normales ni oclusión de contacto, DPR 1×.',
+    medium: 'Nivel base equilibrado: ruido procedural, mapas PBR (normales y rugosidad) y oclusión de contacto.',
+    high: 'Nivel base cinematográfico: ruido procedural, mapas PBR completos, oclusión de contacto HD y barniz selectivo en vidrios y cristales.',
+  };
+
+  function applyGraphicsSettings(): void {
+    const s: GraphicsSettings = save.graphicsSettings;
+    if (reducedMotionQuery.matches && s.motionBlur) {
+      s.motionBlur = false;
+    }
+    s.preset = resolveGraphicsPreset(s);
+    save.graphicsQuality = s.baseTier;
+    persistSave(save);
+    engine.setGraphicsSettings(s);
+    startView.syncGraphicsSettings(s);
+    syncGraphicsUI();
+    startView.syncTableSummaries(save);
+  }
+
   function syncGraphicsUI(): void {
-    const q = save.graphicsQuality;
+    const s = save.graphicsSettings;
+    const isCustom = s.preset === 'custom';
+    const isReducedMotion = reducedMotionQuery.matches;
+
     gfxButtons.forEach((btn) => {
-      btn.setAttribute('aria-pressed', String(btn.dataset.gfxQuality === q));
+      const q = btn.dataset.gfxQuality as GraphicsQuality | undefined;
+      btn.setAttribute('aria-pressed', String(!isCustom && q === s.preset));
+      btn.disabled = !hasHardware3D;
     });
     gfxHints.forEach((el) => {
-      el.textContent = GFX_HINT_LABELS[q];
+      el.textContent = GFX_HINT_LABELS[s.preset];
+    });
+    gfxCustomBadges.forEach((el) => {
+      el.hidden = !isCustom;
+    });
+    if (gfxTierSummary) {
+      gfxTierSummary.textContent = GFX_TIER_DESCRIPTIONS[s.baseTier];
+    }
+    if (gfxResetBtn) {
+      gfxResetBtn.hidden = !isCustom || !hasHardware3D;
+    }
+    if (gfxTier0Notice) {
+      gfxTier0Notice.hidden = hasHardware3D;
+    }
+    if (gfxBlurDesc && isReducedMotion) {
+      gfxBlurDesc.textContent = 'Bloqueado automáticamente por tu preferencia del sistema de reducir movimiento.';
+    }
+
+    gfxToggleButtons.forEach((btn) => {
+      const key = btn.dataset.gfxToggle as GraphicsToggleKey | undefined;
+      if (!key) return;
+      const lockedByMotion = key === 'motionBlur' && isReducedMotion;
+      const checked = lockedByMotion ? false : Boolean(s[key]);
+      btn.setAttribute('aria-checked', String(checked));
+      btn.disabled = !hasHardware3D || lockedByMotion;
     });
   }
 
   gfxButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
+      if (!hasHardware3D) return;
       const q = btn.dataset.gfxQuality as GraphicsQuality | undefined;
       if (q !== 'low' && q !== 'medium' && q !== 'high') return;
-      save.graphicsQuality = q;
-      persistSave(save);
-      engine.setGraphicsQuality(q);
-      syncGraphicsUI();
-      startView.syncTableSummaries(save);
+      save.graphicsSettings = createGraphicsPreset(q);
+      applyGraphicsSettings();
       sound.unlock();
       sound.playUiClick();
     });
+  });
+
+  gfxToggleButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!hasHardware3D || btn.disabled) return;
+      const key = btn.dataset.gfxToggle as GraphicsToggleKey | undefined;
+      if (!key) return;
+      if (key === 'motionBlur' && reducedMotionQuery.matches) return;
+      save.graphicsSettings[key] = !save.graphicsSettings[key];
+      applyGraphicsSettings();
+      sound.unlock();
+      sound.playUiClick();
+    });
+  });
+
+  gfxResetBtn?.addEventListener('click', () => {
+    if (!hasHardware3D) return;
+    save.graphicsSettings = createGraphicsPreset(save.graphicsSettings.baseTier);
+    applyGraphicsSettings();
+    sound.unlock();
+    sound.playUiClick();
   });
 
   function toggleMute(): void {
@@ -733,7 +826,8 @@ export function mountApp(root: HTMLElement): () => void {
   syncFullscreenButtons();
   syncVolumeUI();
   syncGraphicsUI();
-  engine.setGraphicsQuality(save.graphicsQuality);
+  engine.setGraphicsSettings(save.graphicsSettings);
+  startView.syncGraphicsSettings(save.graphicsSettings);
   startView.render(save);
   startView.setVisible(false);
   titleView.setVisible(true);

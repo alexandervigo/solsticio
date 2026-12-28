@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+﻿import * as THREE from 'three';
 
 export interface PbrTextureSet {
   map: THREE.CanvasTexture;
@@ -126,9 +126,9 @@ function scalarToRoughnessTexture(
 }
 
 /**
- * Suelo de la Catedral Gótica (512×512 PBR):
+ * Suelo de la Catedral GÃ³tica (512Ã—512 PBR):
  * Losas de basalto/obsidiana con juntas biseladas, desgaste especular en el centro,
- * micro-grietas, polvo en hendiduras e incrustaciones sutiles de bronce alquímico.
+ * micro-grietas, polvo en hendiduras e incrustaciones sutiles de bronce alquÃ­mico.
  */
 export function createCathedralFloorPBR(repeat = 14): PbrTextureSet {
   const size = 512;
@@ -285,7 +285,7 @@ export function createCathedralFloorPBR(repeat = 14): PbrTextureSet {
 }
 
 /**
- * Piedra Gótica Tallada (256×256 PBR) para columnas, bancos y gólems.
+ * Piedra GÃ³tica Tallada (256Ã—256 PBR) para columnas, bancos y gÃ³lems.
  */
 export function createCarvedStonePBR(): PbrTextureSet {
   const size = 256;
@@ -373,8 +373,8 @@ export function createCarvedStonePBR(): PbrTextureSet {
 }
 
 /**
- * Acero Forjado Martillado (256×256 PBR) con micro-rayado anisotrópico,
- * abolladuras de forja y variación de rugosidad para armaduras y hojas.
+ * Acero Forjado Martillado (256Ã—256 PBR) con micro-rayado anisotrÃ³pico,
+ * abolladuras de forja y variaciÃ³n de rugosidad para armaduras y hojas.
  */
 export function createForgedSteelPBR(): PbrTextureSet {
   const size = 256;
@@ -435,7 +435,7 @@ export function createForgedSteelPBR(): PbrTextureSet {
 }
 
 /**
- * Tejido de Terciopelo / Tela Pesada (128×128 normal + roughness) para capas, túnicas y alfombra.
+ * Tejido de Terciopelo / Tela Pesada (128Ã—128 normal + roughness) para capas, tÃºnicas y alfombra.
  */
 export function createClothWeaveMaps(): {
   normalMap: THREE.DataTexture;
@@ -472,7 +472,7 @@ export function createClothWeaveMaps(): {
 }
 
 /**
- * Textura de Alfombra Real Carmesí con bordado gótico dorado para la nave central.
+ * Textura de Alfombra Real CarmesÃ­ con bordado gÃ³tico dorado para la nave central.
  */
 export function createCathedralRunnerTexture(): THREE.CanvasTexture {
   const w = 256;
@@ -538,7 +538,7 @@ export function createCathedralRunnerTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Textura de proyección de vitral gótico (ventanal ojival con tracería oscura)
+ * Textura de proyecciÃ³n de vitral gÃ³tico (ventanal ojival con tracerÃ­a oscura)
  * para proyectar haces de luz coloreada realistas sobre el suelo de la catedral.
  */
 export function createStainedGlassTexture(): THREE.CanvasTexture {
@@ -566,7 +566,7 @@ export function createStainedGlassTexture(): THREE.CanvasTexture {
   ctx.closePath();
   ctx.fill();
 
-  // Dark stone mullions (tracería) cut out using destination-out
+  // Dark stone mullions (tracerÃ­a) cut out using destination-out
   ctx.globalCompositeOperation = 'destination-out';
   ctx.strokeStyle = 'rgba(0, 0, 0, 0.92)';
   ctx.lineWidth = 8;
@@ -593,7 +593,7 @@ export function createStainedGlassTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Sombra de contacto suave radial para anclar héroes y enemigos al suelo.
+ * Sombra de contacto suave radial para anclar hÃ©roes y enemigos al suelo.
  */
 export function createContactShadowTexture(): THREE.CanvasTexture {
   const size = 128;
@@ -610,4 +610,244 @@ export function createContactShadowTexture(): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+/**
+ * PaÃ±o Ateniense Pesado (256Ã—256 PBR) para la capa/manto azul-zafiro de Jayce:
+ * lana tejida oscura con veta diagonal sutil y desgaste de campaÃ±a.
+ */
+export function createAthenianClothPBR(): PbrTextureSet {
+  const size = 256;
+  const height = new Float32Array(size * size);
+  const rough = new Float32Array(size * size);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const img = ctx.createImageData(size, size);
+  const px = img.data;
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const twill = Math.sin((u + v) * Math.PI * 96) * 0.5 + 0.5;
+      const cross = Math.sin((u - v) * Math.PI * 64) * 0.5 + 0.5;
+      const weave = twill * 0.36 + cross * 0.16 + fbmTileable(u, v, 10, 3, 521) * 0.48;
+      const wear = fbmTileable(u, v, 4, 3, 643);
+
+      const idx = y * size + x;
+      height[idx] = weave;
+      rough[idx] = 0.82 + (1 - weave) * 0.14;
+
+      const shade = 0.78 + weave * 0.28 - (wear - 0.5) * 0.22;
+      const pIdx = idx * 4;
+      px[pIdx] = Math.max(0, Math.min(255, Math.round(34 * shade)));
+      px[pIdx + 1] = Math.max(0, Math.min(255, Math.round(58 * shade)));
+      px[pIdx + 2] = Math.max(0, Math.min(255, Math.round(108 * shade)));
+      px[pIdx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const map = new THREE.CanvasTexture(canvas);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(2, 2);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+
+  const normalMap = heightToNormalTexture(height, size, 1.8, 2, 2);
+  const roughnessMap = scalarToRoughnessTexture(rough, size, 2, 2);
+
+  return {
+    map,
+    normalMap,
+    roughnessMap,
+    dispose() {
+      map.dispose();
+      normalMap.dispose();
+      roughnessMap.dispose();
+    },
+  };
+}
+
+/**
+ * Lino Ceniza Desgastado (256Ã—256 PBR) para la tÃºnica interior de Jayce:
+ * pergamino-ceniza sobrio (anti-bloom) con trama fina y sombreado de batalla.
+ */
+export function createWeatheredLinenPBR(): PbrTextureSet {
+  const size = 256;
+  const height = new Float32Array(size * size);
+  const rough = new Float32Array(size * size);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const img = ctx.createImageData(size, size);
+  const px = img.data;
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const warp = Math.sin(u * Math.PI * 112) * 0.5 + 0.5;
+      const weft = Math.sin(v * Math.PI * 112) * 0.5 + 0.5;
+      const weave = ((x + y) & 1 ? warp : weft) * 0.28 + fbmTileable(u, v, 12, 3, 617) * 0.72;
+      const stain = fbmTileable(u, v, 5, 3, 733);
+
+      const idx = y * size + x;
+      height[idx] = weave;
+      rough[idx] = 0.86 + (1 - weave) * 0.11;
+
+      const base = 128 + weave * 26 - (stain - 0.5) * 26;
+      const pIdx = idx * 4;
+      px[pIdx] = Math.max(0, Math.min(255, Math.round(base * 1.03)));
+      px[pIdx + 1] = Math.max(0, Math.min(255, Math.round(base * 0.98)));
+      px[pIdx + 2] = Math.max(0, Math.min(255, Math.round(base * 0.89)));
+      px[pIdx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const map = new THREE.CanvasTexture(canvas);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(2, 2);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+
+  const normalMap = heightToNormalTexture(height, size, 1.5, 2, 2);
+  const roughnessMap = scalarToRoughnessTexture(rough, size, 2, 2);
+
+  return {
+    map,
+    normalMap,
+    roughnessMap,
+    dispose() {
+      map.dispose();
+      normalMap.dispose();
+      roughnessMap.dispose();
+    },
+  };
+}
+
+/**
+ * Trim Sheet ArquitectÃ³nico GÃ³tico (512Ã—512 PBR en 4 bandas horizontales V):
+ * - Banda 0 (v: 0.00â€“0.25): Obsidiana labrada con juntas y grano mineral
+ * - Banda 1 (v: 0.25â€“0.50): Bronce alquÃ­mico martillado con filigrana grabada
+ * - Banda 2 (v: 0.50â€“0.75): Piedra gÃ³tica acanalada para columnas y agujas
+ * - Banda 3 (v: 0.75â€“1.00): Cenefa biselada con incrustaciÃ³n rÃºnica dorada
+ * Permite renderizar arquitectura multi-material en un solo draw call y una sola textura.
+ */
+export function createGothicTrimSheetPBR(): PbrTextureSet {
+  const size = 512;
+  const height = new Float32Array(size * size);
+  const rough = new Float32Array(size * size);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const img = ctx.createImageData(size, size);
+  const px = img.data;
+
+  for (let y = 0; y < size; y++) {
+    const v = 1 - y / size;
+    const band = Math.min(3, Math.floor(v * 4));
+    const lv = v * 4 - band;
+
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const idx = y * size + x;
+      const pIdx = idx * 4;
+      const grain = fbmTileable(u, v, 8, 3, 911 + band * 17);
+      const micro = tileableNoise(u, v, 32, 977 + band * 13);
+
+      let hVal = 0.5;
+      let rVal = 0.6;
+      let cr = 46;
+      let cg = 44;
+      let cb = 52;
+
+      if (band === 0) {
+        // Banda 0: Obsidiana labrada con bloques biselados
+        const bx = (u * 4) % 1;
+        const seamX = Math.min(bx, 1 - bx);
+        const seamY = Math.min(lv, 1 - lv);
+        const bevel = Math.min(1, Math.min(seamX * 14, seamY * 10));
+        hVal = 0.28 + bevel * 0.52 + grain * 0.16 + micro * 0.04;
+        rVal = 0.44 + (1 - bevel) * 0.34 + grain * 0.14;
+        const tone = 34 + bevel * 24 + grain * 18;
+        cr = tone * 1.02;
+        cg = tone * 0.98;
+        cb = tone * 1.14;
+      } else if (band === 1) {
+        // Banda 1: Bronce alquÃ­mico martillado + moldura de filigrana
+        const rib = Math.sin(lv * Math.PI);
+        const filigree = Math.sin(u * Math.PI * 24) * Math.sin(lv * Math.PI * 3) * 0.5 + 0.5;
+        const border = Math.min(lv, 1 - lv) < 0.14 ? 1.0 : 0.0;
+        hVal = 0.45 + rib * 0.28 + filigree * 0.16 + border * 0.18 + micro * 0.05;
+        rVal = 0.28 + (1 - filigree) * 0.16 + grain * 0.12;
+        const sheen = 0.82 + rib * 0.22 + filigree * 0.14 + border * 0.12;
+        cr = 186 * sheen;
+        cg = 142 * sheen;
+        cb = 78 * sheen;
+      } else if (band === 2) {
+        // Banda 2: Piedra gÃ³tica acanalada (fluted shafts & spires)
+        const flute = Math.cos(u * Math.PI * 16) * 0.5 + 0.5;
+        const capGroove = Math.min(lv, 1 - lv) < 0.09 ? 0.25 : 1.0;
+        hVal = 0.32 + flute * 0.45 * capGroove + grain * 0.18;
+        rVal = 0.56 + (1 - flute) * 0.22 + grain * 0.12;
+        const stone = 44 + flute * 28 + grain * 16;
+        cr = stone * 1.0;
+        cg = stone * 0.98;
+        cb = stone * 1.08;
+      } else {
+        // Banda 3: Cenefa rÃºnica dorada sobre obsidiana
+        const runeWave = Math.abs(Math.sin(u * Math.PI * 18 + Math.sin(lv * Math.PI * 4) * 0.8));
+        const inCenter = lv > 0.22 && lv < 0.78;
+        const runeMask = inCenter && runeWave > 0.72 ? 1.0 : 0.0;
+        const rimMask = lv < 0.16 || lv > 0.84 ? 0.7 : 0.0;
+        const gold = Math.max(runeMask, rimMask);
+        hVal = 0.35 + gold * 0.48 + grain * 0.12;
+        rVal = 0.52 - gold * 0.24 + micro * 0.08;
+        cr = 38 + gold * 178 + grain * 12;
+        cg = 36 + gold * 134 + grain * 10;
+        cb = 44 + gold * 56 + grain * 10;
+      }
+
+      height[idx] = hVal;
+      rough[idx] = Math.max(0.18, Math.min(0.95, rVal));
+      px[pIdx] = Math.max(0, Math.min(255, Math.round(cr)));
+      px[pIdx + 1] = Math.max(0, Math.min(255, Math.round(cg)));
+      px[pIdx + 2] = Math.max(0, Math.min(255, Math.round(cb)));
+      px[pIdx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const map = new THREE.CanvasTexture(canvas);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.ClampToEdgeWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+
+  const normalMap = heightToNormalTexture(height, size, 2.2, 1, 1);
+  normalMap.wrapT = THREE.ClampToEdgeWrapping;
+  const roughnessMap = scalarToRoughnessTexture(rough, size, 1, 1);
+  roughnessMap.wrapT = THREE.ClampToEdgeWrapping;
+
+  return {
+    map,
+    normalMap,
+    roughnessMap,
+    dispose() {
+      map.dispose();
+      normalMap.dispose();
+      roughnessMap.dispose();
+    },
+  };
 }

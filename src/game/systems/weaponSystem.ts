@@ -31,6 +31,13 @@ import {
   fireSoulLantern,
   updateTsukiSystems,
 } from './weapons/tsukiWeapons';
+import {
+  fireSpear,
+  fireSupremacyField,
+  fireThunderJavelin,
+  fireVoltFlurry,
+  updateJayceSystems,
+} from './weapons/jayceWeapons';
 
 /**
  * Registro abierto/cerrado (OCP) de estrategias de armas con enfriamiento.
@@ -60,6 +67,11 @@ const COOLDOWN_WEAPONS: Partial<Record<WeaponId, WeaponStrategy>> = {
   cold_moon_thrust: fireColdMoonThrust,
   soul_lantern: fireSoulLantern,
   oni_presence: fireOniPresence,
+  // Jayce (ego_aegis es continua en updateJayceSystems)
+  spear: fireSpear,
+  thunder_javelin: fireThunderJavelin,
+  volt_flurry: fireVoltFlurry,
+  supremacy_field: fireSupremacyField,
 };
 
 export function updateWeapons(world: WorldState, dt: number, combat: CombatContext): void {
@@ -68,6 +80,7 @@ export function updateWeapons(world: WorldState, dt: number, combat: CombatConte
   const areaMult = getAreaMult(world);
 
   updateTsukiSystems(world, dt, combat);
+  updateJayceSystems(world, dt, combat);
 
   // Orbes orbitales (continuos)
   const orbLvl = world.weaponLevels.get('orbs') ?? 0;

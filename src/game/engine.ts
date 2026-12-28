@@ -45,6 +45,7 @@ import { updateWeapons } from './systems/weaponSystem';
 import type {
   CharacterId,
   GraphicsQuality,
+  GraphicsSettings,
   HudSnapshot,
   PerformanceTier,
   RunSummary,
@@ -52,6 +53,8 @@ import type {
   UpgradeChoice,
   WeaponId,
 } from './types';
+import { createGraphicsPreset } from './storage';
+import { PerfGovernor, getStageParams, isCoarsePointer } from './perf';
 
 export interface EngineCallbacks {
   onHudUpdate: (snapshot: HudSnapshot) => void;
@@ -88,10 +91,12 @@ export class GameEngine {
   private renderer3d: Renderer3D | null = null;
   private renderer3dLoading = false;
   private webglAvailable: boolean | null = null;
-  private graphicsQuality: GraphicsQuality = 'high';
+  private graphicsSettings: GraphicsSettings = createGraphicsPreset('high');
   private rafId: number | null = null;
   private lastFrameTime = 0;
   private fpsSamples: number[] = [];
+  private readonly governor = new PerfGovernor();
+  private readonly coarseDevice = isCoarsePointer();
   private hudThrottle = 0;
   private upgradeModalOpen = false;
   private activeUpgrade: { choices: UpgradeChoice[]; reason: 'level' | 'chest' } | null = null;
@@ -165,9 +170,13 @@ export class GameEngine {
   }
 
   public setGraphicsQuality(quality: GraphicsQuality): void {
-    this.graphicsQuality = quality;
+    this.setGraphicsSettings(createGraphicsPreset(quality));
+  }
+
+  public setGraphicsSettings(settings: GraphicsSettings): void {
+    this.graphicsSettings = { ...settings };
     if (this.renderer3d) {
-      this.renderer3d.setGraphicsQuality(quality);
+      this.renderer3d.setGraphicsSettings(this.graphicsSettings);
     }
   }
 
@@ -191,20 +200,33 @@ export class GameEngine {
       if (parent && !this.renderer3d) {
         this.renderer3d = new mod.Renderer3D(parent);
         // Si es una GPU de bajo rendimiento/software, usar calidad 'low' en 3D (sin caer jamás al modo 2D)
-        const effectiveQuality = mod.isLowPowerWebGL() ? 'low' : this.graphicsQuality;
-        this.renderer3d.setGraphicsQuality(effectiveQuality);
+        const effectiveSettings = mod.isLowPowerWebGL()
+          ? createGraphicsPreset('low')
+          : this.graphicsSettings;
+        this.renderer3d.setGraphicsSettings(effectiveSettings);
         this.renderer3d.resize(
           this.world.viewportWidth,
           this.world.viewportHeight,
           this.world.tier
         );
         this.renderer3d.setVisible(this.world.running);
+        this.applyPerfStage();
       }
     } catch {
       this.webglAvailable = false;
     } finally {
       this.renderer3dLoading = false;
     }
+  }
+
+  /** Aplica la etapa de rendimiento adaptativo (resolución, tier de simulación y postprocesado). */
+  private applyPerfStage(): void {
+    const p = getStageParams(this.governor.stage);
+    this.world.tier = p.tier;
+    if (this.renderer3d) {
+      this.renderer3d.setPerfProfile(p.renderScale, p.lite, this.world.tier);
+    }
+    this.renderer2d.resize(this.world.viewportWidth, this.world.viewportHeight, this.world.tier);
   }
 
   private resize(): void {
@@ -228,8 +250,10 @@ export class GameEngine {
   }
 
   public startRun(characterId: CharacterId, save: SaveData): void {
-    this.setGraphicsQuality(save.graphicsQuality);
+    this.setGraphicsSettings(save.graphicsSettings);
     resetWorldForRun(this.world, characterId, save);
+    this.governor.begin();
+    this.applyPerfStage();
     this.upgradeModalOpen = false;
     this.activeUpgrade = null;
     this.deferredUpgrade = null;
@@ -498,6 +522,9 @@ export class GameEngine {
     if (!this.world.running) return;
     this.rafId = requestAnimationFrame((t) => this.loop(t));
 
+    // En pantallas de 90/120 Hz limitar a ~60 fps: la mitad de trabajo de GPU y menos batería/calor
+    if (this.coarseDevice && now - this.lastFrameTime < 14.5) return;
+
     const rawDt = (now - this.lastFrameTime) / 1000;
     this.lastFrameTime = now;
     const dt = Math.min(rawDt, 0.05);
@@ -508,6 +535,9 @@ export class GameEngine {
         const avg = this.fpsSamples.reduce((a, b) => a + b, 0) / this.fpsSamples.length;
         this.world.currentFps = Math.round(avg);
         this.fpsSamples.length = 0;
+        if (this.governor.onFpsWindow(avg, this.world.elapsed)) {
+          this.applyPerfStage();
+        }
       }
     }
 

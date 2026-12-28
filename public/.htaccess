@@ -1,4 +1,4 @@
-# Solsticio — Configuración Apache / LiteSpeed para Hostinger
+﻿# Solsticio — Configuración Apache / LiteSpeed para Hostinger
 Options -Indexes
 
 <IfModule mod_rewrite.c>
@@ -35,12 +35,33 @@ Options -Indexes
   ExpiresByType model/gltf-binary "access plus 6 months"
 </IfModule>
 
-# Cabeceras de seguridad básicas
+# Cabeceras de seguridad
 <IfModule mod_headers.c>
   Header always set X-Content-Type-Options "nosniff"
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
   Header always set X-Frame-Options "SAMEORIGIN"
+  # Fuerza HTTPS en el navegador durante 1 año
+  Header always set Strict-Transport-Security "max-age=31536000"
+  # Solo se permite cargar recursos desde el propio sitio (el juego no usa nada externo)
+  Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob: data:; connect-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+  # Bloquea acceso a sensores/dispositivos que el juego no necesita
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
+  Header always set Cross-Origin-Opener-Policy "same-origin"
+  Header always set Cross-Origin-Resource-Policy "same-origin"
   <FilesMatch "^index\.html$">
     Header set Cache-Control "no-cache, no-store, must-revalidate"
   </FilesMatch>
 </IfModule>
+
+# No revelar versión del servidor
+ServerSignature Off
+
+# Bloquear archivos ocultos (.env, .git, etc.) salvo .well-known
+<IfModule mod_rewrite.c>
+  RewriteRule "(^|/)\.(?!well-known/)" - [F,L]
+</IfModule>
+
+# Bloquear archivos que nunca deben ser públicos (secretos, backups, código fuente, mapas)
+<FilesMatch "(?i)\.(env|map|zip|bak|old|orig|log|sql|ini|pem|key|ts|mjs|lock|yml|yaml)$|^(package(-lock)?\.json|README\.md|DESIGN_BRIEF\.md|AGENTS\.md)$">
+  Require all denied
+</FilesMatch>

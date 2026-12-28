@@ -32,10 +32,14 @@ export class EntitySync3D {
   private heroLoadSeq = 0;
   private heroAngle = 0;
   private fallenBossRig: Rig3D | null = null;
+  private highDensityMesh = true;
+  private contactAoEnabled = true;
 
-  private readonly activeEnemies = new Map<number, { rig: Rig3D; kind: EnemyKind }>();
+  private readonly activeEnemies = new Map<number, { rig: Rig3D; kind: EnemyKind; shadowActive: boolean }>();
   private readonly freeEnemyPools = new Map<EnemyKind, Rig3D[]>();
   private readonly aliveIds = new Set<number>();
+  private readonly cullSphere = new THREE.Sphere();
+  private frameCounter = 0;
 
   constructor(scene: THREE.Scene, materials: SharedMaterials) {
     this.scene = scene;
@@ -136,16 +140,34 @@ export class EntitySync3D {
     this.scene.add(this.contactShadowIM);
   }
 
-  public sync(state: RenderState3D, dt: number): void {
+  public setGraphicsOptions(opts: { highDensityMesh: boolean; contactAo: boolean }): void {
+    this.contactAoEnabled = opts.contactAo;
+    this.contactShadowIM.visible = opts.contactAo;
+    if (this.highDensityMesh !== opts.highDensityMesh) {
+      this.highDensityMesh = opts.highDensityMesh;
+      // Forzar reconstrucción limpia del rig del héroe en el siguiente frame (GLB HD vs procedural ligero)
+      this.heroCharId = null;
+    }
+  }
+
+  public sync(state: RenderState3D, dt: number, frustum?: THREE.Frustum): void {
+    this.frameCounter++;
     const px = state.player.x * WORLD_SCALE;
     const pz = state.player.y * WORLD_SCALE;
 
     this.syncHero(state, px, pz, dt);
-    this.syncEnemies(state, px, pz);
-    this.syncContactShadows(state, px, pz);
+    this.syncEnemies(state, px, pz, frustum);
+    if (this.contactAoEnabled) {
+      this.syncContactShadows(state, px, pz, frustum);
+    }
   }
 
-  private syncContactShadows(state: RenderState3D, px: number, pz: number): void {
+  private syncContactShadows(
+    state: RenderState3D,
+    px: number,
+    pz: number,
+    frustum?: THREE.Frustum
+  ): void {
     let idx = 0;
     // Hero contact shadow
     this.shadowDummy.position.set(px, 0.025, pz);
@@ -157,8 +179,15 @@ export class EntitySync3D {
     const maxEnemies = Math.min(state.enemies.length, 159);
     for (let i = 0; i < maxEnemies; i++) {
       const e = state.enemies[i];
+      const ex = e.x * WORLD_SCALE;
+      const ez = e.y * WORLD_SCALE;
+      if (frustum && e.kind !== 'boss') {
+        this.cullSphere.center.set(ex, 0.4, ez);
+        this.cullSphere.radius = 1.6;
+        if (!frustum.intersectsSphere(this.cullSphere)) continue;
+      }
       const sc = e.kind === 'boss' ? 2.4 : e.kind === 'miniboss' ? 1.65 : e.kind === 'golem' ? 1.35 : 0.95;
-      this.shadowDummy.position.set(e.x * WORLD_SCALE, 0.022, e.y * WORLD_SCALE);
+      this.shadowDummy.position.set(ex, 0.022, ez);
       this.shadowDummy.scale.set(sc, 1, sc);
       this.shadowDummy.updateMatrix();
       this.contactShadowIM.setMatrixAt(idx++, this.shadowDummy.matrix);
@@ -178,25 +207,50 @@ export class EntitySync3D {
         this.scene.remove(this.heroRig.root);
         disposeRigGeometries(this.heroRig);
       }
-      this.heroRig = buildHeroRig(state.player.characterId, this.materials, activeSkin);
       this.heroCharId = state.player.characterId;
       this.heroSkinId = activeSkin.id;
+
+      // Cuando Modelos HD está activo para Jayce, no construir ni mostrar el rig procedural;
+      // mantener un contenedor vacío hasta que cargue jayce.glb (fallback procedural solo si falla).
+      const preferGlbOnly = this.highDensityMesh && state.player.characterId === 'jayce';
+      if (preferGlbOnly) {
+        const root = new THREE.Group();
+        const body = new THREE.Group();
+        root.add(body);
+        this.heroRig = { root, body, meshes: [], origMaterials: [] };
+      } else {
+        this.heroRig = buildHeroRig(state.player.characterId, this.materials, activeSkin);
+      }
       this.scene.add(this.heroRig.root);
 
-      // Hook opcional: si hay un .glb registrado en public/models/manifest.json, cargarlo sin bloquear
+      // Hook opcional: si Modelos HD está activo y hay un .glb registrado en manifest.json, cargarlo sin bloquear
       const seq = ++this.heroLoadSeq;
-      void tryLoadExternalHeroRig(state.player.characterId, activeSkin.id).then((extRig) => {
-        if (!extRig || seq !== this.heroLoadSeq) {
-          extRig?.dispose?.();
-          return;
-        }
-        if (this.heroRig) {
-          this.scene.remove(this.heroRig.root);
-          disposeRigGeometries(this.heroRig);
-        }
-        this.heroRig = extRig;
-        this.scene.add(extRig.root);
-      });
+      if (this.highDensityMesh) {
+        void tryLoadExternalHeroRig(state.player.characterId, activeSkin.id, this.materials).then((extRig) => {
+          if (seq !== this.heroLoadSeq || !this.highDensityMesh) {
+            extRig?.dispose?.();
+            return;
+          }
+          if (!extRig) {
+            // Fallback procedural únicamente si no se pudo cargar el GLB
+            if (preferGlbOnly && this.heroCharId === state.player.characterId) {
+              if (this.heroRig) {
+                this.scene.remove(this.heroRig.root);
+                disposeRigGeometries(this.heroRig);
+              }
+              this.heroRig = buildHeroRig(state.player.characterId, this.materials, activeSkin);
+              this.scene.add(this.heroRig.root);
+            }
+            return;
+          }
+          if (this.heroRig) {
+            this.scene.remove(this.heroRig.root);
+            disposeRigGeometries(this.heroRig);
+          }
+          this.heroRig = extRig;
+          this.scene.add(extRig.root);
+        });
+      }
     }
 
     const targetAngle = Math.atan2(state.player.facingX, state.player.facingY);
@@ -216,11 +270,13 @@ export class EntitySync3D {
       isMoving: inCinematic ? false : state.player.isMoving,
       attackProgress: inCinematic ? 0 : state.player.attackProgress,
       attackAnimKind: inCinematic ? 'normal' : state.player.attackAnimKind,
+      attackComboStep: inCinematic ? 0 : state.player.attackComboStep,
       spinProgress: inCinematic ? 0 : state.player.spinProgress,
       dodgeProgress: inCinematic ? 0 : state.player.dodgeProgress,
       ultProgress: inCinematic ? 0 : state.player.ultProgress,
       ultReady: inCinematic ? false : state.player.ultReady,
       voidBladeActive: inCinematic ? false : state.player.voidBladeActive,
+      voltBodyActive: inCinematic ? false : state.player.voltBodyActive,
       moveForwardDot: inCinematic ? 1 : state.player.moveForwardDot,
       moveRightDot: inCinematic ? 0 : state.player.moveRightDot,
       rootYaw: this.heroAngle,
@@ -267,7 +323,7 @@ export class EntitySync3D {
     }
   }
 
-  private syncEnemies(state: RenderState3D, px: number, pz: number): void {
+  private syncEnemies(state: RenderState3D, px: number, pz: number, frustum?: THREE.Frustum): void {
     this.syncFallenBoss(state);
     this.aliveIds.clear();
 
@@ -276,12 +332,25 @@ export class EntitySync3D {
       let entry = this.activeEnemies.get(e.id);
       if (!entry) {
         const rig = this.acquireEnemyRig(e.kind);
-        entry = { rig, kind: e.kind };
+        entry = { rig, kind: e.kind, shadowActive: true };
         this.activeEnemies.set(e.id, entry);
       }
       const ex = e.x * WORLD_SCALE;
       const ez = e.y * WORLD_SCALE;
+      const isBossOrMini = e.kind === 'boss' || e.kind === 'miniboss';
+
+      // 1. Frustum Culling para enemigos fuera de cámara (omite draw calls y animación CPU)
+      if (frustum && !isBossOrMini) {
+        this.cullSphere.center.set(ex, 1.1, ez);
+        this.cullSphere.radius = e.kind === 'golem' ? 2.4 : 1.75;
+        if (!frustum.intersectsSphere(this.cullSphere)) {
+          entry.rig.root.visible = false;
+          continue;
+        }
+      }
+      entry.rig.root.visible = true;
       entry.rig.root.position.set(ex, 0, ez);
+
       const inIntroBoss = e.kind === 'boss' && Boolean(state.bossIntro?.active);
       if (inIntroBoss) {
         entry.rig.root.rotation.y = 0; // Mirando directo hacia el sur (+Z) donde está el héroe
@@ -290,18 +359,41 @@ export class EntitySync3D {
       } else {
         entry.rig.root.rotation.y = Math.atan2(px - ex, pz - ez);
       }
-      animateRig(entry.rig, {
-        time: state.elapsed,
-        walkPhase: inIntroBoss ? 0 : state.elapsed * 7.5 + e.id * 1.7,
-        isMoving: inIntroBoss ? e.bossAnimKind === 'intro_walk_drag' : true,
-        attackProgress: 0,
-        hitFlash: e.hitFlash,
-        flashMat: this.materials.hitFlash,
-        isFloating: e.kind === 'wisp' || e.kind === 'wraith',
-        isBoss: e.kind === 'boss',
-        bossAnimKind: e.bossAnimKind,
-        bossAnimProgress: e.bossAnimProgress,
-      });
+
+      // 2. Level of Detail (LOD) por distancia: sombras y frecuencia de animación de extremidades
+      const dx = ex - px;
+      const dz = ez - pz;
+      const distSq = dx * dx + dz * dz;
+      const wantShadow = isBossOrMini || distSq < 196; // < 14u proyecta sombra
+      if (entry.shadowActive !== wantShadow) {
+        entry.shadowActive = wantShadow;
+        const meshes = entry.rig.meshes;
+        for (let m = 0; m < meshes.length; m++) {
+          meshes[m].castShadow = wantShadow;
+        }
+      }
+
+      // LOD de animación: LOD 0 (<14u) 60Hz, LOD 1 (14..22u) 30Hz, LOD 2 (>22u) 15Hz
+      const shouldAnimate =
+        isBossOrMini ||
+        e.hitFlash ||
+        distSq < 196 ||
+        (distSq < 484 ? ((this.frameCounter + e.id) & 1) === 0 : ((this.frameCounter + e.id) & 3) === 0);
+
+      if (shouldAnimate) {
+        animateRig(entry.rig, {
+          time: state.elapsed,
+          walkPhase: inIntroBoss ? 0 : state.elapsed * 7.5 + e.id * 1.7,
+          isMoving: inIntroBoss ? e.bossAnimKind === 'intro_walk_drag' : true,
+          attackProgress: 0,
+          hitFlash: e.hitFlash,
+          flashMat: this.materials.hitFlash,
+          isFloating: e.kind === 'wisp' || e.kind === 'wraith',
+          isBoss: e.kind === 'boss',
+          bossAnimKind: e.bossAnimKind,
+          bossAnimProgress: e.bossAnimProgress,
+        });
+      }
     }
 
     for (const [id, entry] of this.activeEnemies.entries()) {
@@ -360,8 +452,8 @@ export class EntitySync3D {
     }
 
     if (!this.fallenBossRig) {
-      this.fallenBossRig = buildEnemyRig('boss', this.materials);
-      this.scene.add(this.fallenBossRig.root);
+      // Reutilizar el rig del jefe del pool en lugar de construir uno nuevo al morir (Object Pooling)
+      this.fallenBossRig = this.acquireEnemyRig('boss');
     }
 
     const rig = this.fallenBossRig;

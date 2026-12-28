@@ -86,6 +86,21 @@ export function stepUltimateTimeScale(
         life: 0.4,
         maxLife: 0.4,
       });
+    } else if (p.characterId === 'jayce' && Math.random() < dt * 30) {
+      // Jayce (Juicio del Único): chispas voltaicas azules y bronce convergiendo en su lanza
+      const ang = Math.random() * Math.PI * 2;
+      const dist = 115 + Math.random() * 170;
+      const spd = 280 + Math.random() * 190;
+      world.particles.push({
+        x: p.x + Math.cos(ang) * dist,
+        y: p.y + Math.sin(ang) * dist,
+        vx: -Math.cos(ang) * spd,
+        vy: -Math.sin(ang) * spd,
+        size: 2.0 + Math.random() * 2.5,
+        color: Math.random() < 0.6 ? '#7DD3FC' : Math.random() < 0.85 ? '#E0F4FF' : '#C49A52',
+        life: 0.38,
+        maxLife: 0.38,
+      });
     }
     return dt * 0.08;
   }
@@ -239,6 +254,67 @@ function detonateUltimate(world: WorldState, combat: CombatContext): void {
     damageArea(world, combat, p.x, p.y, radius, 820 * dmgMult, 640, ultSource);
     spawnParticles(world, p.x, p.y, '#34D399', 36);
     spawnParticles(world, p.x, p.y, '#A7F3D0', 24);
+  } else if (p.characterId === 'jayce') {
+    // Juicio del Único: tormenta de lanzas eléctricas + estado Sobrecarga Soberana (5.5s)
+    const radius = 580;
+    p.stormOverloadTimer = 5.5;
+    p.dodgeCooldown = 0;
+
+    world.shockwaves.push({
+      x: p.x,
+      y: p.y,
+      radius: 20,
+      maxRadius: radius,
+      life: 1.35,
+      maxLife: 1.35,
+      color: '#7DD3FC',
+      style: 'jayce_pulse',
+    });
+    world.shockwaves.push({
+      x: p.x,
+      y: p.y,
+      radius: 12,
+      maxRadius: radius * 0.72,
+      life: 1.05,
+      maxLife: 1.05,
+      color: '#E0F4FF',
+      style: 'jayce_pulse',
+    });
+    damageArea(world, combat, p.x, p.y, radius, 420 * dmgMult, 480, ultSource);
+    spawnParticles(world, p.x, p.y, '#7DD3FC', 36);
+    spawnParticles(world, p.x, p.y, '#E0F4FF', 22);
+
+    // 9 lanzas de relámpago verticales cayendo sobre enemigos / jefe en la arena
+    const targets = world.enemies
+      .filter((e) => Math.hypot(e.x - p.x, e.y - p.y) < 720)
+      .sort((a, b) => b.maxHp - a.maxHp);
+
+    for (let i = 0; i < 9; i++) {
+      const target = targets[i];
+      const ang = (i / 9) * Math.PI * 2 + 0.2;
+      const tx = target ? target.x : p.x + Math.cos(ang) * (150 + (i % 3) * 110);
+      const ty = target ? target.y : p.y + Math.sin(ang) * (150 + (i % 3) * 110);
+      world.bolts.push({
+        x: tx,
+        y: ty,
+        life: 0.42 + i * 0.03,
+        maxLife: 0.42 + i * 0.03,
+        seed: Math.random() * 1000,
+      });
+      damageArea(world, combat, tx, ty, 145, 220 * dmgMult, 260, ultSource);
+    }
+
+    if (world.floatingTexts.length < 48) {
+      world.floatingTexts.push({
+        x: p.x,
+        y: p.y - 34,
+        text: '✦ SOBRECARGA SOBERANA ✦',
+        color: '#9BD4FF',
+        life: 1.15,
+        maxLife: 1.15,
+        crit: true,
+      });
+    }
   } else if (p.characterId === 'tsuki') {
     // Corte Dimensional (estilo Shogun Raiden): tajo horizontal ancho ANCLADO en el mundo frente a Tsuki
     const angle = Math.atan2(p.facingY, p.facingX);

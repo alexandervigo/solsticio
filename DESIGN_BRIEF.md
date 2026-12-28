@@ -75,3 +75,16 @@ Para evitar iteraciones desordenadas, el desarrollo de **Solsticio** sigue el pi
   3. **Ajustes (Módulo inferior derecho):** estado de audio y perfil gráfico; al hacer clic abre el panel integrado de Música, SFX, Silencio y Calidad Gráfica.
 - **Cabecera y navegación:** franja única con `✦ Solsticio`, navegación directa (`Mesa` · `Arquetipos` · `Santuario` · `Ajustes`), Oro, `Pruebas` y `Pantalla completa`.
 - **Banda inferior estructurada (siempre visible):** izquierda **Estadísticas** (Tiempo, Bajas, Victorias, Oro), centro **CTA `✦ Comenzar Expedición ✦`** (deshabilitado sin héroe con disclaimer explícito *«Primero debés elegir un personaje»*), derecha **Controles** (`WASD`, `Mouse`, `Espacio`, `Q`, `Esc`).
+
+## 12. Carrusel de Arquetipos («Galería del Panteón») y Nuevo Héroe: Jayce (Fase 1 Aprobada)
+- **Alternativa elegida:** **Alternativa A — «Galería del Panteón»** (Carrusel de Pilares Monumentales).
+- **Mecánica del carrusel:** pista horizontal con foco centrado en el arquetipo activo (hasta 3 pilares monumentales visibles con aire en escritorio, 1 pilar protagonista en móvil), flechas laterales góticas (`‹` / `›`), navegación por teclado (`←`/`→`), arrastre/swipe y franja inferior de sellos romanos (`I · II · III · IV · V`) para salto directo. En `prefers-reduced-motion: reduce`, cambio instantáneo sin desplazamiento animado.
+- **Nuevo Arquetipo — Jayce (*Soberano del Relámpago*):** guerrero ateniense con lanza monumental y poder eléctrico, acento Azul Eléctrico Cenizo (`#5FA8E8` / `#9BD4FF`) + Bronce Ateniense (`#C49A52`), retratos `public/portraits/jayce.webp` y `public/portraits/jayce_selected.webp`, dash de embestida eléctrica (*Acometida Fulminante*), 5 armas exclusivas y definitiva *EXCELSIOR*.
+
+## 13. Sección de Ajustes Gráficos — «Códice de Calibración» (Fase 1 Alternativa A Aprobada)
+- **Alternativa elegida:** **Alternativa A — «Códice de Calibración»**.
+- **Estructura (2 columnas equilibradas en `#panel-settings`):**
+  - **Columna izquierda:** *Audio de la Vigilia* (sliders Música/SFX + Silenciar) + *Perfil Gráfico* (`Bajos · Medios · Altos` + estado automático `Personalizado` y botón *Restaurar perfil*).
+  - **Columna derecha:** *Preferencias Visuales Individuales* — 6 interruptores góticos (`role="switch"`) con sello de bronce, descripción de 1 línea en `EB Garamond` y píldora de costo (`Bajo / Medio / Alto`): *Sombras suaves*, *Resplandor emisivo (Bloom)*, *Etalonaje cinematográfico*, *Niebla atmosférica*, *Modelos HD*, *Desenfoque de movimiento* (OFF por defecto y bloqueado con `prefers-reduced-motion`).
+- **Ajustes acoplados al perfil (`Bajos / Medios / Altos`):** Ruido procedural, Mapas de normales y rugosidad (PBR), Oclusión ambiental de contacto y Barniz transparente (`clearcoat`) selectivo en vidrio/gemas en Altos. Reflejo planar descartado en favor de IBL PBR (`environmentMap`).
+- **Sincronización y degradación:** sincronización en vivo con `Renderer3D` (combate), `HubTable3D` (Mesa 3D) y menú de Pausa compacto (Audio + Perfil + 3 toggles rápidos: *Sombras*, *Bloom*, *Etalonaje*). En Tier 0 (sin WebGL acelerado), controles 3D bloqueados con aviso explícito manteniendo Audio y accesibilidad 100 % funcionales.

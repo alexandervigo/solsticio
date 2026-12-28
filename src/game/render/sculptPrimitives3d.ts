@@ -71,13 +71,18 @@ export function buildLoftedAnatomy(
     }
   }
 
+  const upward = rings[rows - 1].y >= rings[0].y;
   for (let r = 0; r < rows - 1; r++) {
     for (let c = 0; c < radialSegs; c++) {
       const a = r * cols + c;
       const b = a + 1;
       const d = (r + 1) * cols + c;
       const e = d + 1;
-      indices.push(a, d, b, b, d, e);
+      if (upward) {
+        indices.push(a, b, d, b, e, d);
+      } else {
+        indices.push(a, d, b, b, d, e);
+      }
     }
   }
 
@@ -270,6 +275,65 @@ export function buildTaperedHorn(
       );
     }
   }
+  geo.computeVertexNormals();
+  return new THREE.Mesh(geo, mat);
+}
+
+/** Cinta/banda textil rasgada sobre spline 3D para romper siluetas con AO horneado */
+export function buildTatteredRibbon(
+  points: THREE.Vector3[],
+  widthStart: number,
+  widthEnd: number,
+  mat: THREE.Material,
+  steps = 14
+): THREE.Mesh {
+  const curve = new THREE.CatmullRomCurve3(points);
+  const positions = new Float32Array((steps + 1) * 2 * 3);
+  const uvs = new Float32Array((steps + 1) * 2 * 2);
+  const colors = new Float32Array((steps + 1) * 2 * 3);
+  const indices: number[] = [];
+
+  const up = new THREE.Vector3(0, 1, 0);
+  const tangent = new THREE.Vector3();
+  const side = new THREE.Vector3();
+  const p = new THREE.Vector3();
+
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    curve.getPointAt(t, p);
+    curve.getTangentAt(t, tangent).normalize();
+    side.crossVectors(tangent, up);
+    if (side.lengthSq() < 1e-4) side.set(1, 0, 0);
+    side.normalize();
+
+    const halfW = (widthStart + (widthEnd - widthStart) * t) * 0.5;
+    const twist = Math.sin(t * Math.PI * 2.4) * 0.035;
+    const ao = 0.62 + 0.38 * Math.sin(t * Math.PI * 0.85);
+
+    for (let s = 0; s < 2; s++) {
+      const sign = s === 0 ? -1 : 1;
+      const idx = i * 2 + s;
+      positions[idx * 3] = p.x + side.x * halfW * sign;
+      positions[idx * 3 + 1] = p.y + side.y * halfW * sign + twist * sign;
+      positions[idx * 3 + 2] = p.z + side.z * halfW * sign;
+      uvs[idx * 2] = s;
+      uvs[idx * 2 + 1] = t;
+      colors[idx * 3] = ao;
+      colors[idx * 3 + 1] = ao;
+      colors[idx * 3 + 2] = ao;
+    }
+
+    if (i < steps) {
+      const a = i * 2;
+      indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.setIndex(indices);
   geo.computeVertexNormals();
   return new THREE.Mesh(geo, mat);
 }

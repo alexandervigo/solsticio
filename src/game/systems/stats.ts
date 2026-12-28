@@ -6,7 +6,12 @@ export function getDamageMult(world: WorldState): number {
   const char = CHARACTER_MAP[world.player.characterId];
   const passive = (world.passiveLevels.get('ember_heart') ?? 0) * 0.18;
   const meta = world.saveSnapshot.metaLevels.might * 0.08;
-  return char.stats.damageMult + passive + meta;
+  let voltBonus = 0;
+  if (world.player.voltBodyTimer > 0) {
+    const lvl = world.weaponLevels.get('supremacy_field') ?? 1;
+    voltBonus = world.evolvedWeapons.has('supremacy_field') ? 0.55 : 0.18 + lvl * 0.055;
+  }
+  return char.stats.damageMult + passive + meta + voltBonus;
 }
 
 export function getCooldownMult(world: WorldState): number {
@@ -23,7 +28,9 @@ export function getMoveSpeed(world: WorldState): number {
   const char = CHARACTER_MAP[world.player.characterId];
   const passive = (world.passiveLevels.get('ash_boots') ?? 0) * 0.12;
   const meta = world.saveSnapshot.metaLevels.swiftness * 0.06;
-  return char.stats.speed * (1 + passive + meta);
+  const voltSpeed =
+    world.player.voltBodyTimer > 0 ? (world.evolvedWeapons.has('supremacy_field') ? 0.15 : 0.09) : 0;
+  return char.stats.speed * (1 + passive + meta + voltSpeed);
 }
 
 export function getPickupRadius(world: WorldState): number {

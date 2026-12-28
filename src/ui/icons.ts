@@ -16,6 +16,8 @@ const SVG_PATHS: Record<string, string> = {
     '<path d="M12 2l6 10-6 10-6-10 6-10Z"/><circle cx="12" cy="12" r="2.2"/>',
   tsuki:
     '<path d="M3 10.5L12 5l9 5.5-9 1.8-9-1.8Z" fill="currentColor" fill-opacity="0.24"/><path d="M3 10.5L12 5l9 5.5M5 20.5L18.5 7M13.5 9.5l3 3"/>',
+  jayce:
+    '<path d="M12 2l3 6.5-3 2-3-2L12 2Z" fill="currentColor" fill-opacity="0.34"/><path d="M12 2v20M7.5 9.2c1.2 1.8 2.8 2.6 4.5 2.6s3.3-.8 4.5-2.6M9 17.5l3-2.5 3 2.5"/>',
 
   // Armas y Evoluciones (emblemas duotono gótico-alquímicos con volumen y detalle)
   scythe:
@@ -68,6 +70,18 @@ const SVG_PATHS: Record<string, string> = {
     '<path d="M9 5.5h6l1.5 3.5v6.5L15 18.5H9l-1.5-3V9L9 5.5Z" fill="currentColor" fill-opacity="0.26"/><path d="M12 2.5v3M9 5.5h6l1.5 3.5v6.5L15 18.5H9l-1.5-3V9L9 5.5ZM12 18.5v3"/><path d="M12 9.5l1.6 2.8-1.6 2.5-1.6-2.5L12 9.5Z" fill="currentColor"/>',
   oni_presence:
     '<path d="M6.5 7.5L5 3.5l3.5 2.5h7L19 3.5l-1.5 4c.8 1.4 1 3 1 4.5 0 4.2-2.8 7.5-6.5 8.5-3.7-1-6.5-4.3-6.5-8.5 0-1.5.2-3.1 1-4.5Z" fill="currentColor" fill-opacity="0.24"/><path d="M6.5 7.5L5 3.5l3.5 2.5h7L19 3.5l-1.5 4c.8 1.4 1 3 1 4.5 0 4.2-2.8 7.5-6.5 8.5-3.7-1-6.5-4.3-6.5-8.5 0-1.5.2-3.1 1-4.5Z"/><path d="M8.5 11.5l2.2 1.2M15.5 11.5l-2.2 1.2M9.2 16h5.6"/>',
+  spear:
+    '<path d="M20.5 3.5l-6.4 2.8 3.6 3.6 2.8-6.4Z" fill="currentColor" fill-opacity="0.38"/><path d="M20.5 3.5l-6.4 2.8 3.6 3.6 2.8-6.4ZM3.5 20.5L16 8M11.8 6.8c2.4.4 4.8 2.8 5.2 5.2"/>',
+  spear_evo:
+    '<circle cx="12" cy="12" r="8.8" fill="currentColor" fill-opacity="0.14" stroke-dasharray="4 2.5"/><path d="M20.5 3.5l-6.8 2.6 4.2 4.2 2.6-6.8Z" fill="currentColor" fill-opacity="0.45"/><path d="M3.5 20.5L16.2 7.8M9 4.5l-2.5 5h3L7.5 15"/>',
+  ego_aegis:
+    '<circle cx="12" cy="12" r="7.4" stroke-dasharray="3.5 2.5"/><path d="M12 2.2l1.8 4.2-1.8 1.2-1.8-1.2L12 2.2ZM21.8 12l-4.2 1.8-1.2-1.8 1.2-1.8 4.2 1.8ZM12 21.8l-1.8-4.2 1.8-1.2 1.8 1.2L12 21.8ZM2.2 12l4.2-1.8 1.2 1.8-1.2 1.8L2.2 12Z" fill="currentColor" fill-opacity="0.36"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/>',
+  thunder_javelin:
+    '<path d="M19.8 4.2l-5.8 2.2 3.6 3.6 2.2-5.8Z" fill="currentColor" fill-opacity="0.4"/><path d="M4.2 19.8L16 8M10 4l-3.5 5h3.2L7 14.5M14.5 12l-2 4.5h2.8l-2 4"/>',
+  volt_flurry:
+    '<path d="M3 8.5h15M14.5 5.5l4.5 3-4.5 3M2.5 12h18.5M17.5 9l4 3-4 3M4 15.5h14M14.5 12.5l4 3-4 3"/>',
+  supremacy_field:
+    '<polygon points="12,3 20,7.5 20,16.5 12,21 4,16.5 4,7.5" fill="currentColor" fill-opacity="0.18"/><path d="M12 3v18M13.6 6.8L9.8 12h3.4l-2.2 5.2"/>',
   altar:
     '<path d="M5 20.5h14M7 20.5v-6.5h10v6.5" fill="currentColor" fill-opacity="0.22"/><path d="M12 3l3.2 8.5H8.8L12 3Z" fill="currentColor" fill-opacity="0.38"/><path d="M5 20.5h14M7 20.5v-6.5h10v6.5M12 1.8v2.2"/>',
 

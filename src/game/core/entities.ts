@@ -50,11 +50,12 @@ export interface Enemy {
   bossAnimKind?: BossAnimKind;
   bossAnimTimer?: number;
   bossAnimDuration?: number;
-  /** Sello de Ceniza (Farol de Ánimas de Tsuki), vulnerabilidad Oni, cortes latentes de Filo del Vacío y ralentización */
+  /** Sello de Ceniza (Farol de Ánimas de Tsuki), vulnerabilidad Oni, cortes latentes de Filo del Vacío, cargas eléctricas de Jayce y ralentización */
   ashMarkTimer?: number;
   ashMarkEvolved?: boolean;
   oniExposedTimer?: number;
   voidCutStacks?: number;
+  voltStacks?: number;
   slowTimer?: number;
 }
 
@@ -71,7 +72,7 @@ export interface Projectile {
   color: string;
   fromEnemy: boolean;
   isWave?: boolean;
-  visual?: 'blade' | 'energy_orb' | 'spear' | 'acid' | 'enemy';
+  visual?: 'blade' | 'energy_orb' | 'spear' | 'lightning_bolt' | 'acid' | 'enemy';
   sourceId?: string;
   hitIds: Set<number>;
 }
@@ -85,6 +86,7 @@ export interface ArcaneBeam {
   life: number;
   maxLife: number;
   evolved: boolean;
+  style?: 'default' | 'jayce_thrust' | 'jayce_chain';
   colorOuter?: string;
   colorCore?: string;
 }
@@ -152,7 +154,7 @@ export interface SlashEffect {
   maxLife: number;
   evolved: boolean;
   followPlayer?: boolean;
-  style?: 'default' | 'tsuki_down' | 'tsuki_up' | 'tsuki_dash' | 'tsuki_spin';
+  style?: 'default' | 'tsuki_down' | 'tsuki_up' | 'tsuki_dash' | 'tsuki_spin' | 'jayce_sweep' | 'jayce_spin';
   outerColor?: string;
   innerColor?: string;
 }
@@ -245,6 +247,7 @@ export interface Shockwave {
   life: number;
   maxLife: number;
   color: string;
+  style?: 'default' | 'jayce_pulse';
 }
 
 export interface LightningBolt {

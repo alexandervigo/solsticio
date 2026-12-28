@@ -22,13 +22,49 @@ export function triggerPlayerDodge(
   p.dodgeDirX = d > 0 ? dx / d : p.facingX;
   p.dodgeDirY = d > 0 ? dy / d : p.facingY;
   p.dodgeTimer = PLAYER_TIMINGS.dodgeDuration;
-  p.dodgeCooldown = PLAYER_TIMINGS.dodgeCooldownMax;
+  p.dodgeCooldown =
+    p.characterId === 'jayce' && p.stormOverloadTimer > 0
+      ? PLAYER_TIMINGS.dodgeCooldownMax * 0.52
+      : PLAYER_TIMINGS.dodgeCooldownMax;
   p.dodgeTrailTick = 0;
   p.invulnTimer = Math.max(p.invulnTimer, 0.34);
   if (p.characterId === 'tsuki') {
     sound.playKatanaSlash(false, true);
+  } else if (p.characterId === 'jayce') {
+    sound.playSpearThrust(p.stormOverloadTimer > 0, true);
   } else {
     sound.playSlash(false);
+  }
+
+  // Mecánica exclusiva de Dash de Jayce ("Acometida Fulminante"):
+  // Se abalanza con la lanza al frente envuelto en electricidad perforando enemigos en su trayectoria.
+  if (p.characterId === 'jayce') {
+    p.dashHitIds.clear();
+    p.dashSlashReadyTimer = 0.55;
+    p.facingX = p.dodgeDirX;
+    p.facingY = p.dodgeDirY;
+    const dashAngle = Math.atan2(p.dodgeDirY, p.dodgeDirX);
+    world.beams.push({
+      x: p.x,
+      y: p.y,
+      angle: dashAngle,
+      length: 148,
+      width: 26,
+      life: 0.22,
+      maxLife: 0.22,
+      evolved: p.stormOverloadTimer > 0,
+      colorOuter: '#3B82F6',
+      colorCore: '#E8F6FF',
+    });
+    world.shockwaves.push({
+      x: p.x,
+      y: p.y,
+      radius: 10,
+      maxRadius: 64,
+      life: 0.2,
+      maxLife: 0.2,
+      color: '#7DD3FC',
+    });
   }
 
   // Mecánicas exclusivas de Dash de Tsuki:
@@ -184,7 +220,10 @@ export function updatePlayerMovement(
       p.x = resolved.x;
       p.y = resolved.y;
     }
-    if (aimDirX !== undefined && aimDirY !== undefined) {
+    if (p.characterId === 'jayce') {
+      p.facingX = p.dodgeDirX;
+      p.facingY = p.dodgeDirY;
+    } else if (aimDirX !== undefined && aimDirY !== undefined) {
       p.facingX = aimDirX;
       p.facingY = aimDirY;
     } else {

@@ -19,12 +19,14 @@ export interface RenderState3D {
     isMoving: boolean;
     attackProgress: number;
     attackAnimKind: 'normal' | 'down' | 'up' | 'dash_horizontal';
+    attackComboStep: number;
     spinProgress: number;
     dodgeProgress: number;
     ultProgress: number;
     ultReady: boolean;
     voidBladeActive: boolean;
     voidBladeProgress: number;
+    voltBodyActive: boolean;
     guaranteedCrit: boolean;
     dashSlashReady: boolean;
     moveForwardDot: number;
@@ -84,7 +86,7 @@ export interface RenderState3D {
     bossY: number;
     bossAngle: number;
   } | null;
-  orbs: Array<{ x: number; y: number; evolved: boolean }>;
+  orbs: Array<{ x: number; y: number; evolved: boolean; kind?: 'arcane' | 'electric' }>;
   thrownFlasks: Array<{ x: number; y: number; height: number; progress: number }>;
   beams: Array<{
     x: number;
@@ -94,6 +96,7 @@ export interface RenderState3D {
     width: number;
     alpha: number;
     evolved: boolean;
+    style?: 'default' | 'jayce_thrust' | 'jayce_chain';
     colorOuter?: string;
     colorCore?: string;
   }>;
@@ -180,7 +183,7 @@ export interface RenderState3D {
     color: string;
     fromEnemy: boolean;
     isWave?: boolean;
-    visual?: 'blade' | 'energy_orb' | 'spear' | 'acid' | 'enemy';
+    visual?: 'blade' | 'energy_orb' | 'spear' | 'lightning_bolt' | 'acid' | 'enemy';
   }>;
   slashes: Array<{
     x: number;
@@ -190,7 +193,7 @@ export interface RenderState3D {
     arc: number;
     alpha: number;
     evolved: boolean;
-    style?: 'default' | 'tsuki_down' | 'tsuki_up' | 'tsuki_dash' | 'tsuki_spin';
+    style?: 'default' | 'tsuki_down' | 'tsuki_up' | 'tsuki_dash' | 'tsuki_spin' | 'jayce_sweep' | 'jayce_spin';
     outerColor?: string;
     innerColor?: string;
   }>;
@@ -201,6 +204,7 @@ export interface RenderState3D {
     radius: number;
     alpha: number;
     color: string;
+    style?: 'default' | 'jayce_pulse';
   }>;
   bolts: Array<{ x: number; y: number; alpha: number; seed: number }>;
   gems: Array<{ x: number; y: number; tier: 'small' | 'med' | 'large' }>;

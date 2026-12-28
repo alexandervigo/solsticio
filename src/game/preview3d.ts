@@ -60,12 +60,13 @@ export class CharacterPreview3D {
 
     this.envTex = createCathedralEnvironment(this.renderer);
 
-    const ids: CharacterId[] = ['vaelen', 'lyra', 'kael', 'tsuki'];
+    const ids: CharacterId[] = ['vaelen', 'lyra', 'kael', 'tsuki', 'jayce'];
     const accentLights: Record<CharacterId, number> = {
       vaelen: 0xe5a44e,
       lyra: 0x6ad6c0,
       kael: 0xe05258,
       tsuki: 0x9ba8c2,
+      jayce: 0x5fa8e8,
     };
 
     for (const id of ids) {

@@ -1,3 +1,5 @@
 {
-  "heroes": {}
+  "heroes": {
+    "jayce": "/models/jayce.glb?v=6"
+  }
 }
