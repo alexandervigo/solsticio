@@ -33,7 +33,7 @@ const SVG_PATHS: Record<string, string> = {
   gravity_well:
     '<circle cx="12" cy="12" r="8.5" fill="currentColor" fill-opacity="0.12" stroke-dasharray="5 3"/><circle cx="12" cy="12" r="4.8" fill="currentColor" fill-opacity="0.22"/><circle cx="12" cy="12" r="2.3" fill="currentColor"/><path d="M12 2.5v3.2M12 18.3v3.2M2.5 12h3.2M18.3 12h3.2M5.3 5.3l2.2 2.2M16.5 16.5l2.2 2.2"/>',
   alchemical_blast:
-    '<polygon points="12,2.5 20.2,17 3.8,17" fill="currentColor" fill-opacity="0.18"/><polygon points="12,21.5 20.2,7 3.8,7" fill="currentColor" fill-opacity="0.18"/><circle cx="12" cy="12" r="3.2" fill="currentColor" fill-opacity="0.45"/><circle cx="12" cy="12" r="9.2" stroke-dasharray="3 2.5"/>',
+    '<circle cx="12" cy="12" r="8.2" fill="currentColor" fill-opacity="0.12"/><path d="M12 3.8Q15 9.2 19.1 7.9Q16.2 12 19.1 16.1Q15 14.8 12 20.2Q9 14.8 4.9 16.1Q7.8 12 4.9 7.9Q9 9.2 12 3.8Z" fill="currentColor" fill-opacity="0.18"/><circle cx="12" cy="12" r="3" fill="currentColor" fill-opacity="0.55"/><circle cx="12" cy="3.8" r="1.4" fill="currentColor"/><circle cx="19.1" cy="7.9" r="1.4" fill="currentColor"/><circle cx="19.1" cy="16.1" r="1.4" fill="currentColor"/><circle cx="12" cy="20.2" r="1.4" fill="currentColor"/><circle cx="4.9" cy="16.1" r="1.4" fill="currentColor"/><circle cx="4.9" cy="7.9" r="1.4" fill="currentColor"/>',
   knives:
     '<path d="M19.5 3.5L13 13l-3.5-3.5 10-6Z" fill="currentColor" fill-opacity="0.32"/><path d="M19.5 3.5L13 13l-3.5-3.5 10-6ZM9.5 9.5l-5 5M7.5 14.5l2 2M15 15l5.5-4.5-3 6.5-2.5-2Z"/>',
   needles:

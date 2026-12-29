@@ -16,10 +16,12 @@ export function createGlowTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Textura procedural de Círculo de Transmutación Alquímica para el Estallido de Kael.
+ * Textura procedural de Círculo de Transmutación Alquímica Solar para Kael.
+ * Reemplaza el hexagrama clásico por un sello astrológico-solar de 6 nodos flameantes,
+ * arcos cóncavos entrelazados, glifos elementales/planetarios y sol central llameante.
  */
 export function createAlchemySealTexture(): THREE.CanvasTexture {
-  const size = 512;
+  const size = 1024;
   const c = document.createElement('canvas');
   c.width = size;
   c.height = size;
@@ -27,82 +29,631 @@ export function createAlchemySealTexture(): THREE.CanvasTexture {
   const cx = size / 2;
   const cy = size / 2;
 
-  const bg = ctx.createRadialGradient(cx, cy, 10, cx, cy, 240);
-  bg.addColorStop(0, 'rgba(255, 190, 110, 0.28)');
-  bg.addColorStop(0.55, 'rgba(230, 62, 54, 0.14)');
-  bg.addColorStop(1, 'rgba(230, 62, 54, 0)');
+  const TAU = Math.PI * 2;
+
+  // Helper: dibuja una lengua de llama curvada (curva S orgánica)
+  const drawFlameTongue = (
+    x: number,
+    y: number,
+    angle: number,
+    length: number,
+    width: number,
+    curl: number
+  ) => {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.beginPath();
+    ctx.moveTo(0, -width * 0.5);
+    ctx.bezierCurveTo(
+      length * 0.3,
+      -width * 0.65 + curl * 0.55,
+      length * 0.66,
+      -width * 0.08 - curl * 0.85,
+      length,
+      curl * 0.48
+    );
+    ctx.bezierCurveTo(
+      length * 0.64,
+      width * 0.24 - curl * 0.62,
+      length * 0.28,
+      width * 0.62 + curl * 0.4,
+      0,
+      width * 0.5
+    );
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  };
+
+  // Helper: dibuja una estrella solar de N puntas dentro de un medallón
+  const drawStarInNode = (x: number, y: number, rOuter: number, rInner: number, points: number) => {
+    ctx.beginPath();
+    for (let i = 0; i < points * 2; i++) {
+      const a = (i / (points * 2)) * TAU - Math.PI / 2;
+      const r = i % 2 === 0 ? rOuter : rInner;
+      const px = x + Math.cos(a) * r;
+      const py = y + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.stroke();
+  };
+
+  // Helper: dibuja símbolos alquímicos elementales en las 6 lúnulas exteriores
+  const drawElementalGlyph = (x: number, y: number, r: number, index: number) => {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    switch (index) {
+      case 0: {
+        // Arriba-izq: Luna creciente
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.85, Math.PI * 0.18, Math.PI * 1.48, false);
+        ctx.arc(r * 0.32, -r * 0.18, r * 0.68, Math.PI * 1.35, Math.PI * 0.32, true);
+        ctx.closePath();
+        ctx.stroke();
+        break;
+      }
+      case 1: {
+        // Arriba-der: Tridente / Neptuno
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.95);
+        ctx.lineTo(0, r * 0.95);
+        ctx.moveTo(-r * 0.48, r * 0.42);
+        ctx.lineTo(r * 0.48, r * 0.42);
+        ctx.moveTo(-r * 0.65, -r * 0.55);
+        ctx.quadraticCurveTo(-r * 0.65, r * 0.12, 0, r * 0.12);
+        ctx.quadraticCurveTo(r * 0.65, r * 0.12, r * 0.65, -r * 0.55);
+        ctx.stroke();
+        break;
+      }
+      case 2: {
+        // Derecha: Triángulo de Fuego con punto solar lateral
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.85);
+        ctx.lineTo(r * 0.78, r * 0.68);
+        ctx.lineTo(-r * 0.78, r * 0.68);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(r * 0.72, -r * 0.35, r * 0.16, 0, TAU);
+        ctx.stroke();
+        break;
+      }
+      case 3: {
+        // Abajo-der: Triángulo de Tierra (invertido con barra horizontal)
+        ctx.beginPath();
+        ctx.moveTo(0, r * 0.85);
+        ctx.lineTo(r * 0.78, -r * 0.68);
+        ctx.lineTo(-r * 0.78, -r * 0.68);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.58, r * 0.18);
+        ctx.lineTo(r * 0.58, r * 0.18);
+        ctx.stroke();
+        break;
+      }
+      case 4: {
+        // Abajo-izq: Triángulo de Aire (arriba con barra horizontal)
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.85);
+        ctx.lineTo(r * 0.78, r * 0.68);
+        ctx.lineTo(-r * 0.78, r * 0.68);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.62, -r * 0.12);
+        ctx.lineTo(r * 0.62, -r * 0.12);
+        ctx.stroke();
+        break;
+      }
+      case 5: {
+        // Izquierda: Triángulo de Agua (invertido con barra superior)
+        ctx.beginPath();
+        ctx.moveTo(0, r * 0.85);
+        ctx.lineTo(r * 0.78, -r * 0.68);
+        ctx.lineTo(-r * 0.78, -r * 0.68);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.52, -r * 0.14);
+        ctx.lineTo(r * 0.52, -r * 0.14);
+        ctx.stroke();
+        break;
+      }
+    }
+    ctx.restore();
+  };
+
+  // Helper: dibuja glifos astrológicos/planetarios en los 6 medallones interiores
+  const drawInnerAstroGlyph = (x: number, y: number, r: number, index: number) => {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    switch (index) {
+      case 0: {
+        // Arriba: Cáncer (dos espirales opuestas)
+        ctx.beginPath();
+        ctx.arc(-r * 0.25, -r * 0.22, r * 0.22, 0, TAU);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(r * 0.25, r * 0.22, r * 0.22, 0, TAU);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.25, -r * 0.44);
+        ctx.quadraticCurveTo(r * 0.45, -r * 0.55, r * 0.52, -r * 0.05);
+        ctx.moveTo(r * 0.25, r * 0.44);
+        ctx.quadraticCurveTo(-r * 0.45, r * 0.55, -r * 0.52, r * 0.05);
+        ctx.stroke();
+        break;
+      }
+      case 1: {
+        // Arriba-der: Tauro (círculo con cuernos)
+        ctx.beginPath();
+        ctx.arc(0, r * 0.2, r * 0.36, 0, TAU);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, -r * 0.45, r * 0.42, Math.PI * 0.15, Math.PI * 0.85);
+        ctx.stroke();
+        break;
+      }
+      case 2: {
+        // Abajo-der: Júpiter
+        ctx.beginPath();
+        ctx.moveTo(r * 0.22, -r * 0.55);
+        ctx.lineTo(r * 0.22, r * 0.58);
+        ctx.moveTo(-r * 0.45, r * 0.22);
+        ctx.lineTo(r * 0.55, r * 0.22);
+        ctx.moveTo(-r * 0.42, -r * 0.22);
+        ctx.quadraticCurveTo(-r * 0.1, -r * 0.65, -r * 0.12, 0.22 * r);
+        ctx.stroke();
+        break;
+      }
+      case 3: {
+        // Abajo: Capricornio / glifo alquímico
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.48, -r * 0.42);
+        ctx.lineTo(-r * 0.18, r * 0.35);
+        ctx.lineTo(r * 0.16, -r * 0.35);
+        ctx.quadraticCurveTo(r * 0.58, -r * 0.1, r * 0.34, r * 0.46);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(r * 0.22, r * 0.38, r * 0.18, 0, TAU);
+        ctx.stroke();
+        break;
+      }
+      case 4: {
+        // Abajo-izq: Luna menguante
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.52, -Math.PI * 0.45, Math.PI * 0.45, false);
+        ctx.arc(-r * 0.22, 0, r * 0.44, Math.PI * 0.36, -Math.PI * 0.36, true);
+        ctx.closePath();
+        ctx.stroke();
+        break;
+      }
+      case 5: {
+        // Arriba-izq: Saturno
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.22, -r * 0.58);
+        ctx.lineTo(-r * 0.22, r * 0.48);
+        ctx.moveTo(-r * 0.48, -r * 0.28);
+        ctx.lineTo(r * 0.12, -r * 0.28);
+        ctx.moveTo(-r * 0.22, r * 0.02);
+        ctx.quadraticCurveTo(r * 0.42, -r * 0.12, r * 0.32, r * 0.48);
+        ctx.stroke();
+        break;
+      }
+    }
+    ctx.restore();
+  };
+
+  // === 1. RESPLANDOR AMBIENTAL RADIAL ===
+  const bg = ctx.createRadialGradient(cx, cy, 18, cx, cy, 485);
+  bg.addColorStop(0, 'rgba(255, 224, 150, 0.38)');
+  bg.addColorStop(0.22, 'rgba(255, 148, 52, 0.24)');
+  bg.addColorStop(0.58, 'rgba(255, 118, 36, 0.13)');
+  bg.addColorStop(0.82, 'rgba(255, 86, 28, 0.06)');
+  bg.addColorStop(1, 'rgba(255, 64, 24, 0)');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, size, size);
 
-  ctx.strokeStyle = '#fff0d4';
-  ctx.shadowColor = '#ff5436';
-  ctx.shadowBlur = 12;
+  const R_MAIN = 330; // Radio de los 6 nodos flameantes y del anillo principal
+  const R_OUTER_THIN = 382; // Anillo exterior fino con los 6 pequeños nodos intermedios
+  const R_INNER_3 = 202; // Anillo exterior del astrolabio interior
+  const R_INNER_2 = 172; // Anillo medio donde van los 6 medallones astrológicos
+  const R_INNER_1 = 136; // Anillo interior alrededor del sol
 
-  ctx.lineWidth = 6;
-  ctx.beginPath();
-  ctx.arc(cx, cy, 232, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(cx, cy, 204, 0, Math.PI * 2);
-  ctx.stroke();
-
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(a) * 204, cy + Math.sin(a) * 204);
-    ctx.lineTo(cx + Math.cos(a) * 232, cy + Math.sin(a) * 232);
-    ctx.stroke();
-
-    const midA = a + Math.PI / 12;
-    ctx.fillStyle = '#ffe2a8';
-    ctx.beginPath();
-    ctx.arc(cx + Math.cos(midA) * 218, cy + Math.sin(midA) * 218, i % 2 === 0 ? 4.5 : 3, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  ctx.lineWidth = 4.5;
-  for (let offset = 0; offset < 2; offset++) {
-    ctx.beginPath();
-    for (let i = 0; i <= 3; i++) {
-      const a = (i / 3) * Math.PI * 2 + (offset * Math.PI) / 3 - Math.PI / 2;
-      const vx = cx + Math.cos(a) * 198;
-      const vy = cy + Math.sin(a) * 198;
-      if (i === 0) ctx.moveTo(vx, vy);
-      else ctx.lineTo(vx, vy);
-    }
-    ctx.stroke();
-  }
-
+  // Posiciones de los 6 vértices principales (Norte = -PI/2)
+  const nodeAngles: number[] = [];
+  const nodes: Array<{ x: number; y: number; a: number }> = [];
   for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 - Math.PI / 2;
-    ctx.fillStyle = '#fff3d6';
-    ctx.beginPath();
-    ctx.arc(cx + Math.cos(a) * 198, cy + Math.sin(a) * 198, 8, 0, Math.PI * 2);
-    ctx.fill();
+    const a = -Math.PI / 2 + (i * TAU) / 6;
+    nodeAngles.push(a);
+    nodes.push({ x: cx + Math.cos(a) * R_MAIN, y: cy + Math.sin(a) * R_MAIN, a });
   }
 
-  ctx.lineWidth = 3.5;
+  // === 2. ANILLO EXTERIOR DELGADO + 6 AGUJAS RADIALES + NODOS INTERMEDIOS ===
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255, 212, 130, 0.68)';
+  ctx.shadowColor = '#ff7a22';
+  ctx.shadowBlur = 10;
+  ctx.lineWidth = 2.4;
   ctx.beginPath();
-  ctx.arc(cx, cy, 102, 0, Math.PI * 2);
+  ctx.arc(cx, cy, R_OUTER_THIN, 0, TAU);
   ctx.stroke();
 
-  ctx.lineWidth = 2.5;
+  // 6 ejes intermedios (entre cada par de nodos principales)
+  for (let i = 0; i < 6; i++) {
+    const midA = -Math.PI / 2 + ((i + 0.5) * TAU) / 6;
+    const cos = Math.cos(midA);
+    const sin = Math.sin(midA);
+
+    // Línea radial fina desde el anillo interior hasta más allá del anillo exterior
+    ctx.strokeStyle = 'rgba(255, 206, 120, 0.42)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(cx + cos * R_INNER_3, cy + sin * R_INNER_3);
+    ctx.lineTo(cx + cos * (R_OUTER_THIN - 12), cy + sin * (R_OUTER_THIN - 12));
+    ctx.stroke();
+
+    // Aguja exterior punteando hacia afuera
+    ctx.strokeStyle = 'rgba(255, 228, 160, 0.85)';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(cx + cos * (R_OUTER_THIN + 12), cy + sin * (R_OUTER_THIN + 12));
+    ctx.lineTo(cx + cos * (R_OUTER_THIN + 58), cy + sin * (R_OUTER_THIN + 58));
+    ctx.stroke();
+
+    // Pequeño círculo-nodo sobre el anillo exterior fino
+    ctx.fillStyle = 'rgba(24, 12, 8, 0.85)';
+    ctx.strokeStyle = '#ffe6a8';
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.arc(cx + cos * R_OUTER_THIN, cy + sin * R_OUTER_THIN, 10.5, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // === 3. DOBLE ANILLO PRINCIPAL ARDIENTE + 6 ARCOS CÓNCAVOS ENTRELAZADOS ===
+  // Pasada de aura cálida (glow amplio)
+  const strokeMainArchitecture = (strokeStyle: string, widthMul: number, blur: number) => {
+    ctx.save();
+    ctx.strokeStyle = strokeStyle;
+    ctx.shadowColor = '#ff6a18';
+    ctx.shadowBlur = blur;
+    ctx.lineCap = 'round';
+
+    // Anillo perimetral doble que conecta los 6 nodos
+    ctx.lineWidth = 7.5 * widthMul;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R_MAIN + 8, 0, TAU);
+    ctx.stroke();
+
+    ctx.lineWidth = 4.2 * widthMul;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R_MAIN - 8, 0, TAU);
+    ctx.stroke();
+
+    // 6 arcos cóncavos dobles entre pares de nodos adyacentes (curvándose hacia el centro)
+    for (let i = 0; i < 6; i++) {
+      const p1 = nodes[i];
+      const p2 = nodes[(i + 1) % 6];
+      const midA = nodeAngles[i] + Math.PI / 6;
+
+      // Control point hacia adentro para formar las 6 ojivas/lúnulas
+      const ctrlR1 = R_MAIN * 0.56;
+      const ctrlR2 = R_MAIN * 0.61;
+      const c1x = cx + Math.cos(midA) * ctrlR1;
+      const c1y = cy + Math.sin(midA) * ctrlR1;
+      const c2x = cx + Math.cos(midA) * ctrlR2;
+      const c2y = cy + Math.sin(midA) * ctrlR2;
+
+      ctx.lineWidth = 6.5 * widthMul;
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.quadraticCurveTo(c1x, c1y, p2.x, p2.y);
+      ctx.stroke();
+
+      ctx.lineWidth = 3.0 * widthMul;
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.quadraticCurveTo(c2x, c2y, p2.x, p2.y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  };
+
+  strokeMainArchitecture('rgba(255, 130, 38, 0.72)', 1.75, 22);
+  strokeMainArchitecture('#ffd784', 1.0, 10);
+  strokeMainArchitecture('#fff9e8', 0.45, 3);
+
+  // === 4. GLIFOS ELEMENTALES EN LAS 6 LÚNULAS EXTERIORES ===
+  ctx.save();
+  ctx.strokeStyle = '#ffebb8';
+  ctx.shadowColor = '#ff7220';
+  ctx.shadowBlur = 10;
+  ctx.lineWidth = 3.4;
+  // Orden de índices para coincidir con la referencia visual:
+  // midA i=0 (-60°, arriba-der -> Neptuno=1), i=1 (0°, derecha -> Fuego=2),
+  // i=2 (+60°, abajo-der -> Tierra=3), i=3 (+120°, abajo-izq -> Aire=4),
+  // i=4 (180°, izquierda -> Agua=5), i=5 (-120°, arriba-izq -> Luna=0)
+  const lunetteGlyphOrder = [1, 2, 3, 4, 5, 0];
+  const R_LUNETTE = 282;
+  for (let i = 0; i < 6; i++) {
+    const midA = -Math.PI / 2 + ((i + 0.5) * TAU) / 6;
+    const gx = cx + Math.cos(midA) * R_LUNETTE;
+    const gy = cy + Math.sin(midA) * R_LUNETTE;
+    drawElementalGlyph(gx, gy, 21, lunetteGlyphOrder[i]);
+  }
+  ctx.restore();
+
+  // === 5. ANILLOS CONCÉNTRICOS INTERIORES Y 6 MEDALLONES ASTROLÓGICOS ===
+  ctx.save();
+  ctx.strokeStyle = '#ffdc96';
+  ctx.shadowColor = '#ff6d1c';
+  ctx.shadowBlur = 10;
+
+  // Líneas radiales que unen los 6 nodos principales con el anillo interior
+  ctx.strokeStyle = 'rgba(255, 218, 140, 0.52)';
+  ctx.lineWidth = 2.0;
+  for (let i = 0; i < 6; i++) {
+    const a = nodeAngles[i];
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * R_INNER_1, cy + Math.sin(a) * R_INNER_1);
+    ctx.lineTo(cx + Math.cos(a) * (R_MAIN - 42), cy + Math.sin(a) * (R_MAIN - 42));
+    ctx.stroke();
+  }
+
+  // Tres anillos concéntricos del astrolabio interior
+  ctx.strokeStyle = '#ffe4a6';
+  ctx.lineWidth = 3.2;
   ctx.beginPath();
-  ctx.arc(cx, cy, 42, 0, Math.PI * 2);
+  ctx.arc(cx, cy, R_INNER_3, 0, TAU);
   ctx.stroke();
 
+  ctx.lineWidth = 2.2;
+  ctx.strokeStyle = 'rgba(255, 224, 152, 0.78)';
   ctx.beginPath();
-  ctx.moveTo(cx - 64, cy);
-  ctx.lineTo(cx + 64, cy);
-  ctx.moveTo(cx, cy - 64);
-  ctx.lineTo(cx, cy + 64);
+  ctx.arc(cx, cy, R_INNER_2, 0, TAU);
   ctx.stroke();
+
+  ctx.lineWidth = 2.6;
+  ctx.strokeStyle = '#ffe7b0';
+  ctx.beginPath();
+  ctx.arc(cx, cy, R_INNER_1, 0, TAU);
+  ctx.stroke();
+
+  // 6 pequeños medallones astrológicos sobre R_INNER_2 en los 6 ángulos principales
+  for (let i = 0; i < 6; i++) {
+    const a = nodeAngles[i];
+    const mx = cx + Math.cos(a) * R_INNER_2;
+    const my = cy + Math.sin(a) * R_INNER_2;
+
+    ctx.fillStyle = 'rgba(28, 14, 8, 0.85)';
+    ctx.strokeStyle = '#ffe6a8';
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.arc(mx, my, 21, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = '#fff3d0';
+    ctx.lineWidth = 2.3;
+    drawInnerAstroGlyph(mx, my, 17, i);
+  }
+  ctx.restore();
+
+  // === 6. SOL CENTRAL LLAMEANTE (12 RAYOS SINUOSOS + ORBE INCANDESCENTE) ===
+  ctx.save();
+  const R_SUN_CORE = 52;
+
+  // Halo ardiente detrás del sol
+  const sunHalo = ctx.createRadialGradient(cx, cy, 18, cx, cy, 134);
+  sunHalo.addColorStop(0, 'rgba(255, 250, 225, 0.95)');
+  sunHalo.addColorStop(0.35, 'rgba(255, 190, 72, 0.65)');
+  sunHalo.addColorStop(0.7, 'rgba(255, 102, 24, 0.25)');
+  sunHalo.addColorStop(1, 'rgba(255, 64, 16, 0)');
+  ctx.fillStyle = sunHalo;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 134, 0, TAU);
+  ctx.fill();
+
+  // 12 rayos llameantes sinuosos alternando largos y medianos
+  ctx.shadowColor = '#ff721c';
+  ctx.shadowBlur = 14;
+  for (let i = 0; i < 12; i++) {
+    const a = -Math.PI / 2 + (i * TAU) / 12;
+    const isMajor = i % 2 === 0;
+    const rayLen = isMajor ? 76 : 48;
+    const rayW = isMajor ? 22 : 13;
+    const curl = (i % 4 < 2 ? 1 : -1) * (isMajor ? 18 : 10);
+    const sx = cx + Math.cos(a) * (R_SUN_CORE - 4);
+    const sy = cy + Math.sin(a) * (R_SUN_CORE - 4);
+
+    // Capa naranja-dorada
+    ctx.fillStyle = 'rgba(255, 168, 56, 0.9)';
+    drawFlameTongue(sx, sy, a, rayLen, rayW, curl);
+    // Núcleo blanco-oro del rayo
+    ctx.fillStyle = 'rgba(255, 246, 214, 0.92)';
+    drawFlameTongue(sx, sy, a, rayLen * 0.78, rayW * 0.45, curl * 0.85);
+  }
+
+  // Disco solar central incandescente
+  const sunGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, R_SUN_CORE);
+  sunGrad.addColorStop(0, '#ffffff');
+  sunGrad.addColorStop(0.32, '#fff5c8');
+  sunGrad.addColorStop(0.68, '#ffad3b');
+  sunGrad.addColorStop(0.92, '#ff6a1a');
+  sunGrad.addColorStop(1, '#ffe6a3');
+  ctx.fillStyle = sunGrad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, R_SUN_CORE, 0, TAU);
+  ctx.fill();
+
+  // Aro solar nítido bordeando el disco
+  ctx.strokeStyle = '#fff9e2';
+  ctx.lineWidth = 4.2;
+  ctx.beginPath();
+  ctx.arc(cx, cy, R_SUN_CORE + 2, 0, TAU);
+  ctx.stroke();
+  ctx.restore();
+
+  // === 7. LOS 6 GRANDES MEDALLONES FLAMEANTES EN LOS VÉRTICES ===
+  for (let i = 0; i < 6; i++) {
+    const node = nodes[i];
+    const isTop = i === 0;
+    const isBottom = i === 3;
+    const R_NODE = 36;
+
+    ctx.save();
+
+    if (isBottom) {
+      // Vértice Sur (+90°): Eclipse / Luna creciente invertida con cuernos y aguijón hacia abajo
+      ctx.shadowColor = '#ff6a18';
+      ctx.shadowBlur = 18;
+
+      // Disco oscuro rodeado de anillo de fuego
+      ctx.fillStyle = 'rgba(22, 10, 8, 0.92)';
+      ctx.strokeStyle = '#ffd98a';
+      ctx.lineWidth = 5.5;
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, R_NODE + 2, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = '#fff8e0';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, R_NODE + 2, 0, TAU);
+      ctx.stroke();
+
+      // Media luna invertida elegante con cuernos largos apuntando hacia abajo
+      const cresCx = node.x;
+      const cresCy = node.y + R_NODE + 44;
+      ctx.fillStyle = '#ffbf52';
+      ctx.beginPath();
+      ctx.arc(cresCx, cresCy, 44, Math.PI * 1.02, Math.PI * 1.98, false);
+      ctx.arc(cresCx, cresCy + 14, 36, Math.PI * 1.92, Math.PI * 1.08, true);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = '#fff6d8';
+      ctx.lineWidth = 2.8;
+      ctx.stroke();
+
+      // Aguijón / llama vertical esbelta apuntando hacia abajo desde el centro del eclipse
+      ctx.fillStyle = '#ffd478';
+      drawFlameTongue(node.x, node.y + R_NODE + 2, Math.PI / 2, 108, 18, 0);
+      ctx.fillStyle = '#fff8e4';
+      drawFlameTongue(node.x, node.y + R_NODE + 6, Math.PI / 2, 82, 8, 0);
+    } else {
+      // Vértices Norte, NE, SE, SO, NO: Corona de llamas exteriores orgánicas + medallón con glifo
+      const flameCount = isTop ? 7 : 5;
+      const spread = isTop ? 1.85 : 1.65;
+      const maxLen = isTop ? 128 : 102;
+
+      ctx.shadowColor = '#ff6818';
+      ctx.shadowBlur = 18;
+
+      for (let f = 0; f < flameCount; f++) {
+        const t = (f / (flameCount - 1)) * 2 - 1; // -1..1
+        const fa = node.a + t * spread * 0.65;
+        const centerWeight = 1 - Math.abs(t) * 0.36;
+        const len = maxLen * centerWeight * (f % 2 === 0 ? 1.04 : 0.88);
+        const w = (isTop ? 26 : 22) * centerWeight;
+        const curl = (t === 0 ? 12 : Math.sign(t) * (24 + Math.abs(t) * 26));
+        const fx = node.x + Math.cos(fa) * (R_NODE - 3);
+        const fy = node.y + Math.sin(fa) * (R_NODE - 3);
+
+        ctx.fillStyle = 'rgba(255, 146, 40, 0.88)';
+        drawFlameTongue(fx, fy, fa, len, w, curl);
+        ctx.fillStyle = 'rgba(255, 242, 200, 0.92)';
+        drawFlameTongue(fx, fy, fa, len * 0.72, w * 0.42, curl * 0.82);
+      }
+
+      // Base oscura del medallón para legibilidad del glifo
+      ctx.fillStyle = 'rgba(28, 12, 8, 0.88)';
+      ctx.strokeStyle = '#ffcf72';
+      ctx.lineWidth = 6.5;
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, R_NODE, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+
+      // Aro interior blanco-oro
+      ctx.strokeStyle = '#fff8e2';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, R_NODE - 6, 0, TAU);
+      ctx.stroke();
+
+      // Contenido interior específico de cada medallón (siguiendo la imagen)
+      ctx.strokeStyle = '#fff2cb';
+      ctx.fillStyle = '#fff2cb';
+      ctx.lineWidth = 2.6;
+      if (i === 0 || i === 1 || i === 5) {
+        // Norte, NE y NO: Sol/estrella radiante interior
+        drawStarInNode(node.x, node.y, R_NODE - 10, R_NODE - 20, 8);
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, 10, 0, TAU);
+        ctx.stroke();
+      } else if (i === 2) {
+        // SE: Glifo alquímico de azufre/fuego compuesto
+        ctx.beginPath();
+        ctx.moveTo(node.x, node.y - 18);
+        ctx.lineTo(node.x + 15, node.y + 8);
+        ctx.lineTo(node.x - 15, node.y + 8);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(node.x, node.y + 8);
+        ctx.lineTo(node.x, node.y + 21);
+        ctx.moveTo(node.x - 10, node.y + 15);
+        ctx.lineTo(node.x + 10, node.y + 15);
+        ctx.stroke();
+      } else if (i === 4) {
+        // SO: Luna creciente + pequeña estrella
+        ctx.beginPath();
+        ctx.arc(node.x - 2, node.y, 16, Math.PI * 0.25, Math.PI * 1.75, false);
+        ctx.arc(node.x + 5, node.y - 2, 12, Math.PI * 1.58, Math.PI * 0.42, true);
+        ctx.closePath();
+        ctx.stroke();
+        drawStarInNode(node.x + 9, node.y - 3, 6.5, 2.8, 5);
+      }
+    }
+
+    ctx.restore();
+  }
+
+  // === 8. CHISPAS / BRASAS ALQUÍMICAS DETERMINISTAS ALREDEDOR DE LAS LLAMAS ===
+  ctx.save();
+  ctx.shadowColor = '#ff7722';
+  ctx.shadowBlur = 8;
+  for (let i = 0; i < 36; i++) {
+    // Distribución determinista (sin Math.random) cerca de los 6 nodos flameantes
+    const nodeIdx = i % 6;
+    const baseA = nodeAngles[nodeIdx];
+    const jitterA = (((i * 73) % 100) / 100 - 0.5) * 0.52;
+    const dist = R_MAIN + 58 + ((i * 41) % 72);
+    const sx = cx + Math.cos(baseA + jitterA) * dist;
+    const sy = cy + Math.sin(baseA + jitterA) * dist;
+    const r = 1.8 + ((i * 19) % 28) * 0.12;
+    ctx.fillStyle = i % 3 === 0 ? '#fff9e0' : '#ffbe5c';
+    ctx.beginPath();
+    ctx.arc(sx, sy, r, 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   return tex;
 }
 

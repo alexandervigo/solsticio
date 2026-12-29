@@ -33,7 +33,7 @@ export const fireAlchemicalBlast: WeaponStrategy = ({ world, combat, level, evol
   const radius = (evolved ? 240 : 165 + level * 18) * areaMult;
   const dmg = (evolved ? 78 : 24 + level * 9) * dmgMult;
   p.attackAnimTimer = PLAYER_TIMINGS.attackAnimDuration;
-  combat.sound.playNova();
+  combat.sound.playKaelAlchemicalBurst(true);
   triggerShake(world, 0.14, 5);
 
   world.shockwaves.push({

@@ -187,15 +187,44 @@ export class Renderer2D {
     }
 
     for (const seal of world.alchemySeals) {
-      const alpha = Math.min(0.75, seal.life / Math.min(0.9, seal.maxLife));
-      ctx.strokeStyle = seal.evolved ? `rgba(255, 200, 100, ${alpha})` : `rgba(255, 76, 56, ${alpha})`;
-      ctx.lineWidth = 2;
+      const alpha = Math.min(0.8, seal.life / Math.min(0.9, seal.maxLife));
+      const stroke = seal.evolved ? `rgba(255, 200, 100, ${alpha})` : `rgba(255, 76, 56, ${alpha})`;
+      ctx.save();
+      ctx.translate(seal.x, seal.y);
+      ctx.rotate(world.elapsed * 0.55);
+      ctx.strokeStyle = stroke;
+      ctx.fillStyle = stroke;
+      ctx.lineWidth = 2.2;
+      const rMain = seal.radius * 0.78;
       ctx.beginPath();
-      ctx.arc(seal.x, seal.y, seal.radius, 0, Math.PI * 2);
+      ctx.arc(0, 0, rMain, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.arc(seal.x, seal.y, seal.radius * 0.65, 0, Math.PI * 2);
+      ctx.arc(0, 0, rMain * 0.52, 0, Math.PI * 2);
       ctx.stroke();
+      // 6 arcos cóncavos + 6 nodos solares
+      for (let i = 0; i < 6; i++) {
+        const a1 = -Math.PI / 2 + (i * Math.PI) / 3;
+        const a2 = a1 + Math.PI / 3;
+        const midA = a1 + Math.PI / 6;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a1) * rMain, Math.sin(a1) * rMain);
+        ctx.quadraticCurveTo(
+          Math.cos(midA) * rMain * 0.56,
+          Math.sin(midA) * rMain * 0.56,
+          Math.cos(a2) * rMain,
+          Math.sin(a2) * rMain
+        );
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(Math.cos(a1) * rMain, Math.sin(a1) * rMain, Math.max(3, seal.radius * 0.08), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(4, seal.radius * 0.14), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
 
     for (const s of world.shockwaves) {

@@ -1535,6 +1535,18 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
       rig.bladeAuraMat.emissiveIntensity = 0;
     }
   }
+  if (characterId === 'vaelen' && rig.bladeFireMat) {
+    rig.bladeFireMat.uniforms.uTime.value = time;
+    const atkBoost =
+      attackProgress > 0
+        ? Math.sin(attackProgress * Math.PI) * 1.45
+        : spinProgress > 0
+          ? 1.55
+          : ultProgress > 0
+            ? 1.8
+            : 0;
+    rig.bladeFireMat.uniforms.uIntensity.value = 0.36 + atkBoost + Math.sin(time * 9) * 0.08;
+  }
 
   // Delegación automática si el héroe usa un .glb externo con AnimationMixer
   if (rig.mixer) {

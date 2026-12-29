@@ -28,13 +28,7 @@ export function triggerPlayerDodge(
       : PLAYER_TIMINGS.dodgeCooldownMax;
   p.dodgeTrailTick = 0;
   p.invulnTimer = Math.max(p.invulnTimer, 0.34);
-  if (p.characterId === 'tsuki') {
-    sound.playKatanaSlash(false, true);
-  } else if (p.characterId === 'jayce') {
-    sound.playSpearThrust(p.stormOverloadTimer > 0, true);
-  } else {
-    sound.playSlash(false);
-  }
+  sound.playDash(p.characterId);
 
   // Mecánica exclusiva de Dash de Jayce ("Acometida Fulminante"):
   // Se abalanza con la lanza al frente envuelto en electricidad perforando enemigos en su trayectoria.

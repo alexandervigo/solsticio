@@ -292,16 +292,19 @@ export function damageArea(
   damage: number,
   knockback: number,
   sourceId?: string
-): void {
+): number {
+  let hits = 0;
   for (const e of world.enemies) {
     if (!isOnScreen(world, e.x, e.y, 24)) continue;
     const dx = e.x - x;
     const dy = e.y - y;
     if (Math.hypot(dx, dy) <= radius + e.radius) {
       damageEnemy(world, ctx, e, damage, dx, dy, knockback, sourceId);
+      hits++;
     }
   }
   hitBraziersInRadius(world, x, y, radius);
+  return hits;
 }
 
 export function damagePlayer(world: WorldState, ctx: CombatContext, amount: number): void {

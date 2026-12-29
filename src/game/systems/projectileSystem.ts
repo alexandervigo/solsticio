@@ -5,7 +5,9 @@ import {
   damagePlayer,
   hitBraziersInRadius,
   isOnScreen,
+  spawnDirectionalSparks,
   spawnParticles,
+  triggerShake,
   type CombatContext,
 } from './combatSystem';
 
@@ -67,8 +69,8 @@ export function updateThrownFlasks(world: WorldState, dt: number, combat: Combat
     fl.height = 0.8 * (1 - t) + 4 * t * (1 - t) * 2.6;
 
     if (fl.progress >= 1) {
-      combat.sound.playFlask();
-      damageArea(world, combat, fl.targetX, fl.targetY, fl.radius * 0.85, fl.damage * 1.4, 70, 'flask');
+      combat.sound.playKaelAlchemicalBurst(fl.radius > 75);
+      damageArea(world, combat, fl.targetX, fl.targetY, fl.radius * 0.85, fl.damage * 1.4, 95, 'flask');
       world.shockwaves.push({
         x: fl.targetX,
         y: fl.targetY,
@@ -90,6 +92,8 @@ export function updateThrownFlasks(world: WorldState, dt: number, combat: Combat
         sourceId: 'flask',
       });
       spawnParticles(world, fl.targetX, fl.targetY, '#E63C3E', 8);
+      spawnDirectionalSparks(world, fl.targetX, fl.targetY, fl.targetX - fl.startX, fl.targetY - fl.startY, '#FFD066', 5);
+      triggerShake(world, 0.08, 2.6);
       world.thrownFlasks.splice(i, 1);
     }
   }

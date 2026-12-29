@@ -1,6 +1,6 @@
 import type { WorldState } from '../core/worldState';
 import type { WeaponId } from '../types';
-import { damageArea, type CombatContext } from './combatSystem';
+import { damageArea, spawnDirectionalSparks, triggerShake, type CombatContext } from './combatSystem';
 import { getAreaMult, getCooldownMult, getDamageMult } from './stats';
 import {
   fireAlchemicalBlast,
@@ -96,11 +96,31 @@ export function updateWeapons(world: WorldState, dt: number, combat: CombatConte
     const t = (world.weaponTimers.get('orbs') ?? 0) - dt;
     if (t <= 0) {
       world.weaponTimers.set('orbs', evolved ? 0.14 : 0.24);
+      let orbBurstSpawned = false;
       for (let i = 0; i < count; i++) {
         const a = world.player.orbAngle + (Math.PI * 2 * i) / count;
         const ox = world.player.x + Math.cos(a) * orbitR;
         const oy = world.player.y + Math.sin(a) * orbitR;
-        damageArea(world, combat, ox, oy, orbHitR + 14, dmg, 130, 'orbs');
+        const hitCount = damageArea(world, combat, ox, oy, orbHitR + 14, dmg, 130, 'orbs');
+        if (hitCount > 0 && !orbBurstSpawned) {
+          orbBurstSpawned = true;
+          world.slashes.push({
+            x: ox,
+            y: oy,
+            angle: a,
+            radius: (evolved ? 68 : 50) * areaMult,
+            arc: Math.PI * 2,
+            life: 0.28,
+            maxLife: 0.28,
+            evolved,
+            style: 'lyra_runic',
+            outerColor: evolved ? '#F6C358' : '#56F0D2',
+            innerColor: evolved ? '#FFF5D4' : '#E8FFF9',
+          });
+          spawnDirectionalSparks(world, ox, oy, Math.cos(a), Math.sin(a), evolved ? '#F6C358' : '#74DEC8', 4);
+          combat.sound.playLyraArcaneBurst(evolved);
+          triggerShake(world, 0.06, evolved ? 2.4 : 1.6);
+        }
       }
     } else {
       world.weaponTimers.set('orbs', t);

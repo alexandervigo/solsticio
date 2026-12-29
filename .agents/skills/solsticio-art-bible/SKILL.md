@@ -47,3 +47,9 @@ Never break the recognizable 3/4 isometric silhouette of a hero when editing rig
 - **Cloths & capes:** `roughness: 0.72–0.88`, `metalness: 0.05–0.14`, `side: THREE.DoubleSide`.
 - **Emissive accents:** Keep `emissiveIntensity` between `0.9` and `1.6` so ACESFilmic tone mapping produces crisp glows without washing out facial/armor detail.
 - **Contrast check:** Under isometric camera (`y=13.8, z=11.6`), head/shoulders/weapon/cape must clearly separate from the dark cathedral stone floor (`#0E0F12`).
+
+## 4. Combat VFX & Slash Shader Standard
+
+- **5-Step Slash Arcs:** Use an arc mesh with square UVs (`u` along sweep, `v` radial), slide `UV.x` (`1 → 0`) in the first half of life, erode via noise (`erosion: 0.3 → 1.0`), layer an HDR leading-edge highlight (`> 1.0` for selective bloom), and wrap a secondary wind band (`band × stretched noise × soft edges`, `erosion: 0.45 → 1.0`).
+- **Heavy Hit Composition:** Pair heavy weapon swings with **blade fire** along the weapon edge, directional **light streaks**, **blood/ember** bursts (`#8F2426` / `#F6D38B`), enemy **hit reaction**, and calibrated **screen shake**.
+- **Palette discipline:** Keep HDR highlights warm parchment (`#FFF4D6`) into ember bronze (`#C89B54` / `#F6B84C`) and dried blood (`#8F2426`) for Vaelen—never saturated neon orange.

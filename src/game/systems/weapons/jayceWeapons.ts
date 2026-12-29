@@ -59,11 +59,12 @@ export const fireSpear: WeaponStrategy = ({ world, combat, level, evolved, cdMul
       evolved: evolved || isOverload,
       followPlayer: true,
       style: 'jayce_sweep',
-      outerColor: '#2563EB',
-      innerColor: '#F0FAFF',
+      outerColor: '#1D6FE8',
+      innerColor: '#66CCFF',
     });
-    combat.sound.playSpearThrust(evolved || isOverload, false);
+    combat.sound.playJayceVoltStrike(evolved || isOverload, false);
     spawnDirectionalSparks(world, p.x + dirX * 48, p.y + dirY * 48, dirX, dirY, '#9BD4FF', 7);
+    let sweepHits = 0;
     for (const e of world.enemies) {
       const dx = e.x - p.x;
       const dy = e.y - p.y;
@@ -71,44 +72,41 @@ export const fireSpear: WeaponStrategy = ({ world, combat, level, evolved, cdMul
       if (dist <= sweepR + e.radius) {
         const angDiff = Math.abs(Math.atan2(Math.sin(Math.atan2(dy, dx) - angle), Math.cos(Math.atan2(dy, dx) - angle)));
         if (angDiff <= Math.PI * 0.52) {
-          damageEnemy(world, combat, e, dmg * 1.12, dx / (dist || 1), dy / (dist || 1), 155, 'spear', isOverload);
+          damageEnemy(world, combat, e, dmg * 1.12, dx / (dist || 1), dy / (dist || 1), 165, 'spear', isOverload);
+          if (sweepHits < 4) {
+            spawnDirectionalSparks(world, e.x, e.y, dx, dy, '#8F2426', 3);
+            spawnDirectionalSparks(world, e.x, e.y, dx, dy, '#BFE8FF', 3);
+          }
+          sweepHits++;
         }
       }
     }
+    if (sweepHits > 0) triggerShake(world, 0.085, 3.0);
     hitBraziersInRadius(world, p.x + dirX * (sweepR * 0.5), p.y + dirY * (sweepR * 0.5), sweepR * 0.7);
     return timer;
   }
 
   if (combo === 1) {
-    // GIRO DE LANZA 720° (torbellino eléctrico 3D helicoidal + pulso voltaico)
+    // GIRO DE LANZA 720° ("Athenian Tempest" 360° cohesivo, 1:1 con spinR)
     const spinR = (evolved ? 148 : 108 + level * 8) * areaMult;
     const cx = p.x + dirX * 36;
     const cy = p.y + dirY * 36;
-    world.shockwaves.push({
-      x: cx,
-      y: cy,
-      radius: 14,
-      maxRadius: spinR,
-      life: 0.26,
-      maxLife: 0.26,
-      color: '#7DD3FC',
-      style: 'jayce_pulse',
-    });
     world.slashes.push({
       x: cx,
       y: cy,
       angle,
       radius: spinR,
-      arc: Math.PI * 1.75,
-      life: 0.28,
-      maxLife: 0.28,
+      arc: Math.PI * 1.98,
+      life: 0.3,
+      maxLife: 0.3,
       evolved: evolved || isOverload,
       style: 'jayce_spin',
-      outerColor: '#2563EB',
-      innerColor: '#E8F6FF',
+      outerColor: '#1D6FE8',
+      innerColor: '#66CCFF',
     });
-    combat.sound.playSpearThrust(evolved || isOverload, false);
-    damageArea(world, combat, cx, cy, spinR, dmg * 1.05, 130, 'spear');
+    combat.sound.playJayceVoltStrike(evolved || isOverload, true);
+    const spinHits = damageArea(world, combat, cx, cy, spinR, dmg * 1.05, 140, 'spear');
+    if (spinHits > 0) triggerShake(world, 0.09, 3.2);
     hitBraziersInRadius(world, cx, cy, spinR);
     return timer;
   }
@@ -123,8 +121,8 @@ export const fireSpear: WeaponStrategy = ({ world, combat, level, evolved, cdMul
     maxLife: isDashEmpower ? 0.26 : 0.2,
     evolved: evolved || isDashEmpower || isOverload,
     style: 'jayce_thrust',
-    colorOuter: '#2563EB',
-    colorCore: '#F0FAFF',
+    colorOuter: '#1D6FE8',
+    colorCore: '#66CCFF',
   });
 
   if (isDashEmpower || evolved) {

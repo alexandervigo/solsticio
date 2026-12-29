@@ -44,7 +44,32 @@ export class SoundEngine {
   private customMusicUrl: string | null = null;
   private bossMusicActive = false;
   private sfxHowls = new Map<string, Howl>();
+  private layerHowls = new Map<string, Howl[]>();
+  private layerBuffers = new Map<string, AudioBuffer[]>();
+  private layerBuffersLoading = false;
+  private layerLastIdx = new Map<string, number>();
+  private hitVariantIdx = 0;
   private sfxPreloaded = false;
+
+  private readonly layerManifest: Record<string, string[]> = {
+    cloth: ['cloth_1', 'cloth_2', 'cloth_3', 'cloth_4'],
+    chop: ['chop_1'],
+    scrape: ['scrape_1', 'scrape_2', 'scrape_3'],
+    soft_heavy: ['soft_heavy_1', 'soft_heavy_2', 'soft_heavy_3'],
+    plate_med: ['plate_med_1', 'plate_med_2', 'plate_med_3'],
+    plate_heavy: ['plate_heavy_1', 'plate_heavy_2'],
+    metal_light: ['metal_light_1', 'metal_light_2', 'metal_light_3'],
+    metal_med: ['metal_med_1', 'metal_med_2', 'metal_med_3'],
+    metal_heavy: ['metal_heavy_1', 'metal_heavy_2', 'metal_heavy_3'],
+    bell_heavy: ['bell_heavy_1', 'bell_heavy_2'],
+    bong: ['bong_1'],
+    spark: ['spark_1', 'spark_2', 'spark_3'],
+    sheathe_click: ['metal_click', 'metal_latch'],
+    punch_med: ['punch_med_1', 'punch_med_2', 'punch_med_3'],
+    punch_heavy: ['punch_heavy_1', 'punch_heavy_2', 'punch_heavy_3'],
+    glass_light: ['glass_light_1', 'glass_light_2', 'glass_light_3'],
+    glass_chime: ['glass_chime_1', 'glass_chime_2'],
+  };
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -223,8 +248,9 @@ export class SoundEngine {
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume();
     }
-    // Decodificar las voces de Ultimate en Web Audio API apenas se desbloquea el AudioContext
+    // Decodificar las voces de Ultimate y capas foley en Web Audio API apenas se desbloquea el AudioContext
     this.preloadUltimateVoices();
+    void this.preloadLayerBuffers();
     if (!this.sfxPreloaded) {
       this.sfxPreloaded = true;
       void this.preloadCustomSfx();
@@ -327,6 +353,186 @@ export class SoundEngine {
         }
       })
     );
+
+    // Precargar capas foley reales CC0 (/audio/sfx/layers/*.ogg) para layering multipista
+    for (const [group, files] of Object.entries(this.layerManifest)) {
+      const howls = files.map(
+        (file) =>
+          new Howl({
+            src: [`/audio/sfx/layers/${file}.ogg`],
+            preload: true,
+            pool: 6,
+          })
+      );
+      this.layerHowls.set(group, howls);
+    }
+  }
+
+  /** Decodifica las capas foley en AudioBuffers para procesarlas con filtros, fades y reverb de catedral */
+  private async preloadLayerBuffers(): Promise<void> {
+    if (!this.ctx || this.layerBuffersLoading) return;
+    this.layerBuffersLoading = true;
+    const ctx = this.ctx;
+    await Promise.all(
+      Object.entries(this.layerManifest).map(async ([group, files]) => {
+        const buffers: AudioBuffer[] = [];
+        for (const file of files) {
+          try {
+            const res = await fetch(`/audio/sfx/layers/${file}.ogg`);
+            if (!res.ok) continue;
+            const arr = await res.arrayBuffer();
+            const buf = await ctx.decodeAudioData(arr);
+            buffers.push(buf);
+          } catch {
+            // ignorar capa fallida; queda fallback en Howler
+          }
+        }
+        if (buffers.length > 0) {
+          this.layerBuffers.set(group, buffers);
+        }
+      })
+    );
+  }
+
+  /**
+   * Reproduce una capa foley real a través de Web Audio API con control preciso de:
+   * - fade-in previo (`fadeInSec`) y fade-out posterior (`fadeOutSec`)
+   * - filtro (`lowpassHz` / `highpassHz`) para esculpir cuerpo sin timbre seco
+   * - profundidad espacial (`reverbSend` hacia `reverbBus` de catedral)
+   */
+  private playLayerFx(
+    group: string,
+    opts: {
+      volume: number;
+      rateMin?: number;
+      rateMax?: number;
+      delaySec?: number;
+      fadeInSec?: number;
+      fadeOutSec?: number;
+      lowpassHz?: number;
+      highpassHz?: number;
+      reverbSend?: number;
+    }
+  ): boolean {
+    if (this.muted || this.sfxVolume <= 0.001) return false;
+    const {
+      volume,
+      rateMin = 0.92,
+      rateMax = 1.08,
+      delaySec = 0,
+      fadeInSec = 0.004,
+      fadeOutSec = 0.04,
+      lowpassHz,
+      highpassHz,
+      reverbSend = 0.35,
+    } = opts;
+
+    const buffers = this.layerBuffers.get(group);
+    if (!this.ctx || !this.dryBus || !this.reverbBus || !buffers || buffers.length === 0) {
+      return this.playLayer(group, volume, rateMin, rateMax, Math.round(delaySec * 1000));
+    }
+
+    const last = this.layerLastIdx.get(group) ?? -1;
+    let idx = Math.floor(Math.random() * buffers.length);
+    if (buffers.length > 1 && idx === last) {
+      idx = (idx + 1 + Math.floor(Math.random() * (buffers.length - 1))) % buffers.length;
+    }
+    this.layerLastIdx.set(group, idx);
+
+    const buf = buffers[idx];
+    const rate = rateMin + Math.random() * (rateMax - rateMin);
+    const startAt = this.ctx.currentTime + Math.max(0, delaySec);
+    const dur = buf.duration / rate;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.setValueAtTime(rate, startAt);
+
+    let tailNode: AudioNode = src;
+    if (highpassHz) {
+      const hp = this.ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.setValueAtTime(highpassHz, startAt);
+      tailNode.connect(hp);
+      tailNode = hp;
+    }
+    if (lowpassHz) {
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(lowpassHz, startAt);
+      tailNode.connect(lp);
+      tailNode = lp;
+    }
+
+    const env = this.ctx.createGain();
+    const peakGain = Math.min(1.4, volume * 1.35);
+    const fi = Math.min(fadeInSec, dur * 0.45);
+    const fo = Math.min(fadeOutSec, dur * 0.65);
+
+    if (fi > 0.004) {
+      env.gain.setValueAtTime(0.0001, startAt);
+      env.gain.linearRampToValueAtTime(peakGain, startAt + fi);
+    } else {
+      env.gain.setValueAtTime(peakGain, startAt);
+    }
+    const fadeOutStart = Math.max(startAt + fi + 0.005, startAt + dur - fo);
+    env.gain.setValueAtTime(peakGain, fadeOutStart);
+    env.gain.exponentialRampToValueAtTime(0.0001, startAt + dur + 0.02);
+
+    tailNode.connect(env);
+    env.connect(this.dryBus);
+
+    if (reverbSend > 0.01) {
+      const wet = this.ctx.createGain();
+      wet.gain.setValueAtTime(reverbSend, startAt);
+      env.connect(wet);
+      wet.connect(this.reverbBus);
+    }
+
+    src.start(startAt);
+    src.stop(startAt + dur + 0.03);
+    return true;
+  }
+
+  /**
+   * Dispara una capa foley real en round-robin (sin repetir variante consecutiva),
+   * con pitch aleatorio y micro-delay opcional para escalonado multipista tipo DAW.
+   */
+  private playLayer(
+    group: string,
+    volume: number,
+    rateMin = 0.92,
+    rateMax = 1.08,
+    delayMs = 0
+  ): boolean {
+    if (this.muted || this.sfxVolume <= 0.001) return false;
+    const pool = this.layerHowls.get(group);
+    if (!pool || pool.length === 0) return false;
+
+    const last = this.layerLastIdx.get(group) ?? -1;
+    let idx = Math.floor(Math.random() * pool.length);
+    if (pool.length > 1 && idx === last) {
+      idx = (idx + 1 + Math.floor(Math.random() * (pool.length - 1))) % pool.length;
+    }
+    this.layerLastIdx.set(group, idx);
+
+    const howl = pool[idx];
+    if (!howl || howl.state() !== 'loaded') return false;
+
+    const trigger = () => {
+      if (this.muted || this.sfxVolume <= 0.001) return;
+      const id = howl.play();
+      howl.volume(Math.min(1, volume * this.sfxVolume), id);
+      const rate = rateMin + Math.random() * (rateMax - rateMin);
+      howl.rate(rate, id);
+    };
+
+    if (delayMs > 0) {
+      window.setTimeout(trigger, delayMs);
+    } else {
+      trigger();
+    }
+    return true;
   }
 
   private playCustomSfx(key: string, volume = 0.55, pitchJitter = 0.08, _withReverb = true): boolean {
@@ -723,63 +929,549 @@ export class SoundEngine {
   }
 
   // =========================================================================
-  // SFX DE ARMAS Y COMBATE (Multicapa)
+  // SFX DE ARMAS Y COMBATE (Multicapa con Profundidad y Envolventes)
   // =========================================================================
 
-  /** Espadazo / Corte de guadaña (acero pesado + aire denso + subgrave) */
-  public playSlash(evolved = false): void {
-    if (!this.canPlay('slash', 110) || !this.ctx || !this.dryBus || !this.reverbBus) return;
-    if (this.playCustomSfx('slash', evolved ? 0.65 : 0.5, 0.08, true)) return;
+  /** Dash / Esquive: whoosh limpio de aire + capa de tela (cero sonido de corte) */
+  public playDash(charId: CharacterId = 'vaelen'): void {
+    if (!this.canPlay('dash', 120) || !this.ctx || !this.dryBus || !this.reverbBus) return;
     const t = this.ctx.currentTime;
 
-    // 1. Barrido de aire denso con peso
-    this.swoosh(t, evolved ? 0.3 : 0.19, this.jitter(290), this.jitter(1950), 210, evolved ? 0.48 : 0.38);
-    // 2. Filo metálico cortante (resonancia breve de acero)
-    this.noiseBurst(t + 0.015, 0.085, 'bandpass', this.jitter(3400), 1400, 3.2, evolved ? 0.24 : 0.17, true);
-    // 3. Golpe de peso subgrave
-    this.synthTone(t, evolved ? 120 : 105, 38, evolved ? 0.24 : 0.14, 'sine', evolved ? 0.28 : 0.18, true);
+    // 1. Whoosh de aire principal con timbre calibrado al peso del héroe
+    if (charId === 'vaelen') {
+      // Capa pesada y desplazamiento denso
+      this.swoosh(t, 0.24, this.jitter(190), this.jitter(1150), 170, 0.42);
+      this.playLayerFx('cloth', {
+        volume: 0.42,
+        rateMin: 0.78,
+        rateMax: 0.94,
+        delaySec: 0.015,
+        fadeInSec: 0.03,
+        fadeOutSec: 0.08,
+        lowpassHz: 1800,
+        reverbSend: 0.42,
+      });
+    } else if (charId === 'lyra') {
+      // Deslizamiento etéreo y aireado
+      this.swoosh(t, 0.22, this.jitter(420), this.jitter(2200), 380, 0.34);
+      this.playLayerFx('cloth', {
+        volume: 0.3,
+        rateMin: 1.02,
+        rateMax: 1.2,
+        delaySec: 0.01,
+        fadeInSec: 0.035,
+        fadeOutSec: 0.09,
+        highpassHz: 320,
+        reverbSend: 0.55,
+      });
+    } else if (charId === 'tsuki') {
+      // Ráfaga veloz y limpia de viento
+      this.swoosh(t, 0.17, this.jitter(520), this.jitter(2900), 420, 0.38);
+      this.playLayerFx('cloth', {
+        volume: 0.34,
+        rateMin: 1.12,
+        rateMax: 1.32,
+        delaySec: 0.006,
+        fadeInSec: 0.02,
+        fadeOutSec: 0.06,
+        reverbSend: 0.32,
+      });
+    } else if (charId === 'jayce') {
+      // Impulso aéreo rápido con una sutil cola de aire cargado
+      this.swoosh(t, 0.2, this.jitter(340), this.jitter(2350), 290, 0.4);
+      this.playLayerFx('cloth', {
+        volume: 0.32,
+        rateMin: 0.95,
+        rateMax: 1.12,
+        delaySec: 0.012,
+        fadeInSec: 0.025,
+        fadeOutSec: 0.07,
+        reverbSend: 0.38,
+      });
+    } else {
+      // Kael: abrigo acampanado ágil y tenso
+      this.swoosh(t, 0.19, this.jitter(310), this.jitter(1850), 250, 0.38);
+      this.playLayerFx('cloth', {
+        volume: 0.38,
+        rateMin: 0.92,
+        rateMax: 1.1,
+        delaySec: 0.01,
+        fadeInSec: 0.025,
+        fadeOutSec: 0.07,
+        lowpassHz: 2400,
+        reverbSend: 0.4,
+      });
+    }
+
+    // 2. Micro-impulso de aire grave muy suave (sensación de impulso, no golpe)
+    this.synthTone(t, 92, 46, 0.11, 'sine', 0.09, true);
+  }
+
+  /** Espadazo / Corte de guadaña (whoosh con pre-fade + foley metálico + profundidad en reverb) */
+  public playSlash(evolved = false): void {
+    if (!this.canPlay('slash', 110) || !this.ctx || !this.dryBus || !this.reverbBus) return;
+    const t = this.ctx.currentTime;
+
+    // 1. Pre-fade de aire + barrido denso
+    this.swoosh(t, evolved ? 0.29 : 0.2, this.jitter(270), this.jitter(1850), 190, evolved ? 0.42 : 0.32);
+    this.playCustomSfx('slash', evolved ? 0.34 : 0.26, 0.11, true);
+
+    // 2. Capa foley con profundidad en catedral (tela pesada + raspado metálico, sin samples de cuchillo)
+    this.playLayerFx('cloth', {
+      volume: evolved ? 0.34 : 0.26,
+      rateMin: 0.72,
+      rateMax: 0.92,
+      delaySec: 0.01,
+      fadeInSec: 0.018,
+      fadeOutSec: 0.08,
+      lowpassHz: 2400,
+      reverbSend: 0.5,
+    });
+    if (evolved || Math.random() < 0.48) {
+      this.playLayerFx('scrape', {
+        volume: evolved ? 0.22 : 0.14,
+        rateMin: 0.85,
+        rateMax: 1.15,
+        delaySec: 0.024,
+        fadeInSec: 0.018,
+        fadeOutSec: 0.09,
+        highpassHz: 900,
+        reverbSend: 0.62,
+      });
+    }
+
+    // 3. Peso subgrave + eco de campana posterior en ataques evolucionados
+    this.synthTone(t + 0.008, evolved ? 126 : 110, 38, evolved ? 0.24 : 0.15, 'sine', evolved ? 0.24 : 0.15, true);
     if (evolved) {
-      this.swoosh(t + 0.09, 0.24, 380, 2100, 220, 0.34);
+      this.playLayerFx('bell_heavy', {
+        volume: 0.18,
+        rateMin: 0.68,
+        rateMax: 0.82,
+        delaySec: 0.032,
+        fadeInSec: 0.022,
+        fadeOutSec: 0.16,
+        lowpassHz: 2200,
+        reverbSend: 0.75,
+      });
     }
   }
 
-  /** Filo fino de katana de Tsuki (silbido agudo de acero + resonancia fría + chiburi en dash) */
+  /**
+   * Arquitectura cinematográfica de 6 capas para los ataques pesados de Vaelen ("Six: the hit"):
+   * Bloque 1 (Anticipación en crescendo -> corte en seco): 1. Pull + 2. Rise + 3. Static
+   * Micro-silencio de contraste (~14ms)
+   * Bloque 2 (Impacto simultáneo): 4. Thunder + 5. Crack + 6. Hit
+   */
+  public playVaelenHeavySlash(evolved = false, connected = true): void {
+    if (!this.canPlay('vaelen_slash', 120) || !this.ctx || !this.dryBus || !this.reverbBus || !this.noiseBuffer) {
+      return;
+    }
+    const t = this.ctx.currentTime;
+    const preDur = evolved ? 0.082 : 0.066;
+    const cutT = t + preDur;
+    const hitT = cutT + 0.014; // Micro-vacío de 14ms para máximo impacto cinematográfico
+
+    // === BLOQUE 1: ANTICIPACIÓN (Pull + Rise + Static en crescendo con corte seco) ===
+    // 1. Pull (succión / vacío de aire)
+    const pullSrc = this.ctx.createBufferSource();
+    pullSrc.buffer = this.noiseBuffer;
+    const pullFilter = this.ctx.createBiquadFilter();
+    pullFilter.type = 'bandpass';
+    pullFilter.Q.value = 1.9;
+    pullFilter.frequency.setValueAtTime(this.jitter(220, 0.08), t);
+    pullFilter.frequency.exponentialRampToValueAtTime(this.jitter(1180, 0.08), cutT);
+    const pullGain = this.ctx.createGain();
+    pullGain.gain.setValueAtTime(0.0005, t);
+    pullGain.gain.exponentialRampToValueAtTime(evolved ? 0.28 : 0.21, cutT);
+    pullGain.gain.linearRampToValueAtTime(0.0005, cutT + 0.005);
+    pullSrc.connect(pullFilter);
+    pullFilter.connect(pullGain);
+    pullGain.connect(this.dryBus);
+    pullGain.connect(this.reverbBus);
+    pullSrc.start(t);
+    pullSrc.stop(cutT + 0.012);
+
+    // 2. Rise (elevación tonal filtrada)
+    const riseOsc = this.ctx.createOscillator();
+    riseOsc.type = 'triangle';
+    riseOsc.frequency.setValueAtTime(this.jitter(evolved ? 84 : 96, 0.06), t);
+    riseOsc.frequency.exponentialRampToValueAtTime(this.jitter(evolved ? 380 : 320, 0.06), cutT);
+    const riseFilter = this.ctx.createBiquadFilter();
+    riseFilter.type = 'lowpass';
+    riseFilter.frequency.setValueAtTime(520, t);
+    riseFilter.frequency.exponentialRampToValueAtTime(1900, cutT);
+    const riseGain = this.ctx.createGain();
+    riseGain.gain.setValueAtTime(0.0005, t);
+    riseGain.gain.exponentialRampToValueAtTime(evolved ? 0.16 : 0.12, cutT);
+    riseGain.gain.linearRampToValueAtTime(0.0005, cutT + 0.005);
+    riseOsc.connect(riseFilter);
+    riseFilter.connect(riseGain);
+    riseGain.connect(this.dryBus);
+    riseOsc.start(t);
+    riseOsc.stop(cutT + 0.012);
+
+    // 3. Static (crepitar de brasa / fricción de acero creciente)
+    const staticSrc = this.ctx.createBufferSource();
+    staticSrc.buffer = this.noiseBuffer;
+    const staticFilter = this.ctx.createBiquadFilter();
+    staticFilter.type = 'highpass';
+    staticFilter.frequency.setValueAtTime(2600, t);
+    staticFilter.frequency.exponentialRampToValueAtTime(5800, cutT);
+    const staticGain = this.ctx.createGain();
+    staticGain.gain.setValueAtTime(0.0005, t);
+    staticGain.gain.exponentialRampToValueAtTime(evolved ? 0.15 : 0.11, cutT);
+    staticGain.gain.linearRampToValueAtTime(0.0005, cutT + 0.004);
+    staticSrc.connect(staticFilter);
+    staticFilter.connect(staticGain);
+    staticGain.connect(this.dryBus);
+    staticSrc.start(t);
+    staticSrc.stop(cutT + 0.01);
+
+    // === BLOQUE 2: IMPACTO EN hitT (Thunder + Crack + Hit) ===
+    const hitDelay = hitT - t;
+    const impactScale = connected ? 1.0 : 0.72;
+
+    // 4. Thunder (sub-bass drop + retumbe grave con cola en catedral)
+    this.synthTone(
+      hitT,
+      this.jitter(evolved ? 142 : 126, 0.06),
+      34,
+      evolved ? 0.34 : 0.25,
+      'sine',
+      (evolved ? 0.34 : 0.26) * impactScale,
+      true
+    );
+    this.noiseBurst(
+      hitT,
+      evolved ? 0.36 : 0.26,
+      'lowpass',
+      380,
+      72,
+      1.1,
+      (evolved ? 0.26 : 0.19) * impactScale,
+      true
+    );
+    this.playLayerFx('soft_heavy', {
+      volume: (evolved ? 0.42 : 0.32) * impactScale,
+      rateMin: 0.64,
+      rateMax: 0.82,
+      delaySec: hitDelay,
+      fadeInSec: 0.005,
+      fadeOutSec: 0.18,
+      lowpassHz: 1400,
+      reverbSend: 0.72,
+    });
+    if (evolved) {
+      this.playLayerFx('bell_heavy', {
+        volume: 0.2 * impactScale,
+        rateMin: 0.62,
+        rateMax: 0.76,
+        delaySec: hitDelay + 0.016,
+        fadeInSec: 0.015,
+        fadeOutSec: 0.22,
+        lowpassHz: 2100,
+        reverbSend: 0.8,
+      });
+    }
+
+    // 5. Crack (fractura / chasquido metálico seco en frecuencias medias-altas)
+    this.noiseBurst(
+      hitT,
+      evolved ? 0.14 : 0.1,
+      'bandpass',
+      this.jitter(3600, 0.08),
+      920,
+      2.2,
+      (evolved ? 0.24 : 0.18) * impactScale,
+      true
+    );
+    this.playLayerFx(evolved ? 'plate_heavy' : 'metal_heavy', {
+      volume: (evolved ? 0.3 : 0.22) * impactScale,
+      rateMin: 0.76,
+      rateMax: 0.96,
+      delaySec: hitDelay + 0.003,
+      fadeInSec: 0.004,
+      fadeOutSec: 0.12,
+      highpassHz: 420,
+      reverbSend: 0.58,
+    });
+
+    // 6. Hit (transiente físico directo + cuerpo del golpe de guadaña)
+    this.playLayerFx(connected ? 'punch_heavy' : 'cloth', {
+      volume: (connected ? (evolved ? 0.44 : 0.36) : 0.3),
+      rateMin: 0.72,
+      rateMax: 0.92,
+      delaySec: hitDelay,
+      fadeInSec: 0.003,
+      fadeOutSec: 0.1,
+      lowpassHz: 2600,
+      reverbSend: 0.45,
+    });
+    this.synthTone(
+      hitT,
+      this.jitter(215, 0.07),
+      56,
+      0.11,
+      'triangle',
+      (evolved ? 0.22 : 0.16) * impactScale,
+      false
+    );
+  }
+
+  /**
+   * 6 Capas para Tsuki (Ronin de Ceniza):
+   * Pull aéreo afilado + Rise metálico fino + Static de acero -> micro-corte 11ms -> Thunder seco + Crack agudo + Hit limpio
+   */
+  public playTsukiHeavySlash(evolved = false, isDash = false): void {
+    if (!this.canPlay('tsuki_6l', 95) || !this.ctx || !this.dryBus || !this.reverbBus || !this.noiseBuffer) return;
+    const t = this.ctx.currentTime;
+    const preDur = isDash ? 0.052 : 0.042;
+    const cutT = t + preDur;
+    const hitT = cutT + 0.011;
+    const hitDelay = hitT - t;
+
+    // 1. Pull (corte de aire veloz en crescendo)
+    this.noiseBurst(t, preDur, 'bandpass', 720, 3200, 2.2, isDash ? 0.22 : 0.16, false);
+    // 2. Rise (armónico de acero ascendente)
+    this.synthTone(t, 420, isDash ? 1680 : 1240, preDur, 'sine', 0.09, false);
+    // 3. Static (fricción fina de filo)
+    this.noiseBurst(t, preDur, 'highpass', 3800, 6800, 1.4, 0.11, false);
+
+    // 4. Thunder (cuerpo seco y compacto)
+    this.synthTone(hitT, 148, 44, isDash ? 0.18 : 0.13, 'sine', isDash ? 0.22 : 0.16, true);
+    // 5. Crack (destello metálico agudo + chispa)
+    this.playLayerFx('spark', {
+      volume: isDash || evolved ? 0.24 : 0.17,
+      rateMin: 1.12,
+      rateMax: 1.38,
+      delaySec: hitDelay,
+      fadeInSec: 0.004,
+      fadeOutSec: 0.09,
+      highpassHz: 1500,
+      reverbSend: 0.55,
+    });
+    this.bellTone(hitT + 0.006, this.jitter(isDash ? 2360 : 1920, 0.06), isDash ? 0.24 : 0.15, 0.08);
+    // 6. Hit (desplazamiento limpio de tela/hoja)
+    this.playLayerFx('cloth', {
+      volume: isDash ? 0.34 : 0.26,
+      rateMin: 1.15,
+      rateMax: 1.35,
+      delaySec: hitDelay,
+      fadeInSec: 0.004,
+      fadeOutSec: 0.07,
+      highpassHz: 420,
+      reverbSend: 0.45,
+    });
+  }
+
+  /**
+   * 6 Capas para Lyra (Tejedora Rúnica):
+   * Pull etéreo + Rise frigio + Static shimmer -> micro-corte 12ms -> Thunder arcano + Crack cristalino + Hit pulso
+   */
+  public playLyraArcaneBurst(evolved = false): void {
+    if (!this.canPlay('lyra_6l', 165) || !this.ctx || !this.dryBus || !this.reverbBus || !this.noiseBuffer) return;
+    const t = this.ctx.currentTime;
+    const preDur = evolved ? 0.062 : 0.05;
+    const cutT = t + preDur;
+    const hitT = cutT + 0.012;
+    const hitDelay = hitT - t;
+
+    // 1. Pull (succión arcana suave)
+    this.noiseBurst(t, preDur, 'bandpass', 520, 1950, 2.4, 0.14, true);
+    // 2. Rise (elevación armónica en escala Frigia)
+    this.synthTone(t, 293.66, evolved ? 880 : 698.46, preDur, 'sine', 0.11, true);
+    // 3. Static (shimmer cristalino)
+    this.noiseBurst(t, preDur, 'highpass', 4200, 7200, 1.8, 0.08, false);
+
+    // 4. Thunder (resonancia arcana grave en catedral)
+    this.synthTone(hitT, 165, 48, evolved ? 0.24 : 0.18, 'sine', evolved ? 0.22 : 0.16, true);
+    // 5. Crack (cristal rúnico)
+    this.playLayerFx(evolved ? 'glass_chime' : 'glass_light', {
+      volume: evolved ? 0.28 : 0.2,
+      rateMin: 0.94,
+      rateMax: 1.24,
+      delaySec: hitDelay,
+      fadeInSec: 0.005,
+      fadeOutSec: 0.12,
+      reverbSend: 0.72,
+    });
+    // 6. Hit (campana etérea)
+    this.bellTone(hitT + 0.004, this.jitter(evolved ? 1174.66 : 880, 0.05), 0.24, 0.09);
+  }
+
+  /**
+   * 6 Capas para Kael (Alquimista Carmesí):
+   * Pull vacío de ignición + Rise siseo químico + Static tensión vidrio -> micro-corte 12ms -> Thunder detonación + Crack cristal + Hit ígneo
+   */
+  public playKaelAlchemicalBurst(evolved = false): void {
+    if (!this.canPlay('kael_6l', 135) || !this.ctx || !this.dryBus || !this.reverbBus || !this.noiseBuffer) return;
+    const t = this.ctx.currentTime;
+    const preDur = evolved ? 0.064 : 0.05;
+    const cutT = t + preDur;
+    const hitT = cutT + 0.012;
+    const hitDelay = hitT - t;
+
+    // 1. Pull (vacío de ignición)
+    this.noiseBurst(t, preDur, 'bandpass', 300, 1450, 1.8, 0.17, false);
+    // 2. Rise (siseo de presión alquímica)
+    this.synthTone(t, 140, 460, preDur, 'triangle', 0.1, false);
+    // 3. Static (tensión de cristal)
+    this.noiseBurst(t, preDur, 'highpass', 3200, 6200, 1.6, 0.1, false);
+
+    // 4. Thunder (detonación grave)
+    this.synthTone(hitT, evolved ? 152 : 132, 36, evolved ? 0.28 : 0.22, 'sine', evolved ? 0.3 : 0.24, true);
+    this.noiseBurst(hitT, evolved ? 0.3 : 0.22, 'lowpass', 520, 95, 1.1, evolved ? 0.24 : 0.18, true);
+    // 5. Crack (rotura de frasco de vidrio)
+    this.playLayerFx('glass_light', {
+      volume: evolved ? 0.32 : 0.26,
+      rateMin: 0.92,
+      rateMax: 1.22,
+      delaySec: hitDelay,
+      fadeInSec: 0.003,
+      fadeOutSec: 0.1,
+      reverbSend: 0.58,
+    });
+    // 6. Hit (golpe físico viscoso/explosivo)
+    this.playLayerFx('soft_heavy', {
+      volume: evolved ? 0.34 : 0.26,
+      rateMin: 0.72,
+      rateMax: 0.92,
+      delaySec: hitDelay,
+      fadeInSec: 0.004,
+      fadeOutSec: 0.12,
+      lowpassHz: 1800,
+      reverbSend: 0.52,
+    });
+  }
+
+  /**
+   * 6 Capas para Jayce (Soberano del Relámpago):
+   * Pull magnético + Rise carga voltaica + Static eléctrico -> micro-corte 12ms -> Thunder eléctrico + Crack arco + Hit lanza metálica
+   */
+  public playJayceVoltStrike(evolved = false, isSpin = false): void {
+    if (!this.canPlay('jayce_6l', 110) || !this.ctx || !this.dryBus || !this.reverbBus || !this.noiseBuffer) return;
+    const t = this.ctx.currentTime;
+    const preDur = isSpin ? 0.062 : 0.05;
+    const cutT = t + preDur;
+    const hitT = cutT + 0.012;
+    const hitDelay = hitT - t;
+
+    // 1. Pull (vacío magnético)
+    this.noiseBurst(t, preDur, 'bandpass', 420, 2100, 2.0, 0.18, false);
+    // 2. Rise (carga voltaica ascendente)
+    this.synthTone(t, 180, evolved ? 760 : 580, preDur, 'sawtooth', 0.08, false);
+    // 3. Static (chisporroteo eléctrico)
+    this.noiseBurst(t, preDur, 'highpass', 3600, 7400, 1.5, 0.13, false);
+
+    // 4. Thunder (trueno voltaico)
+    this.synthTone(hitT, evolved ? 156 : 138, 38, evolved ? 0.28 : 0.22, 'sine', evolved ? 0.28 : 0.22, true);
+    this.noiseBurst(hitT, 0.22, 'lowpass', 460, 88, 1.2, 0.18, true);
+    // 5. Crack (latigazo de arco eléctrico)
+    this.noiseBurst(hitT, 0.11, 'bandpass', 4400, 1200, 2.6, 0.22, true);
+    this.playLayerFx('spark', {
+      volume: evolved ? 0.28 : 0.22,
+      rateMin: 1.02,
+      rateMax: 1.3,
+      delaySec: hitDelay,
+      fadeInSec: 0.003,
+      fadeOutSec: 0.1,
+      reverbSend: 0.6,
+    });
+    // 6. Hit (lanza ateniense de bronce)
+    this.playLayerFx('metal_med', {
+      volume: evolved ? 0.28 : 0.22,
+      rateMin: 0.88,
+      rateMax: 1.12,
+      delaySec: hitDelay,
+      fadeInSec: 0.004,
+      fadeOutSec: 0.1,
+      highpassHz: 480,
+      reverbSend: 0.55,
+    });
+  }
+
+  /** Filo fino de katana de Tsuki (acero rápido + foley slice agudo + mordida rasposa + armónico frío) */
   public playKatanaSlash(evolved = false, isDash = false): void {
     if (!this.canPlay('katana', 85) || !this.ctx || !this.dryBus || !this.reverbBus) return;
     const t = this.ctx.currentTime;
-    // 1. Corte de aire veloz y agudo (contraste total frente a la guadaña pesada de Vaelen)
-    this.swoosh(t, isDash ? 0.16 : 0.12, this.jitter(1150), this.jitter(5200), 680, isDash ? 0.42 : 0.32);
-    // 2. Brillo metálico fino del acero forjado
-    this.noiseBurst(t + 0.008, 0.065, 'bandpass', this.jitter(5600), 2600, 4.6, evolved || isDash ? 0.22 : 0.15, true);
-    // 3. Armónico cristalino frío de la hoja
-    this.bellTone(t + 0.012, this.jitter(isDash ? 2480 : 1960, 0.06), isDash ? 0.28 : 0.16, isDash ? 0.09 : 0.055);
+
+    // 1. Corte de aire veloz y agudo
+    this.swoosh(t, isDash ? 0.16 : 0.11, this.jitter(1200), this.jitter(5400), 700, isDash ? 0.38 : 0.28);
+    // 2. Foley de desplazamiento + raspado metálico fino en catedral
+    this.playLayerFx('cloth', {
+      volume: isDash ? 0.32 : 0.24,
+      rateMin: 1.12,
+      rateMax: 1.34,
+      delaySec: 0.004,
+      fadeInSec: 0.01,
+      fadeOutSec: 0.06,
+      highpassHz: 450,
+      reverbSend: 0.45,
+    });
+    if (evolved || isDash) {
+      this.playLayerFx('scrape', {
+        volume: 0.22,
+        rateMin: 1.15,
+        rateMax: 1.45,
+        delaySec: 0.014,
+        fadeInSec: 0.012,
+        fadeOutSec: 0.08,
+        highpassHz: 1200,
+        reverbSend: 0.55,
+      });
+      this.playLayerFx('spark', {
+        volume: 0.18,
+        rateMin: 1.15,
+        rateMax: 1.38,
+        delaySec: 0.02,
+        fadeInSec: 0.01,
+        fadeOutSec: 0.09,
+        reverbSend: 0.58,
+      });
+    }
+    // 3. Brillo metálico fino + armónico cristalino frío
+    this.noiseBurst(t + 0.008, 0.06, 'bandpass', this.jitter(5600), 2600, 4.6, evolved || isDash ? 0.18 : 0.12, true);
+    this.bellTone(t + 0.012, this.jitter(isDash ? 2480 : 1960, 0.06), isDash ? 0.26 : 0.15, isDash ? 0.085 : 0.05);
     if (isDash) {
-      // Chasquido seco de desenvaine iai
-      this.synthTone(t, 260, 72, 0.11, 'triangle', 0.18, false);
+      this.synthTone(t, 260, 68, 0.12, 'triangle', 0.2, false);
     }
   }
 
-  /** Esquive Perfecto / Crítico de Katana (destello agudo de acero estilo Sekiro) */
+  /** Esquive Perfecto / Parry de Katana (choque real de acero + chispas + campana estilo Sekiro) */
   public playKatanaParry(): void {
     if (!this.canPlay('katana_parry', 140) || !this.ctx) return;
     const t = this.ctx.currentTime;
-    this.bellTone(t, this.jitter(1760, 0.03), 0.48, 0.16);
-    this.bellTone(t + 0.025, this.jitter(2637, 0.03), 0.38, 0.12);
-    this.noiseBurst(t, 0.055, 'highpass', 4800, 2200, 2.2, 0.24, true);
-    this.synthTone(t, 180, 48, 0.14, 'sine', 0.24, false);
+    // 1. Choque real de acero + chispas metálicas
+    this.playLayer('metal_heavy', 0.44, 1.05, 1.24, 0);
+    this.playLayer('spark', 0.34, 1.12, 1.34, 10);
+    // 2. Resonancia aguda de hoja + golpe subgrave seco
+    this.bellTone(t, this.jitter(1760, 0.03), 0.48, 0.15);
+    this.bellTone(t + 0.024, this.jitter(2637, 0.03), 0.38, 0.11);
+    this.noiseBurst(t, 0.05, 'highpass', 4800, 2200, 2.2, 0.18, true);
+    this.synthTone(t, 185, 46, 0.14, 'sine', 0.24, false);
   }
 
   /** Clic metálico seco de envaine en la vaina (saya) al detonar Cortes Latentes estilo Vergil / Sekiro */
   public playKatanaSheathe(): void {
     if (!this.canPlay('katana_sheathe', 200) || !this.ctx) return;
     const t = this.ctx.currentTime;
-    // 1. Deslizamiento breve de acero entrando en madera lacada
-    this.noiseBurst(t, 0.09, 'bandpass', 3600, 1800, 5.5, 0.16, true);
-    // 2. "CLACK / TING" metálico seco de la tsuba cerrando contra la saya
-    this.noiseBurst(t + 0.075, 0.024, 'highpass', 5400, 3200, 2.6, 0.34, false);
-    this.bellTone(t + 0.075, 2960, 0.32, 0.15);
-    this.bellTone(t + 0.085, 1480, 0.42, 0.11);
-    this.synthTone(t + 0.075, 240, 62, 0.09, 'triangle', 0.22, false);
+    // 1. Deslizamiento breve de acero entrando en la saya
+    this.playLayerFx('scrape', {
+      volume: 0.18,
+      rateMin: 1.08,
+      rateMax: 1.24,
+      delaySec: 0,
+      fadeInSec: 0.015,
+      fadeOutSec: 0.05,
+      highpassHz: 1100,
+      reverbSend: 0.42,
+    });
+    this.noiseBurst(t, 0.085, 'bandpass', 3600, 1800, 5.5, 0.12, true);
+    // 2. "CLACK / TING" metálico real de la tsuba cerrando
+    this.playLayer('sheathe_click', 0.42, 1.02, 1.18, 72);
+    this.bellTone(t + 0.075, 2960, 0.32, 0.14);
+    this.bellTone(t + 0.085, 1480, 0.42, 0.1);
+    this.synthTone(t + 0.075, 240, 62, 0.09, 'triangle', 0.2, false);
   }
 
   /** Cuchillos / Agujas metálicas (silbido afilado + chasquido metálico) */
@@ -801,13 +1493,33 @@ export class SoundEngine {
     this.swoosh(t, 0.13, 900, 2600, 620, 0.18);
   }
 
-  /** Estocada eléctrica de lanza de Jayce (chasquido voltaico + empuje de aire + armónico de bronce) */
+  /** Estocada eléctrica de lanza de Jayce (impulso aéreo + chasquido voltaico + chispas + bronce) */
   public playSpearThrust(evolved = false, isDash = false): void {
     if (!this.canPlay('spear', isDash ? 75 : 90) || !this.ctx || !this.dryBus || !this.reverbBus) return;
     const t = this.ctx.currentTime;
-    this.swoosh(t, isDash ? 0.17 : 0.12, this.jitter(680), this.jitter(3600), 420, isDash ? 0.4 : 0.28);
-    this.noiseBurst(t + 0.006, isDash ? 0.095 : 0.06, 'highpass', this.jitter(3400), 1400, 1.8, isDash ? 0.34 : 0.22, true);
-    this.synthTone(t, this.jitter(isDash ? 320 : 240), 58, isDash ? 0.16 : 0.11, 'sawtooth', isDash ? 0.16 : 0.1, false);
+    this.playLayerFx('cloth', {
+      volume: isDash ? 0.3 : 0.22,
+      rateMin: 1.04,
+      rateMax: 1.24,
+      delaySec: 0,
+      fadeInSec: 0.012,
+      fadeOutSec: 0.06,
+      reverbSend: 0.42,
+    });
+    if (evolved || isDash) {
+      this.playLayerFx('spark', {
+        volume: 0.24,
+        rateMin: 1.12,
+        rateMax: 1.38,
+        delaySec: 0.014,
+        fadeInSec: 0.01,
+        fadeOutSec: 0.09,
+        reverbSend: 0.55,
+      });
+    }
+    this.swoosh(t, isDash ? 0.17 : 0.12, this.jitter(680), this.jitter(3600), 420, isDash ? 0.36 : 0.26);
+    this.noiseBurst(t + 0.006, isDash ? 0.09 : 0.055, 'highpass', this.jitter(3400), 1400, 1.8, isDash ? 0.28 : 0.18, true);
+    this.synthTone(t, this.jitter(isDash ? 320 : 240), 58, isDash ? 0.16 : 0.11, 'sawtooth', isDash ? 0.15 : 0.09, false);
     this.bellTone(t + 0.01, this.jitter(evolved || isDash ? 1680 : 1240, 0.05), 0.18, 0.075);
   }
 
@@ -851,28 +1563,153 @@ export class SoundEngine {
     this.synthTone(t, 220.0, 214, 0.42, 'sine', 0.07, true);
   }
 
-  /** Impacto en enemigo (mágico cristalino/arcano para Lyra, filo/acero para físicos) */
+  /**
+   * Impacto en enemigo con profundidad espacial y 3 perfiles físicos distintos:
+   * - Perfil A: pre-fade (swell aéreo previo) + impacto profundo amortiguado + reverb
+   * - Perfil B: golpe seco filtrado + eco metálico posterior con fade-out largo
+   * - Perfil C: golpe resonante en armadura con pre-fade + cola grave en catedral
+   */
   public playHit(isCrit = false, style: 'physical' | 'magic' = 'physical'): void {
     const throttleKey = `${style}_${isCrit ? 'crit' : 'hit'}`;
-    if (!this.canPlay(throttleKey, isCrit ? 65 : 55) || !this.ctx) return;
+    if (!this.canPlay(throttleKey, isCrit ? 68 : 58) || !this.ctx) return;
+    const t = this.ctx.currentTime;
 
     if (style === 'magic') {
       const sfxKey = isCrit ? 'crit_magic' : 'hit_magic';
-      if (this.playCustomSfx(sfxKey, isCrit ? 0.48 : 0.34, 0.14, true)) return;
-      const t = this.ctx.currentTime;
-      this.bellTone(t, this.jitter(isCrit ? 1320 : 940, 0.08), isCrit ? 0.24 : 0.16, isCrit ? 0.14 : 0.09);
-      this.synthTone(t, this.jitter(isCrit ? 880 : 620), 320, 0.12, 'sine', 0.12, true);
+      const hasBase = this.playCustomSfx(sfxKey, isCrit ? 0.34 : 0.24, 0.14, true);
+      this.playLayerFx(isCrit ? 'glass_chime' : 'glass_light', {
+        volume: isCrit ? 0.28 : 0.18,
+        rateMin: 0.92,
+        rateMax: 1.28,
+        delaySec: isCrit ? 0.016 : 0.008,
+        fadeInSec: 0.012,
+        fadeOutSec: 0.09,
+        reverbSend: 0.65,
+      });
+      if (isCrit) {
+        this.synthTone(t, this.jitter(145, 0.08), 40, 0.16, 'sine', 0.2, true);
+      }
+      if (!hasBase) {
+        this.bellTone(t, this.jitter(isCrit ? 1320 : 940, 0.08), isCrit ? 0.24 : 0.16, isCrit ? 0.14 : 0.09);
+        this.synthTone(t, this.jitter(isCrit ? 880 : 620), 320, 0.12, 'sine', 0.12, true);
+      }
       return;
     }
 
-    if (this.playCustomSfx(isCrit ? 'crit' : 'hit', isCrit ? 0.48 : 0.34, 0.12, false)) return;
-    const t = this.ctx.currentTime;
-
-    this.synthTone(t, this.jitter(isCrit ? 210 : 155), 42, 0.085, 'sine', isCrit ? 0.26 : 0.18, false);
-    this.noiseBurst(t, 0.06, 'bandpass', isCrit ? 1750 : 960, 300, 1.6, isCrit ? 0.2 : 0.14, false);
-
     if (isCrit) {
-      this.synthTone(t, this.jitter(2250), 1780, 0.12, 'triangle', 0.1, true);
+      // Crítico físico cinematográfico:
+      // 1. Pre-fade (succión aérea rápida de 20ms que anticipa el golpe)
+      this.swoosh(t, 0.06, 480, 1900, 320, 0.16);
+      // 2. Impacto profundo (soft_heavy + plate_heavy filtrados + sub-bass drop)
+      this.playLayerFx('soft_heavy', {
+        volume: 0.42,
+        rateMin: 0.68,
+        rateMax: 0.86,
+        delaySec: 0.01,
+        fadeInSec: 0.008,
+        fadeOutSec: 0.12,
+        lowpassHz: 1500,
+        reverbSend: 0.55,
+      });
+      this.playLayerFx('plate_heavy', {
+        volume: 0.28,
+        rateMin: 0.72,
+        rateMax: 0.92,
+        delaySec: 0.014,
+        fadeInSec: 0.01,
+        fadeOutSec: 0.14,
+        lowpassHz: 2800,
+        reverbSend: 0.62,
+      });
+      this.synthTone(t + 0.01, this.jitter(172, 0.08), 34, 0.22, 'sine', 0.28, true);
+      // 3. Cola posterior con fade-out largo (campana gótica grave + chispa metálica)
+      this.playLayerFx('bell_heavy', {
+        volume: 0.24,
+        rateMin: 0.6,
+        rateMax: 0.76,
+        delaySec: 0.036,
+        fadeInSec: 0.024,
+        fadeOutSec: 0.22,
+        lowpassHz: 2400,
+        reverbSend: 0.78,
+      });
+      this.playLayerFx('spark', {
+        volume: 0.18,
+        rateMin: 1.08,
+        rateMax: 1.32,
+        delaySec: 0.028,
+        fadeInSec: 0.014,
+        fadeOutSec: 0.1,
+        highpassHz: 1400,
+        reverbSend: 0.6,
+      });
+      return;
+    }
+
+    // Impacto físico normal: alterna 3 perfiles claramente distintos con profundidad y fades
+    const profile = this.hitVariantIdx % 3;
+    this.hitVariantIdx = (this.hitVariantIdx + 1) % 3;
+
+    if (profile === 0) {
+      // Perfil A: Pre-fade aéreo (fade antes) + golpe profundo amortiguado en catedral
+      this.swoosh(t, 0.055, 340, 1250, 260, 0.13);
+      this.playLayerFx('soft_heavy', {
+        volume: 0.36,
+        rateMin: 0.74,
+        rateMax: 0.94,
+        delaySec: 0.016,
+        fadeInSec: 0.018,
+        fadeOutSec: 0.11,
+        lowpassHz: 1450,
+        reverbSend: 0.52,
+      });
+      this.synthTone(t + 0.014, this.jitter(132, 0.1), 42, 0.095, 'sine', 0.18, true);
+    } else if (profile === 1) {
+      // Perfil B: Golpe compacto + resonancia metálica posterior (fade posterior en reverb)
+      this.playLayerFx('punch_med', {
+        volume: 0.28,
+        rateMin: 0.72,
+        rateMax: 0.9,
+        delaySec: 0,
+        fadeInSec: 0.005,
+        fadeOutSec: 0.07,
+        lowpassHz: 1200,
+        reverbSend: 0.38,
+      });
+      this.playLayerFx('metal_med', {
+        volume: 0.22,
+        rateMin: 0.64,
+        rateMax: 0.84,
+        delaySec: 0.032,
+        fadeInSec: 0.022,
+        fadeOutSec: 0.15,
+        lowpassHz: 2400,
+        reverbSend: 0.68,
+      });
+      this.synthTone(t, this.jitter(124, 0.09), 44, 0.08, 'sine', 0.15, true);
+    } else {
+      // Perfil C: Armadura/placa con pre-fade de tela + cola subgrave profunda posterior
+      this.playLayerFx('cloth', {
+        volume: 0.22,
+        rateMin: 0.86,
+        rateMax: 1.06,
+        delaySec: 0,
+        fadeInSec: 0.02,
+        fadeOutSec: 0.06,
+        lowpassHz: 2000,
+        reverbSend: 0.4,
+      });
+      this.playLayerFx('plate_med', {
+        volume: 0.3,
+        rateMin: 0.68,
+        rateMax: 0.88,
+        delaySec: 0.012,
+        fadeInSec: 0.01,
+        fadeOutSec: 0.13,
+        lowpassHz: 1850,
+        reverbSend: 0.58,
+      });
+      this.synthTone(t + 0.024, this.jitter(112, 0.1), 38, 0.13, 'sine', 0.19, true);
     }
   }
 

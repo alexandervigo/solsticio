@@ -85,7 +85,7 @@ export const fireKatana: WeaponStrategy = ({ world, combat, level, evolved, cdMu
       });
     }
 
-    combat.sound.playKatanaSlash(evolved || isVoid, true);
+    combat.sound.playTsukiHeavySlash(evolved || isVoid, true);
     triggerShake(world, 0.1, 3.6);
     spawnDirectionalSparks(world, midX, midY, dirX, dirY, isVoid ? '#C7D2FE' : '#DCE4F2', 8);
     spawnParticles(world, midX, midY, '#14151C', 6);
@@ -172,7 +172,7 @@ export const fireKatana: WeaponStrategy = ({ world, combat, level, evolved, cdMu
     });
   }
 
-  combat.sound.playKatanaSlash(evolved || isVoid, false);
+  combat.sound.playTsukiHeavySlash(evolved || isVoid, false);
   spawnDirectionalSparks(
     world,
     p.x + cos * (reach * 0.65),
@@ -185,17 +185,25 @@ export const fireKatana: WeaponStrategy = ({ world, combat, level, evolved, cdMu
   spawnParticles(world, p.x + cos * (reach * 0.65), p.y + sin * (reach * 0.65), '#14151C', 3);
 
   const hitReach = isVoid ? reach * 1.35 : reach;
+  let tsukiHits = 0;
   for (const e of world.enemies) {
     const rx = e.x - p.x;
     const ry = e.y - p.y;
     const along = rx * cos + ry * sin;
     const across = Math.abs(-rx * sin + ry * cos);
     if (along >= -14 && along <= hitReach + e.radius && across <= halfWidth + e.radius) {
-      damageEnemy(world, combat, e, baseDmg, cos, sin, 135, 'katana', forceCrit);
+      damageEnemy(world, combat, e, baseDmg, cos, sin, 145, 'katana', forceCrit);
+      if (tsukiHits < 4) {
+        spawnDirectionalSparks(world, e.x, e.y, cos, sin, '#8F1F26', 3);
+      }
       if (isVoid) {
         e.voidCutStacks = Math.min(5, (e.voidCutStacks ?? 0) + 1);
       }
+      tsukiHits++;
     }
+  }
+  if (tsukiHits > 0) {
+    triggerShake(world, 0.075, tsukiHits >= 2 ? 3.0 : 2.1);
   }
   hitBraziersInRadius(world, centerX, centerY, reach * 0.54);
   return timer;

@@ -3,7 +3,11 @@ import {
   createAthenianSpearTipGeometry,
   createCrossedLightningRibbonGeometry,
   createHelixArcTubeGeometry,
+  createJayceAthenianArcGeometry,
   createJayceAthenianSealMaterial,
+  createJayceAthenianTempestMaterial,
+  createJayceAthenianThrustGeometry,
+  createJayceAthenianThrustMaterial,
   createJayceBodyBoltGeometry,
   createJayceBodyBoltMaterial,
   createJayceChainLightningMaterial,
@@ -11,7 +15,6 @@ import {
   createJayceElectricShockwaveMaterial,
   createJayceSlashMaterial,
   createJayceStormDomeMaterial,
-  createJayceThrustMaterial,
   createJayceVortexRibbonGeometry,
   createSpearMachConeGeometry,
   createThrustHelixGeometry,
@@ -36,6 +39,18 @@ import {
   createVortexAccretionMaterial,
 } from './proceduralAssets3d';
 import { WORLD_SCALE, type RenderState3D } from './types';
+import {
+  createAlchemicalPoolMaterial,
+  createOrbArcTrailMaterial,
+  createTsukiVerticalSlashGeometry,
+  createTsukiVerticalSlashMaterial,
+  createVaelenLightStreaksGeometry,
+  createVaelenLightStreaksMaterial,
+  createVaelenSlashArcGeometry,
+  createVaelenSlashMaterial,
+  createVaelenWhirlwindArcGeometry,
+  createVaelenWindMaterial,
+} from './vaelenVfx3d';
 
 /**
  * Gestiona todos los pools de VFX, proyectiles, gemas, pickups y braseros 3D.
@@ -76,11 +91,11 @@ export class VfxPools3D {
   private readonly miniBoltGeo: THREE.TubeGeometry;
   private readonly voltOrbShardGeo = new THREE.OctahedronGeometry(0.17, 0);
   private readonly voltOrbArcGeo: THREE.TubeGeometry;
-  private readonly voltCoreMat = new THREE.MeshBasicMaterial({ color: 0xeefaff });
+  private readonly voltCoreMat = new THREE.MeshBasicMaterial({ color: 0x6cd0ff });
   private readonly voltArcMat = new THREE.MeshBasicMaterial({
-    color: 0x60beff,
+    color: 0x38a8ff,
     transparent: true,
-    opacity: 0.92,
+    opacity: 0.82,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
@@ -139,6 +154,21 @@ export class VfxPools3D {
   private readonly jayceChainGeo = createCrossedLightningRibbonGeometry(28);
   private readonly jayceSpearTipGeo = createAthenianSpearTipGeometry();
   private readonly jayceShockRingGeo = new THREE.TorusGeometry(0.42, 0.024, 8, 24);
+  // Geometrías refinadas "Athenian Tempest" de Jayce: 1 sola malla cohesiva, calce 1:1 a la hitbox real
+  private readonly jayceAthenianSweepGeo = createJayceAthenianArcGeometry(Math.PI * 1.04, 0.34, 0.99, 44, 8, -0.18);
+  private readonly jayceAthenianSpinGeo = createJayceAthenianArcGeometry(Math.PI * 1.98, 0.38, 0.99, 56, 8, 0.08);
+  private readonly jayceAthenianThrustGeo = createJayceAthenianThrustGeometry();
+  // Geometrías 3D del pipeline de 5 pasos + light streaks para los tajos pesados de Vaelen
+  private readonly vaelenSlashArcGeo = createVaelenSlashArcGeometry(Math.PI * 1.18, 0.34, 1.04, 44, 8, -0.26);
+  private readonly vaelenWindArcGeo = createVaelenSlashArcGeometry(Math.PI * 1.32, 0.24, 1.18, 44, 6, -0.22);
+  private readonly vaelenWhirlwindArcGeo = createVaelenWhirlwindArcGeometry(0.32, 1.05, 56, 8);
+  private readonly vaelenWhirlwindWindGeo = createVaelenWhirlwindArcGeometry(0.22, 1.2, 56, 6);
+  private readonly vaelenLightStreaksGeo = createVaelenLightStreaksGeometry(6);
+  // Arco de estela erosionada corta y fina estrictamente detrás de los Orbes de Eclipse de Lyra
+  private readonly orbTrailArcGeo = createVaelenSlashArcGeometry(Math.PI * 0.28, 0.9, 1.06, 18, 4, 0.0);
+  // Geometrías verticales exactas del corte descendente de Tsuki (cuerpo 5-step + viento vertical)
+  private readonly tsukiVertSlashGeo = createTsukiVerticalSlashGeometry(1.08, 36, 6);
+  private readonly tsukiVertWindGeo = createTsukiVerticalSlashGeometry(1.52, 32, 5);
 
   private readonly crystalHeartMat = new THREE.MeshStandardMaterial({
     color: 0xff2b4a,
@@ -192,6 +222,8 @@ export class VfxPools3D {
   private readonly jayceThrustPool: THREE.Group[] = [];
   private readonly jayceChainPool: THREE.Group[] = [];
   private readonly jaycePulsePool: THREE.Group[] = [];
+  private readonly vaelenScythePool: THREE.Group[] = [];
+  private readonly vaelenWhirlwindPool: THREE.Group[] = [];
 
   // InstancedMeshes de alto rendimiento para gemas XP y chispas (3 + 1 draw calls en vez de 200+)
   private readonly gemShardIM: THREE.InstancedMesh;
@@ -234,6 +266,8 @@ export class VfxPools3D {
   private readonly downSlashes: RenderState3D['slashes'] = [];
   private readonly jayceSweepSlashes: RenderState3D['slashes'] = [];
   private readonly jayceSpinSlashes: RenderState3D['slashes'] = [];
+  private readonly vaelenScytheSlashes: RenderState3D['slashes'] = [];
+  private readonly vaelenWhirlwindSlashes: RenderState3D['slashes'] = [];
   private readonly normalBeams: RenderState3D['beams'] = [];
   private readonly jayceThrustBeams: RenderState3D['beams'] = [];
   private readonly jayceChainBeams: RenderState3D['beams'] = [];
@@ -532,7 +566,11 @@ export class VfxPools3D {
         )
       );
       trailSprite.scale.set(0.78, 0.78, 1);
-      grp.add(core, ring1, ring2, glowSprite, trailSprite);
+      const orbArcMat = this.trackMat(createOrbArcTrailMaterial());
+      const orbArcMesh = new THREE.Mesh(this.orbTrailArcGeo, orbArcMat);
+      orbArcMesh.renderOrder = 3;
+      grp.add(core, ring1, ring2, glowSprite, trailSprite, orbArcMesh);
+      grp.userData = { orbArcMat, orbArcMesh };
       this.scene.add(grp);
       return grp;
     });
@@ -549,8 +587,11 @@ export class VfxPools3D {
       const ring2 = grp.children[2] as THREE.Mesh;
       const glow = grp.children[3] as THREE.Sprite;
       const trail = grp.children[4] as THREE.Sprite;
+      const orbArcMesh = grp.userData.orbArcMesh as THREE.Mesh;
+      const orbArcMat = grp.userData.orbArcMat as THREE.ShaderMaterial;
 
       if (o.kind === 'electric') {
+        orbArcMesh.visible = false;
         // Égida del Ego (Jayce): Punta de Lanza Ateniense 3D orientada tangencialmente + doble arco voltaico + aura HDR
         if (core.geometry !== this.jayceSpearTipGeo) core.geometry = this.jayceSpearTipGeo;
         if (ring1.geometry !== this.voltOrbArcGeo) ring1.geometry = this.voltOrbArcGeo;
@@ -566,10 +607,10 @@ export class VfxPools3D {
         ring2.rotation.set(-state.elapsed * 7.8, state.elapsed * 10.4 + i, Math.PI * 0.45);
         ring1.material = this.voltArcMat;
         ring2.material = o.evolved ? this.materials.goldGlow : this.voltCoreMat;
-        (core.material as THREE.MeshBasicMaterial).color.setHex(o.evolved ? 0xffffff : 0xdff5ff);
-        const pulse = (o.evolved ? 1.55 : 1.32) + Math.sin(state.elapsed * 22 + i * 2.5) * 0.18;
+        (core.material as THREE.MeshBasicMaterial).color.setHex(o.evolved ? 0x8ad8ff : 0x5cc4ff);
+        const pulse = (o.evolved ? 1.35 : 1.15) + Math.sin(state.elapsed * 22 + i * 2.5) * 0.14;
         glow.scale.set(pulse, pulse, 1);
-        (glow.material as THREE.SpriteMaterial).color.setHex(o.evolved ? 0xa8e0ff : 0x4ca8ff);
+        (glow.material as THREE.SpriteMaterial).color.setHex(o.evolved ? 0x64c4ff : 0x3498f0);
         trail.position.set((dz / d) * 0.52, 0, (-dx / d) * 0.52);
         trail.scale.set(1.05, 1.05, 1);
         (trail.material as THREE.SpriteMaterial).color.setHex(o.evolved ? 0xf6d38b : 0x6cc8ff);
@@ -594,6 +635,20 @@ export class VfxPools3D {
         const d = Math.hypot(dx, dz) || 1;
         trail.position.set((dz / d) * 0.38, 0, (-dx / d) * 0.38);
         (trail.material as THREE.SpriteMaterial).color.setHex(o.evolved ? 0xe59834 : 0x3ec4aa);
+
+        // Estela orbital corta y delicada estrictamente DETRÁS del orbe, persiguiéndolo en su órbita
+        orbArcMesh.visible = true;
+        const orbitAngle = Math.atan2(dz, dx);
+        const orbitScale = Math.max(0.75, d);
+        orbArcMesh.position.set(-dx, 0, -dz);
+        // u=1 en createVaelenSlashArcGeometry está en +0.5*arcSpan; con rotY = 0.5*arcSpan - orbitAngle, u=1 cae exacto en el orbe y u=0 detrás
+        orbArcMesh.rotation.set(0, Math.PI * 0.14 - orbitAngle, 0);
+        orbArcMesh.scale.set(orbitScale, 1, orbitScale);
+        orbArcMat.uniforms.uTime.value = state.elapsed;
+        orbArcMat.uniforms.uSeed.value = i * 2.17;
+        orbArcMat.uniforms.uColorCore.value.setHex(o.evolved ? 0xfff5d4 : 0xe8fff9);
+        orbArcMat.uniforms.uColorMid.value.setHex(o.evolved ? 0xf6c358 : 0x56f0d2);
+        orbArcMat.uniforms.uColorDeep.value.setHex(o.evolved ? 0x8f5218 : 0x1b5e54);
       }
     });
 
@@ -616,199 +671,232 @@ export class VfxPools3D {
     this.downSlashes.length = 0;
     this.jayceSweepSlashes.length = 0;
     this.jayceSpinSlashes.length = 0;
+    this.vaelenScytheSlashes.length = 0;
+    this.vaelenWhirlwindSlashes.length = 0;
     for (let i = 0; i < state.slashes.length; i++) {
       const sl = state.slashes[i];
       if (sl.style === 'tsuki_down') this.downSlashes.push(sl);
       else if (sl.style === 'jayce_sweep') this.jayceSweepSlashes.push(sl);
       else if (sl.style === 'jayce_spin') this.jayceSpinSlashes.push(sl);
-      else this.normalSlashes.push(sl);
+      else if (
+        sl.style === 'vaelen_whirlwind' ||
+        sl.style === 'tsuki_spin' ||
+        sl.style === 'lyra_runic' ||
+        sl.style === 'kael_blast' ||
+        (sl.style === 'vaelen_scythe' && sl.evolved)
+      ) {
+        this.vaelenWhirlwindSlashes.push(sl);
+      } else if (sl.style === 'vaelen_scythe' || sl.style === 'tsuki_dash') {
+        this.vaelenScytheSlashes.push(sl);
+      } else this.normalSlashes.push(sl);
     }
 
-    // 0A. Jayce Combo 2 — Arco Creciente Voltaico 3D (cinta combada 3D + shader GLSL HDR + hélice eléctrica)
+    // 0V. Vaelen — Tajo de Guadaña en 5 Pasos (Arc Mesh + UV Slide + Noise Erosion + HDR Edge + Wind Wrap + Light Streaks)
+    this.syncPool(this.vaelenScythePool, this.vaelenScytheSlashes.length, () => {
+      const grp = new THREE.Group();
+      const slashMat = this.trackMat(createVaelenSlashMaterial());
+      const windMat = this.trackMat(createVaelenWindMaterial());
+      const streakMat = this.trackMat(createVaelenLightStreaksMaterial());
+      const mainMesh = new THREE.Mesh(this.vaelenSlashArcGeo, slashMat);
+      mainMesh.renderOrder = 4;
+      const windMesh = new THREE.Mesh(this.vaelenWindArcGeo, windMat);
+      windMesh.position.y = -0.04;
+      windMesh.renderOrder = 3;
+      const streaksMesh = new THREE.Mesh(this.vaelenLightStreaksGeo, streakMat);
+      streaksMesh.position.y = 0.08;
+      streaksMesh.renderOrder = 5;
+      grp.add(mainMesh, windMesh, streaksMesh);
+      this.scene.add(grp);
+      return grp;
+    });
+
+    this.vaelenScytheSlashes.forEach((s, i) => {
+      const grp = this.vaelenScythePool[i];
+      const mainMesh = grp.children[0] as THREE.Mesh;
+      const windMesh = grp.children[1] as THREE.Mesh;
+      const streaksMesh = grp.children[2] as THREE.Mesh;
+      const slashMat = mainMesh.material as THREE.ShaderMaterial;
+      const windMat = windMesh.material as THREE.ShaderMaterial;
+      const streakMat = streaksMesh.material as THREE.ShaderMaterial;
+
+      const progress = Math.max(0, Math.min(1, 1 - s.alpha));
+      const expand = 0.92 + progress * 0.18;
+      const r = s.radius * WORLD_SCALE * expand;
+      grp.position.set(s.x * WORLD_SCALE, 1.08, s.y * WORLD_SCALE);
+      grp.rotation.order = 'YXZ';
+      grp.rotation.set(0, -s.angle, 0);
+      grp.scale.set(r, 1.05, r);
+
+      const seed = (i * 1.73 + Math.abs(s.angle)) % 17.0;
+      slashMat.uniforms.uProgress.value = progress;
+      slashMat.uniforms.uTime.value = state.elapsed;
+      slashMat.uniforms.uSeed.value = seed;
+      slashMat.uniforms.uOpacity.value = 1.0;
+      const isTsukiDash = s.style === 'tsuki_dash';
+      if (s.outerColor) slashMat.uniforms.uColorMid.value.set(s.outerColor);
+      else slashMat.uniforms.uColorMid.value.setHex(isTsukiDash ? 0xb8c8e8 : 0xf6b84c);
+      if (s.innerColor) slashMat.uniforms.uColorCore.value.set(s.innerColor);
+      else slashMat.uniforms.uColorCore.value.setHex(isTsukiDash ? 0xf4f9ff : 0xfff4d6);
+      slashMat.uniforms.uColorDeep.value.setHex(isTsukiDash ? 0x8f1f26 : 0x8f2426);
+
+      windMat.uniforms.uProgress.value = progress;
+      windMat.uniforms.uTime.value = state.elapsed;
+      windMat.uniforms.uSeed.value = seed + 3.1;
+      windMat.uniforms.uOpacity.value = 0.95;
+      windMat.uniforms.uColorWind.value.setHex(isTsukiDash ? 0xdce8ff : 0xd8c3a5);
+      windMat.uniforms.uColorEmber.value.setHex(isTsukiDash ? 0x8f1f26 : 0xc89b54);
+
+      streakMat.uniforms.uProgress.value = progress;
+      streakMat.uniforms.uOpacity.value = 0.92;
+      streakMat.uniforms.uColor.value.setHex(isTsukiDash ? 0xeef6ff : 0xfff1cc);
+      streaksMesh.scale.setScalar(0.85 + progress * 0.35);
+      if (isTsukiDash) {
+        grp.scale.set(r * 1.12, 0.9, r * 0.62);
+      }
+    });
+
+    // 0W. Vaelen — Guadaña Evolucionada / Torbellino 360° (5 Pasos en anillo completo + viento + light streaks)
+    this.syncPool(this.vaelenWhirlwindPool, this.vaelenWhirlwindSlashes.length, () => {
+      const grp = new THREE.Group();
+      const slashMat = this.trackMat(createVaelenSlashMaterial());
+      const windMat = this.trackMat(createVaelenWindMaterial());
+      const streakMat = this.trackMat(createVaelenLightStreaksMaterial());
+      const mainMesh = new THREE.Mesh(this.vaelenWhirlwindArcGeo, slashMat);
+      mainMesh.renderOrder = 4;
+      const windMesh = new THREE.Mesh(this.vaelenWhirlwindWindGeo, windMat);
+      windMesh.position.y = -0.05;
+      windMesh.renderOrder = 3;
+      const streaksMesh = new THREE.Mesh(this.vaelenLightStreaksGeo, streakMat);
+      streaksMesh.position.y = 0.1;
+      streaksMesh.renderOrder = 5;
+      grp.add(mainMesh, windMesh, streaksMesh);
+      this.scene.add(grp);
+      return grp;
+    });
+
+    this.vaelenWhirlwindSlashes.forEach((s, i) => {
+      const grp = this.vaelenWhirlwindPool[i];
+      const mainMesh = grp.children[0] as THREE.Mesh;
+      const windMesh = grp.children[1] as THREE.Mesh;
+      const streaksMesh = grp.children[2] as THREE.Mesh;
+      const slashMat = mainMesh.material as THREE.ShaderMaterial;
+      const windMat = windMesh.material as THREE.ShaderMaterial;
+      const streakMat = streaksMesh.material as THREE.ShaderMaterial;
+
+      const progress = Math.max(0, Math.min(1, 1 - s.alpha));
+      const expand = 0.88 + progress * 0.22;
+      const r = s.radius * WORLD_SCALE * expand;
+      grp.position.set(s.x * WORLD_SCALE, 1.02, s.y * WORLD_SCALE);
+      grp.rotation.order = 'YXZ';
+      grp.rotation.set(0, -s.angle - progress * 2.8, 0);
+      grp.scale.set(r, 1.15, r);
+
+      const seed = (i * 2.31 + Math.abs(s.angle)) % 19.0;
+      slashMat.uniforms.uProgress.value = progress;
+      slashMat.uniforms.uTime.value = state.elapsed;
+      slashMat.uniforms.uSeed.value = seed;
+      slashMat.uniforms.uOpacity.value = 1.0;
+      const isLyra = s.style === 'lyra_runic';
+      const isKael = s.style === 'kael_blast';
+      const isTsukiSpin = s.style === 'tsuki_spin';
+      if (s.outerColor) slashMat.uniforms.uColorMid.value.set(s.outerColor);
+      else slashMat.uniforms.uColorMid.value.setHex(isLyra ? 0x56f0d2 : isKael ? 0xe63c3e : isTsukiSpin ? 0xc9d4e8 : 0xffc358);
+      if (s.innerColor) slashMat.uniforms.uColorCore.value.set(s.innerColor);
+      else slashMat.uniforms.uColorCore.value.setHex(isLyra ? 0xe8fff9 : isKael ? 0xffe6d5 : isTsukiSpin ? 0xf4f9ff : 0xfff6dd);
+      slashMat.uniforms.uColorDeep.value.setHex(isLyra ? 0x1b5e54 : isKael ? 0x6b1218 : isTsukiSpin ? 0x8f1f26 : 0x8f2426);
+
+      windMat.uniforms.uProgress.value = progress;
+      windMat.uniforms.uTime.value = state.elapsed;
+      windMat.uniforms.uSeed.value = seed + 4.7;
+      windMat.uniforms.uOpacity.value = 1.0;
+      windMat.uniforms.uColorWind.value.setHex(isLyra ? 0x74dec8 : isKael ? 0xff7848 : isTsukiSpin ? 0xdce8ff : 0xd8c3a5);
+      windMat.uniforms.uColorEmber.value.setHex(isLyra ? 0x2b8a7a : isKael ? 0x8f2426 : isTsukiSpin ? 0x8f1f26 : 0xc89b54);
+
+      streakMat.uniforms.uProgress.value = progress;
+      streakMat.uniforms.uOpacity.value = 1.0;
+      streakMat.uniforms.uColor.value.setHex(isLyra ? 0xd8fff6 : isKael ? 0xffd6b0 : isTsukiSpin ? 0xf0f6ff : 0xfff1cc);
+      streaksMesh.rotation.y = progress * 3.4;
+      streaksMesh.scale.setScalar(0.92 + progress * 0.32);
+    });
+
+    // 0A. Jayce Combo 2 — Barrido 180° "Athenian Tempest" (1 sola malla cohesiva, calce 1:1 a la hitbox real)
     this.syncPool(this.jayceSweepPool, this.jayceSweepSlashes.length, () => {
       const grp = new THREE.Group();
-      const primaryMat = this.trackMat(createJayceSlashMaterial());
-      const secondaryMat = this.trackMat(createJayceSlashMaterial());
-      const helixMat = this.trackMat(
-        new THREE.MeshBasicMaterial({
-          color: 0xeefaff,
-          transparent: true,
-          opacity: 0.96,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        })
-      );
-      const primaryRibbon = new THREE.Mesh(this.jayceCrescentGeo, primaryMat);
-      const secondaryRibbon = new THREE.Mesh(this.jayceCrescentGeo, secondaryMat);
-      secondaryRibbon.position.y = 0.24;
-      secondaryRibbon.rotation.z = 0.14;
-      secondaryRibbon.scale.set(0.9, 1.15, 0.9);
-      const helixTube = new THREE.Mesh(this.jayceCrescentHelixGeo, helixMat);
-      const tipFlare = new THREE.Sprite(
-        this.trackMat(
-          new THREE.SpriteMaterial({
-            map: this.glowTex,
-            color: 0x93d5ff,
-            transparent: true,
-            opacity: 0.92,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false,
-          })
-        )
-      );
-      tipFlare.scale.set(0.95, 0.95, 1);
-      grp.add(primaryRibbon, secondaryRibbon, helixTube, tipFlare);
-      grp.userData = { primaryMat, secondaryMat, helixMat, helixTube, tipFlare };
+      const tempestMat = this.trackMat(createJayceAthenianTempestMaterial(false));
+      const sweepMesh = new THREE.Mesh(this.jayceAthenianSweepGeo, tempestMat);
+      sweepMesh.renderOrder = 4;
+      grp.add(sweepMesh);
+      grp.userData = { tempestMat };
       this.scene.add(grp);
       return grp;
     });
 
     this.jayceSweepSlashes.forEach((s, i) => {
       const grp = this.jayceSweepPool[i];
-      const primaryMat = grp.userData.primaryMat as THREE.ShaderMaterial;
-      const secondaryMat = grp.userData.secondaryMat as THREE.ShaderMaterial;
-      const helixMat = grp.userData.helixMat as THREE.MeshBasicMaterial;
-      const helixTube = grp.userData.helixTube as THREE.Mesh;
-      const tipFlare = grp.userData.tipFlare as THREE.Sprite;
+      const tempestMat = grp.userData.tempestMat as THREE.ShaderMaterial;
 
-      const prog = 1 - s.alpha; // 0 -> 1
-      const expand = 0.86 + Math.pow(prog, 0.6) * 0.24;
-      const r = s.radius * WORLD_SCALE * expand;
-      grp.position.set(s.x * WORLD_SCALE, 1.08, s.y * WORLD_SCALE);
+      const prog = Math.max(0, Math.min(1, 1 - s.alpha));
+      // Calce exacto 1:1 a la hitbox real (sin sobre-expansión)
+      const r = s.radius * WORLD_SCALE;
+      grp.position.set(s.x * WORLD_SCALE, 1.06, s.y * WORLD_SCALE);
       grp.rotation.order = 'YXZ';
-      // Ligera inclinación 3D para que el arco tenga volumen real en cámara isométrica
-      grp.rotation.set(0.16, -s.angle + (prog - 0.35) * 0.22, 0.08);
-      grp.scale.set(r, Math.max(0.85, r * 0.42), r);
+      grp.rotation.set(0.08, -s.angle, 0.04);
+      grp.scale.set(r, 1.0, r);
 
-      primaryMat.uniforms.uTime.value = state.elapsed;
-      primaryMat.uniforms.uProgress.value = prog;
-      primaryMat.uniforms.uAlpha.value = Math.min(1, s.alpha * 1.35);
-      primaryMat.uniforms.uEvolved.value = s.evolved ? 1.0 : 0.0;
-
-      secondaryMat.uniforms.uTime.value = state.elapsed * 1.18 + 1.3;
-      secondaryMat.uniforms.uProgress.value = Math.max(0, prog - 0.07);
-      secondaryMat.uniforms.uAlpha.value = Math.min(1, s.alpha * 1.1) * 0.72;
-      secondaryMat.uniforms.uEvolved.value = s.evolved ? 1.0 : 0.0;
-
-      // Hélice eléctrica parpadeando rápido en la punta del barrido
-      const flicker = 0.6 + 0.4 * Math.sin(state.elapsed * 55 + i * 3);
-      helixMat.opacity = Math.max(0, s.alpha * 1.15 * flicker);
-      helixTube.rotation.y = prog * 0.35;
-
-      // Destello HDR viajando en la cabeza del arco
-      const headAngle = (Math.min(0.96, prog * 1.75) - 0.5) * Math.PI * 1.02;
-      tipFlare.position.set(Math.cos(headAngle) * 0.96, 0.14, Math.sin(headAngle) * 0.96);
-      (tipFlare.material as THREE.SpriteMaterial).opacity = Math.max(0, (1 - prog * 1.1) * 0.95);
+      tempestMat.uniforms.uTime.value = state.elapsed;
+      tempestMat.uniforms.uProgress.value = prog;
+      tempestMat.uniforms.uSeed.value = (i * 2.13 + Math.abs(s.angle)) % 17.0;
+      tempestMat.uniforms.uEvolved.value = s.evolved ? 1.0 : 0.0;
     });
 
-    // 0B. Jayce Combo 1 — Torbellino Helicoidal 720° 3D (doble cinta espiral 3D contrarrotante + shader GLSL HDR)
+    // 0B. Jayce Combo 1 — Giro 720° "Athenian Tempest" (1 sola malla 360° con doble cola integrada, calce 1:1 a la hitbox)
     this.syncPool(this.jayceSpinPool, this.jayceSpinSlashes.length, () => {
       const grp = new THREE.Group();
-      const matA = this.trackMat(createJayceSlashMaterial());
-      const matB = this.trackMat(createJayceSlashMaterial());
-      const vortexA = new THREE.Mesh(this.jayceVortexGeo, matA);
-      const vortexB = new THREE.Mesh(this.jayceVortexGeo, matB);
-      vortexB.rotation.set(0.22, Math.PI, -0.18);
-      vortexB.position.y = 0.22;
-      vortexB.scale.set(0.84, 1.18, 0.84);
-      const helixRing = new THREE.Mesh(
-        this.jayceCrescentHelixGeo,
-        this.trackMat(
-          new THREE.MeshBasicMaterial({
-            color: 0xbfe8ff,
-            transparent: true,
-            opacity: 0.9,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false,
-          })
-        )
-      );
-      helixRing.scale.set(1.04, 1.35, 1.04);
-      grp.add(vortexA, vortexB, helixRing);
-      grp.userData = { matA, matB, vortexA, vortexB, helixRing };
+      const tempestMat = this.trackMat(createJayceAthenianTempestMaterial(true));
+      const spinMesh = new THREE.Mesh(this.jayceAthenianSpinGeo, tempestMat);
+      spinMesh.renderOrder = 4;
+      grp.add(spinMesh);
+      grp.userData = { tempestMat };
       this.scene.add(grp);
       return grp;
     });
 
     this.jayceSpinSlashes.forEach((s, i) => {
       const grp = this.jayceSpinPool[i];
-      const matA = grp.userData.matA as THREE.ShaderMaterial;
-      const matB = grp.userData.matB as THREE.ShaderMaterial;
-      const vortexA = grp.userData.vortexA as THREE.Mesh;
-      const vortexB = grp.userData.vortexB as THREE.Mesh;
-      const helixRing = grp.userData.helixRing as THREE.Mesh;
+      const tempestMat = grp.userData.tempestMat as THREE.ShaderMaterial;
 
-      const prog = 1 - s.alpha;
-      const expand = 0.72 + Math.pow(prog, 0.55) * 0.36;
-      const r = s.radius * WORLD_SCALE * expand;
-      grp.position.set(s.x * WORLD_SCALE, 1.02 + prog * 0.18, s.y * WORLD_SCALE);
-      grp.rotation.set(0.14, -s.angle + prog * 7.8, 0);
-      grp.scale.set(r, Math.max(0.85, r * 0.48), r);
+      const prog = Math.max(0, Math.min(1, 1 - s.alpha));
+      // Calce exacto 1:1 a spinR (cero desborde fuera de la hitbox)
+      const r = s.radius * WORLD_SCALE;
+      grp.position.set(s.x * WORLD_SCALE, 1.04, s.y * WORLD_SCALE);
+      grp.rotation.set(0.06, -s.angle - prog * 4.5, 0);
+      grp.scale.set(r, 1.0, r);
 
-      vortexA.rotation.y = prog * 3.4;
-      vortexB.rotation.y = Math.PI - prog * 2.2;
-      helixRing.rotation.y = prog * 6.5;
-
-      matA.uniforms.uTime.value = state.elapsed * 1.4;
-      matA.uniforms.uProgress.value = prog * 0.85 + 0.15;
-      matA.uniforms.uAlpha.value = Math.min(1, s.alpha * 1.35);
-      matA.uniforms.uEvolved.value = s.evolved ? 1.0 : 0.0;
-
-      matB.uniforms.uTime.value = state.elapsed * 1.7 + 2.1;
-      matB.uniforms.uProgress.value = prog * 0.8 + 0.12;
-      matB.uniforms.uAlpha.value = Math.min(1, s.alpha * 1.15) * 0.8;
-      matB.uniforms.uEvolved.value = s.evolved ? 1.0 : 0.0;
-
-      (helixRing.material as THREE.MeshBasicMaterial).opacity = Math.max(0, s.alpha * 0.92);
+      tempestMat.uniforms.uTime.value = state.elapsed;
+      tempestMat.uniforms.uProgress.value = prog;
+      tempestMat.uniforms.uSeed.value = (i * 1.91 + Math.abs(s.angle)) % 19.0;
+      tempestMat.uniforms.uEvolved.value = s.evolved ? 1.0 : 0.0;
     });
 
-    // 1. Media luna vertical aérea dedicada para el corte descendente de Tsuki (arquea por arriba de la cabeza y cae al suelo)
+    // 1. Media luna VERTICAL aérea dedicada para el corte descendente de Tsuki (5-Step Shader vertical fiel a su tinta + carmesí + filo lunar)
     this.syncPool(this.tsukiDownPool, this.downSlashes.length, () => {
       const grp = new THREE.Group();
       const pivot = new THREE.Group();
 
-      const inkMat = this.trackMat(
-        new THREE.MeshBasicMaterial({
-          color: 0x10121b,
-          side: THREE.DoubleSide,
-          transparent: true,
-          opacity: 0.9,
-          depthWrite: false,
-        })
-      );
-      const crimsonMat = this.trackMat(
-        new THREE.MeshBasicMaterial({
-          color: 0xb0242c,
-          side: THREE.DoubleSide,
-          transparent: true,
-          opacity: 0.78,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        })
-      );
-      const edgeMat = this.trackMat(
-        new THREE.MeshBasicMaterial({
-          color: 0xf4f9ff,
-          side: THREE.DoubleSide,
-          transparent: true,
-          opacity: 0.98,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        })
-      );
+      const vertSlashMat = this.trackMat(createTsukiVerticalSlashMaterial());
+      const vertWindMat = this.trackMat(createVaelenWindMaterial());
+      vertWindMat.uniforms.uColorWind.value.setHex(0xdce8ff);
+      vertWindMat.uniforms.uColorEmber.value.setHex(0x8f1f26);
 
-      const inkMesh = new THREE.Mesh(this.overheadCrescentGeos.ink, inkMat);
-      const crimsonMesh = new THREE.Mesh(this.overheadCrescentGeos.crimson, crimsonMat);
-      crimsonMesh.position.z = 0.015;
-      const edgeMesh = new THREE.Mesh(this.overheadCrescentGeos.edge, edgeMat);
-      edgeMesh.position.z = 0.03;
-      // Segunda cara espejo para máxima visibilidad desde cualquier ángulo de cámara
-      const edgeBack = new THREE.Mesh(this.overheadCrescentGeos.edge, edgeMat);
-      edgeBack.position.z = -0.025;
+      const slashMesh = new THREE.Mesh(this.tsukiVertSlashGeo, vertSlashMat);
+      slashMesh.renderOrder = 4;
+      const windMesh = new THREE.Mesh(this.tsukiVertWindGeo, vertWindMat);
+      windMesh.position.z = -0.02;
+      windMesh.renderOrder = 3;
 
-      pivot.add(inkMesh, crimsonMesh, edgeMesh, edgeBack);
+      pivot.add(slashMesh, windMesh);
       grp.add(pivot);
-      grp.userData = { pivot, inkMat, crimsonMat, edgeMat };
+      grp.userData = { pivot, vertSlashMat, vertWindMat };
       this.scene.add(grp);
       return grp;
     });
@@ -816,9 +904,8 @@ export class VfxPools3D {
     this.downSlashes.forEach((s, i) => {
       const grp = this.tsukiDownPool[i];
       const pivot = grp.userData.pivot as THREE.Group;
-      const inkMat = grp.userData.inkMat as THREE.MeshBasicMaterial;
-      const crimsonMat = grp.userData.crimsonMat as THREE.MeshBasicMaterial;
-      const edgeMat = grp.userData.edgeMat as THREE.MeshBasicMaterial;
+      const vertSlashMat = grp.userData.vertSlashMat as THREE.ShaderMaterial;
+      const vertWindMat = grp.userData.vertWindMat as THREE.ShaderMaterial;
 
       const t = 1 - s.alpha;
       const whip = 1 - Math.pow(1 - Math.min(1, t * 1.45), 3);
@@ -832,11 +919,22 @@ export class VfxPools3D {
       const heightY = Math.max(0.95, Math.min(1.24, reach3d * 0.33));
       pivot.scale.set(stretchX, heightY, 1);
 
-      const fade = Math.min(1, s.alpha * 1.25);
-      inkMat.opacity = fade * 0.88;
-      crimsonMat.opacity = fade * (s.evolved ? 0.9 : 0.68);
-      if (s.innerColor) edgeMat.color.set(s.innerColor);
-      edgeMat.opacity = fade * 0.98;
+      const isVoid = s.outerColor === '#4338CA';
+      const seed = (i * 1.87 + Math.abs(s.angle)) % 17.0;
+      vertSlashMat.uniforms.uProgress.value = t;
+      vertSlashMat.uniforms.uTime.value = state.elapsed;
+      vertSlashMat.uniforms.uSeed.value = seed;
+      vertSlashMat.uniforms.uColorInk.value.setHex(isVoid ? 0x161430 : 0x0e1018);
+      vertSlashMat.uniforms.uColorCrimson.value.setHex(isVoid ? 0x6366f1 : 0xa6242c);
+      vertSlashMat.uniforms.uColorEdge.value.setHex(isVoid ? 0xe0e7ff : 0xf4f9ff);
+      vertSlashMat.uniforms.uOpacity.value = 1.0;
+
+      vertWindMat.uniforms.uProgress.value = t;
+      vertWindMat.uniforms.uTime.value = state.elapsed;
+      vertWindMat.uniforms.uSeed.value = seed + 2.9;
+      vertWindMat.uniforms.uColorWind.value.setHex(isVoid ? 0xa5b4fc : 0xdce8ff);
+      vertWindMat.uniforms.uColorEmber.value.setHex(isVoid ? 0x4338ca : 0x8f1f26);
+      vertWindMat.uniforms.uOpacity.value = 0.72;
     });
 
     // 2. Tajos horizontales / circulares (Vaelen, dash horizontal de Tsuki, giro 360° de Sombra del Ronin)
@@ -1188,124 +1286,36 @@ export class VfxPools3D {
       else this.normalBeams.push(b);
     }
 
-    // 1. Estocada Voltaica 3D de Jayce: Cono Mach esculpido (GLSL Fresnel + Mach Waves) + doble hélice eléctrica + 3 anillos supersónicos
+    // 1. Estocada Voltaica "Athenian Tempest" de Jayce: 1 sola malla cruzada ojival limpia, calce 1:1 a la hitbox real
     this.syncPool(this.jayceThrustPool, this.jayceThrustBeams.length, () => {
       const grp = new THREE.Group();
-      const coneMat = this.trackMat(createJayceThrustMaterial());
-      const cone = new THREE.Mesh(this.jayceMachConeGeo, coneMat);
-
-      const coreMat = this.trackMat(
-        new THREE.MeshBasicMaterial({
-          color: 0xf4fbff,
-          transparent: true,
-          opacity: 0.96,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        })
-      );
-      const coreCone = new THREE.Mesh(this.jayceMachConeGeo, coreMat);
-      coreCone.scale.set(1.02, 0.34, 0.34);
-
-      const helixMatA = this.trackMat(
-        new THREE.MeshBasicMaterial({
-          color: 0x93d5ff,
-          transparent: true,
-          opacity: 0.95,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        })
-      );
-      const helixMatB = this.trackMat(
-        new THREE.MeshBasicMaterial({
-          color: 0xf6d38b,
-          transparent: true,
-          opacity: 0.85,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        })
-      );
-      const helixA = new THREE.Mesh(this.jayceThrustHelixA, helixMatA);
-      const helixB = new THREE.Mesh(this.jayceThrustHelixB, helixMatB);
-
-      const ringMat = this.trackMat(
-        new THREE.MeshBasicMaterial({
-          color: 0xbfe8ff,
-          transparent: true,
-          opacity: 0.85,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        })
-      );
-      const rings: THREE.Mesh[] = [];
-      for (let r = 0; r < 3; r++) {
-        const ring = new THREE.Mesh(this.jayceShockRingGeo, ringMat);
-        ring.rotation.y = Math.PI * 0.5;
-        ring.position.x = -0.32 + r * 0.34;
-        rings.push(ring);
-        grp.add(ring);
-      }
-
-      const tipFlare = new THREE.Sprite(
-        this.trackMat(
-          new THREE.SpriteMaterial({
-            map: this.glowTex,
-            color: 0xd8f3ff,
-            transparent: true,
-            opacity: 0.95,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false,
-          })
-        )
-      );
-      tipFlare.position.x = 0.48;
-      tipFlare.scale.set(0.32, 1.65, 1);
-
-      grp.add(cone, coreCone, helixA, helixB, tipFlare);
-      grp.userData = { coneMat, coreMat, helixA, helixB, helixMatA, helixMatB, rings, ringMat, tipFlare };
+      const thrustMat = this.trackMat(createJayceAthenianThrustMaterial());
+      const thrustMesh = new THREE.Mesh(this.jayceAthenianThrustGeo, thrustMat);
+      thrustMesh.renderOrder = 4;
+      grp.add(thrustMesh);
+      grp.userData = { thrustMat };
       this.scene.add(grp);
       return grp;
     });
 
     this.jayceThrustBeams.forEach((b, i) => {
       const grp = this.jayceThrustPool[i];
-      const prog = 1 - b.alpha;
-      const len3d = b.length * WORLD_SCALE * (0.85 + Math.min(1, prog * 2.5) * 0.22);
-      const w3d = Math.max(0.28, b.width * WORLD_SCALE * (0.85 + b.alpha * 0.35));
+      const prog = Math.max(0, Math.min(1, 1 - b.alpha));
+      // Calce exacto 1:1 con length y ancho real de la estocada
+      const len3d = b.length * WORLD_SCALE;
+      const w3d = Math.max(0.42, b.width * WORLD_SCALE * 1.55);
       const midX = (b.x + Math.cos(b.angle) * (b.length * 0.5)) * WORLD_SCALE;
       const midZ = (b.y + Math.sin(b.angle) * (b.length * 0.5)) * WORLD_SCALE;
 
-      grp.position.set(midX, 1.18, midZ);
+      grp.position.set(midX, 1.12, midZ);
       grp.rotation.y = -b.angle;
       grp.scale.set(len3d, w3d, w3d);
 
-      const coneMat = grp.userData.coneMat as THREE.ShaderMaterial;
-      const coreMat = grp.userData.coreMat as THREE.MeshBasicMaterial;
-      const helixA = grp.userData.helixA as THREE.Mesh;
-      const helixB = grp.userData.helixB as THREE.Mesh;
-      const helixMatA = grp.userData.helixMatA as THREE.MeshBasicMaterial;
-      const helixMatB = grp.userData.helixMatB as THREE.MeshBasicMaterial;
-      const rings = grp.userData.rings as THREE.Mesh[];
-      const ringMat = grp.userData.ringMat as THREE.MeshBasicMaterial;
-      const tipFlare = grp.userData.tipFlare as THREE.Sprite;
-
-      coneMat.uniforms.uTime.value = state.elapsed;
-      coneMat.uniforms.uProgress.value = prog;
-      coneMat.uniforms.uAlpha.value = Math.min(1, b.alpha * 1.35);
-      coneMat.uniforms.uEvolved.value = b.evolved ? 1.0 : 0.0;
-
-      coreMat.opacity = Math.min(1, b.alpha * 1.25);
-      helixA.rotation.x = state.elapsed * 22 + i * 1.7;
-      helixB.rotation.x = -state.elapsed * 19 + i * 2.3;
-      helixMatA.opacity = Math.min(1, b.alpha * 1.2);
-      helixMatB.opacity = (b.evolved ? 0.92 : 0.45) * b.alpha;
-
-      ringMat.opacity = Math.max(0, b.alpha * 0.88);
-      for (let r = 0; r < rings.length; r++) {
-        const ringExpand = 0.65 + prog * (1.2 + r * 0.35);
-        rings[r].position.x = -0.34 + r * 0.32 + prog * 0.16;
-        rings[r].scale.set(ringExpand, ringExpand, 0.45);
-      }
-      (tipFlare.material as THREE.SpriteMaterial).opacity = b.alpha * 0.92;
+      const thrustMat = grp.userData.thrustMat as THREE.ShaderMaterial;
+      thrustMat.uniforms.uTime.value = state.elapsed;
+      thrustMat.uniforms.uProgress.value = prog;
+      thrustMat.uniforms.uSeed.value = (i * 2.37 + Math.abs(b.angle)) % 17.0;
+      thrustMat.uniforms.uEvolved.value = b.evolved ? 1.0 : 0.0;
     });
 
     // 2. Arcos de Relámpago Encadenado 3D (Estocada en Cadena / Ascensión Voltaica): cinta cruzada 3D con Vertex Displacement quebrado
@@ -1612,20 +1622,10 @@ export class VfxPools3D {
   private syncFireZones(state: RenderState3D): void {
     this.syncPool(this.firePool, state.fireZones.length, () => {
       const grp = new THREE.Group();
-      const emberPool = new THREE.Mesh(
-        this.fireRingGeo,
-        this.trackMat(
-          new THREE.MeshBasicMaterial({
-            map: this.glowTex,
-            color: 0xff4518,
-            transparent: true,
-            opacity: 0.72,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false,
-          })
-        )
-      );
+      const poolShaderMat = this.trackMat(createAlchemicalPoolMaterial());
+      const emberPool = new THREE.Mesh(this.fireRingGeo, poolShaderMat);
       emberPool.rotation.x = -Math.PI * 0.5;
+      emberPool.renderOrder = 2;
       grp.add(emberPool);
 
       for (let k = 0; k < 6; k++) {
@@ -1645,20 +1645,29 @@ export class VfxPools3D {
         flame.position.set(Math.cos(a) * 0.42, 0.38, Math.sin(a) * 0.42);
         grp.add(flame);
       }
+      grp.userData = { poolShaderMat };
       this.scene.add(grp);
       return grp;
     });
 
     state.fireZones.forEach((f, i) => {
       const grp = this.firePool[i];
-      grp.position.set(f.x * WORLD_SCALE, 0.04, f.y * WORLD_SCALE);
+      grp.position.set(f.x * WORLD_SCALE, 0.05, f.y * WORLD_SCALE);
       const r = f.radius * WORLD_SCALE;
       grp.scale.set(r, 1, r);
       const isAcid = f.color === '#34D399';
-      const emberPool = grp.children[0] as THREE.Mesh;
-      const poolMat = emberPool.material as THREE.MeshBasicMaterial;
-      poolMat.color.setHex(isAcid ? 0x22c55e : 0xff4518);
-      poolMat.opacity = Math.min(0.75, f.alpha * 0.85);
+      const poolMat = grp.userData.poolShaderMat as THREE.ShaderMaterial;
+      poolMat.uniforms.uTime.value = state.elapsed + i * 1.3;
+      poolMat.uniforms.uAlpha.value = Math.min(1, f.alpha * 1.15);
+      if (isAcid) {
+        poolMat.uniforms.uColorCore.value.setHex(0xd8ffe6);
+        poolMat.uniforms.uColorMid.value.setHex(0x34d399);
+        poolMat.uniforms.uColorDeep.value.setHex(0x0f4c3a);
+      } else {
+        poolMat.uniforms.uColorCore.value.setHex(0xffe0b8);
+        poolMat.uniforms.uColorMid.value.setHex(0xe63c3e);
+        poolMat.uniforms.uColorDeep.value.setHex(0x5c0f16);
+      }
       for (let k = 1; k < grp.children.length; k++) {
         const fl = grp.children[k] as THREE.Sprite;
         const flicker = 0.72 + Math.sin(state.elapsed * 14 + i * 3 + k * 2.1) * 0.34;
@@ -4121,6 +4130,17 @@ export class VfxPools3D {
       this.jayceChainGeo,
       this.jayceSpearTipGeo,
       this.jayceShockRingGeo,
+      this.jayceAthenianSweepGeo,
+      this.jayceAthenianSpinGeo,
+      this.jayceAthenianThrustGeo,
+      this.vaelenSlashArcGeo,
+      this.vaelenWindArcGeo,
+      this.vaelenWhirlwindArcGeo,
+      this.vaelenWhirlwindWindGeo,
+      this.vaelenLightStreaksGeo,
+      this.orbTrailArcGeo,
+      this.tsukiVertSlashGeo,
+      this.tsukiVertWindGeo,
     ];
     for (const g of geometries) g.dispose();
     for (const g of this.ownedGeometries) g.dispose();

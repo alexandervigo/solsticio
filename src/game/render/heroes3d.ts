@@ -16,6 +16,7 @@ import {
   buildTatteredRibbon,
   normalizePlanarUVs,
 } from './sculptPrimitives3d';
+import { createVaelenBladeFireGeometry, createVaelenBladeFireMaterial } from './vaelenVfx3d';
 
 function createSkinnedMaterials(
   base: SharedMaterials,
@@ -517,7 +518,14 @@ export function buildVaelenRig(
   ]);
   const filigree = new THREE.Mesh(new THREE.TubeGeometry(filigreeCurve, 18, 0.016, 8, false), m.bronze);
 
-  scythe.add(shaft, pommel, gripA, gripB, collar, blade, filigree);
+  const bladeFireColor =
+    ornament === 'eclipse_halo' ? 0xffc45c : ornament === 'reliquary_crest' ? 0xe05a52 : 0xf6b84c;
+  const bladeFireMat = createVaelenBladeFireMaterial(bladeFireColor);
+  owned.push(bladeFireMat);
+  const bladeFireMesh = new THREE.Mesh(createVaelenBladeFireGeometry(), bladeFireMat);
+  bladeFireMesh.renderOrder = 3;
+
+  scythe.add(shaft, pommel, gripA, gripB, collar, blade, filigree, bladeFireMesh);
   weaponPivot.add(scythe);
   torso.add(weaponPivot);
 
@@ -558,6 +566,7 @@ export function buildVaelenRig(
       cape,
       halo,
       slashTrail,
+      bladeFireMat,
     },
     owned
   );

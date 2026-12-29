@@ -531,17 +531,18 @@ export function createJayceChainLightningMaterial(): THREE.ShaderMaterial {
 
       void main() {
         float distFromCenter = abs(vUv.y - 0.5) * 2.0; // 0 en centro, 1 en bordes
-        float core = exp(-distFromCenter * 7.5) * 2.1;
-        float corona = exp(-distFromCenter * 2.6) * 1.15;
+        float core = exp(-distFromCenter * 8.5) * 1.05;
+        float corona = exp(-distFromCenter * 3.0) * 0.72;
         float endFade = smoothstep(0.0, 0.06, vUv.x) * smoothstep(1.0, 0.94, vUv.x);
 
-        // Pulso viajero de corriente desde el origen hacia el objetivo
-        float surge = 0.78 + 0.42 * sin(vUv.x * 18.0 - uTime * 34.0);
-        vec3 col = uColorOuter * corona + uColorCore * core;
+        // Pulso viajero de corriente desde el origen hacia el objetivo (celeste nítido, sin quemar a blanco)
+        float surge = 0.76 + 0.28 * sin(vUv.x * 18.0 - uTime * 34.0);
+        vec3 skyCore = mix(uColorOuter, vec3(0.48, 0.85, 1.0), 0.75);
+        vec3 col = uColorOuter * corona + skyCore * core;
         if (uEvolved > 0.5) {
-          col += vec3(0.95, 0.78, 0.42) * corona * 0.28;
+          col += vec3(0.92, 0.74, 0.38) * corona * 0.28;
         }
-        float a = clamp((corona + core) * endFade * uAlpha, 0.0, 1.0);
+        float a = clamp((corona + core) * endFade * uAlpha, 0.0, 0.88);
         if (a < 0.02) discard;
         gl_FragColor = vec4(col * surge * uAlpha, a);
       }
@@ -562,8 +563,8 @@ export function createJayceElectricShockwaveMaterial(): THREE.ShaderMaterial {
     uniforms: {
       uTime: { value: 0 },
       uAlpha: { value: 1 },
-      uColorOuter: { value: new THREE.Color(0x3b82f6) },
-      uColorCore: { value: new THREE.Color(0xeefaff) },
+      uColorOuter: { value: new THREE.Color(0x2574e8) },
+      uColorCore: { value: new THREE.Color(0x66ccff) },
       uColorGold: { value: new THREE.Color(0xd8a856) },
     },
     vertexShader: /* glsl */ `
@@ -591,24 +592,24 @@ export function createJayceElectricShockwaveMaterial(): THREE.ShaderMaterial {
         float ang = atan(p.y, p.x);
         float stepT = floor(uTime * 20.0);
 
-        // Anillo principal irregular con distorsión eléctrica
+        // Anillo principal irregular con distorsión eléctrica (celeste contenido para leer las venas)
         float ringJitter = (vnoise(vec2(ang * 4.5, stepT * 0.61)) - 0.5) * 0.11;
         float ringDist = abs(r - (0.84 + ringJitter));
-        float mainArc = exp(-ringDist * 26.0) * 1.9;
-        float outerGlow = exp(-ringDist * 8.5) * 0.85;
+        float mainArc = exp(-ringDist * 28.0) * 1.05;
+        float outerGlow = exp(-ringDist * 9.5) * 0.58;
 
         // Rayos radiales crepitando desde el interior hacia el anillo
         float spokes = abs(sin(ang * 9.0 + fbm(vec2(ang * 3.0, r * 6.0 - uTime * 8.0)) * 4.2));
-        float veins = pow(1.0 - spokes, 6.0) * smoothstep(0.2, 0.82, r) * smoothstep(0.98, 0.82, r) * 1.35;
+        float veins = pow(1.0 - spokes, 6.0) * smoothstep(0.2, 0.82, r) * smoothstep(0.98, 0.82, r) * 0.88;
 
         // Doble anillo fino de bronce ateniense en el interior
-        float goldRing = exp(-abs(r - 0.64) * 42.0) * 0.65;
+        float goldRing = exp(-abs(r - 0.64) * 42.0) * 0.62;
 
-        vec3 col = uColorOuter * (outerGlow + veins * 0.8)
-                 + uColorCore * (mainArc + veins * 0.75)
+        vec3 col = uColorOuter * (outerGlow + veins * 0.65)
+                 + uColorCore * (mainArc + veins * 0.55)
                  + uColorGold * goldRing;
 
-        float mask = clamp(mainArc + outerGlow * 0.75 + veins + goldRing, 0.0, 1.0);
+        float mask = clamp(mainArc + outerGlow * 0.65 + veins + goldRing, 0.0, 0.86);
         if (mask < 0.02) discard;
         gl_FragColor = vec4(col * uAlpha, mask * uAlpha);
       }
@@ -667,11 +668,11 @@ export function createJayceStormDomeMaterial(): THREE.ShaderMaterial {
         float bolt = smoothstep(0.47, 0.50, abs(n - 0.5)) * 0.0 + exp(-abs(n - 0.5) * 28.0);
         float horizonBand = exp(-elev * 5.0) * 0.9;
 
-        vec3 col = uColorOuter * (fresnel * 1.45 + horizonBand * 0.85)
-                 + uColorCore * (bolt * 1.9 + fresnel * 0.7)
-                 + uColorGold * (horizonBand * 0.42);
+        vec3 col = uColorOuter * (fresnel * 1.05 + horizonBand * 0.65)
+                 + vec3(0.45, 0.84, 1.0) * (bolt * 1.05 + fresnel * 0.45)
+                 + uColorGold * (horizonBand * 0.4);
 
-        float alpha = clamp((fresnel * 0.9 + bolt * 0.85 + horizonBand * 0.55) * uAlpha, 0.0, 1.0);
+        float alpha = clamp((fresnel * 0.75 + bolt * 0.7 + horizonBand * 0.45) * uAlpha, 0.0, 0.85);
         if (alpha < 0.015) discard;
         gl_FragColor = vec4(col * uAlpha, alpha);
       }
@@ -740,12 +741,12 @@ export function createJayceAthenianSealMaterial(): THREE.ShaderMaterial {
         float ringGlow = exp(-abs(r - 0.845) * 14.0) * 0.24;
 
         vec3 antiqueGold = vec3(0.84, 0.64, 0.34);
-        vec3 stormBlue = vec3(0.24, 0.66, 1.0);
-        vec3 arcWhite = vec3(0.94, 0.98, 1.0);
+        vec3 stormBlue = vec3(0.20, 0.62, 0.96);
+        vec3 arcSky = vec3(0.48, 0.85, 1.0);
 
-        vec3 col = antiqueGold * (outerHairline * 1.1 + innerHairline * 0.85 + microRing + cardinal * 1.35 + fineTicks)
-                 + stormBlue * (ringGlow + electric * 1.15)
-                 + arcWhite * (pow(clamp(electric, 0.0, 1.2), 1.7) * 1.15);
+        vec3 col = antiqueGold * (outerHairline * 0.95 + innerHairline * 0.75 + microRing + cardinal * 1.1 + fineTicks)
+                 + stormBlue * (ringGlow + electric * 0.85)
+                 + arcSky * (pow(clamp(electric, 0.0, 1.1), 1.7) * 0.85);
 
         float mask = clamp(
           outerHairline * 0.9 + innerHairline * 0.75 + microRing * 0.5 + cardinal + fineTicks + ringGlow + electric,
@@ -879,18 +880,293 @@ export function createJayceBodyBoltMaterial(seed = 0): THREE.ShaderMaterial {
         float branchMask = smoothstep(0.28, 0.55, vUv.x) * smoothstep(0.82, 0.58, vUv.x);
         float branch = exp(-branchDist * 30.0) * branchMask * 0.55;
 
-        vec3 stormBlue = vec3(0.22, 0.68, 1.0);
-        vec3 coreWhite = vec3(0.95, 0.99, 1.0);
-        vec3 goldSpark = vec3(0.95, 0.78, 0.45);
+        vec3 stormBlue = vec3(0.18, 0.62, 0.98);
+        vec3 skyCore = vec3(0.52, 0.88, 1.0);
+        vec3 goldSpark = vec3(0.92, 0.74, 0.40);
 
-        vec3 col = stormBlue * (glow + branch * 0.9)
-                 + coreWhite * (core * 1.45 + branch * 0.8)
+        vec3 col = stormBlue * (glow + branch * 0.75)
+                 + skyCore * (core * 0.92 + branch * 0.55)
                  + goldSpark * pow(core, 3.0) * 0.25;
 
-        float alpha = clamp((glow * 0.55 + core + branch * 0.65) * endFade * uAlpha, 0.0, 1.0);
+        float alpha = clamp((glow * 0.45 + core * 0.85 + branch * 0.55) * endFade * uAlpha, 0.0, 0.88);
         if (alpha < 0.02) discard;
         gl_FragColor = vec4(col, alpha);
       }
     `,
+  });
+}
+
+
+// ============================================================================
+// MATERIAL REFINADO "ATHENIAN TEMPEST" (1 sola silueta cohesiva + calce 1:1 hitbox)
+// ============================================================================
+
+/**
+ * Malla en arco limpia con UVs cuadradas exactas y radio exterior <= 0.99 (calce 1:1 a hitbox).
+ */
+export function createJayceAthenianArcGeometry(
+  arcSpan = Math.PI * 1.04,
+  innerR = 0.34,
+  outerR = 0.99,
+  radialSegs = 44,
+  ringSegs = 8,
+  tiltY = -0.18
+): THREE.BufferGeometry {
+  const geo = new THREE.BufferGeometry();
+  const vertCount = (radialSegs + 1) * (ringSegs + 1);
+  const positions = new Float32Array(vertCount * 3);
+  const uvs = new Float32Array(vertCount * 2);
+  const indices: number[] = [];
+
+  let ptr = 0;
+  let uvPtr = 0;
+  for (let i = 0; i <= radialSegs; i++) {
+    const u = i / radialSegs;
+    const angle = (u - 0.5) * arcSpan;
+    const cosA = Math.cos(angle);
+    const sinA = Math.sin(angle);
+    const lift = (u - 0.5) * tiltY;
+
+    for (let j = 0; j <= ringSegs; j++) {
+      const v = j / ringSegs;
+      const r = THREE.MathUtils.lerp(innerR, outerR, v);
+      const archY = Math.sin(v * Math.PI) * 0.08 + v * v * 0.05;
+      positions[ptr++] = cosA * r;
+      positions[ptr++] = lift + archY;
+      positions[ptr++] = sinA * r;
+      uvs[uvPtr++] = u;
+      uvs[uvPtr++] = v;
+    }
+  }
+
+  const stride = ringSegs + 1;
+  for (let i = 0; i < radialSegs; i++) {
+    for (let j = 0; j < ringSegs; j++) {
+      const a = i * stride + j;
+      const b = (i + 1) * stride + j;
+      const c = (i + 1) * stride + (j + 1);
+      const d = i * stride + (j + 1);
+      indices.push(a, b, d, b, c, d);
+    }
+  }
+
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Geometría de 2 planos cruzados limpios en X [-0.5..+0.5] para la Estocada Voltaica ojival (1 draw call).
+ */
+export function createJayceAthenianThrustGeometry(): THREE.BufferGeometry {
+  const positions = new Float32Array([
+    // Plano horizontal (XZ)
+    -0.5, 0, -0.5,   0.5, 0, -0.5,   0.5, 0, 0.5,   -0.5, 0, 0.5,
+    // Plano vertical (XY)
+    -0.5, -0.36, 0,  0.5, -0.36, 0,  0.5, 0.36, 0,  -0.5, 0.36, 0,
+  ]);
+  const uvs = new Float32Array([
+    0, 0,  1, 0,  1, 1,  0, 1,
+    0, 0,  1, 0,  1, 1,  0, 1,
+  ]);
+  const indices = [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7];
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  return geo;
+}
+
+/**
+ * Material GLSL "Athenian Tempest" (Barrido 180° y Giro 720°):
+ * - Cero figuras geométricas sueltas: las venas de relámpago fractales viven dentro del shader.
+ * - Acento de Bronce Ateniense (#C89B54 / #F6D38B) en el borde interior de erosión.
+ * - Núcleo zafiro-blanco HDR (#F0FAFF) con filo nítido contenido 1:1 dentro de la hitbox.
+ */
+export function createJayceAthenianTempestMaterial(isSpin = false): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0.0 },
+      uProgress: { value: 0.0 },
+      uSeed: { value: 0.0 },
+      uEvolved: { value: 0.0 },
+      uIsSpin: { value: isSpin ? 1.0 : 0.0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uProgress;
+      uniform float uSeed;
+      uniform float uEvolved;
+      uniform float uIsSpin;
+      varying vec2 vUv;
+      ${GLSL_NOISE_HELPERS}
+
+      float lightningVein(vec2 p) {
+        float n = fbm(p);
+        float ridge = 1.0 - abs(n * 2.0 - 1.0);
+        return pow(clamp(ridge, 0.0, 1.0), 6.2);
+      }
+
+      vec4 evalTempest(float u, float v, float progress, float evolved, float time, float seed) {
+        float slide = mix(0.92, 0.0, clamp(progress * 2.1, 0.0, 1.0));
+        float su = u + slide;
+        if (su < 0.0 || su > 1.0) return vec4(0.0);
+
+        float head = 1.0 - smoothstep(0.88, 1.0, su);
+        float tail = smoothstep(0.0, 0.36, su);
+        float innerEdge = mix(0.74, 0.15, pow(su, 0.65));
+        float radial = smoothstep(innerEdge, innerEdge + 0.18, v) * (1.0 - smoothstep(0.93, 1.0, v));
+        float shape = radial * head * tail;
+
+        float erosion = mix(0.24, 1.02, pow(clamp(progress, 0.0, 1.0), 1.12));
+        float plasmaNoise = fbm(vec2(su * 5.0 - time * 2.2 + seed, v * 10.0));
+        float eroded = smoothstep(erosion - 0.08, erosion + 0.08, plasmaNoise + shape * 0.36);
+        float bodyMask = shape * eroded;
+
+        // Venas de relámpago fractales internas
+        float veinA = lightningVein(vec2(su * 4.5 - time * 3.2 + seed, v * 4.2 + 1.1));
+        float veinB = lightningVein(vec2(su * 8.2 + time * 2.4 - seed, v * 7.5 - 2.3));
+        float veins = (veinA * 1.15 + veinB * 0.78) * shape * (1.0 - smoothstep(0.68, 1.0, progress));
+
+        // Filo HDR ultranítido en el borde exterior
+        float edgeRim = smoothstep(0.82, 0.96, v) * (1.0 - smoothstep(0.96, 1.0, v)) * smoothstep(0.15, 0.9, su) * head;
+        float edgeErode = smoothstep(erosion * 0.78 - 0.08, erosion * 0.78 + 0.08, plasmaNoise + 0.5);
+        float edgeHDR = edgeRim * edgeErode;
+
+        // Chispas de Bronce Ateniense en el borde de erosión
+        float erodeBorder = smoothstep(erosion - 0.12, erosion, plasmaNoise + shape * 0.36)
+                          * (1.0 - smoothstep(erosion, erosion + 0.1, plasmaNoise + shape * 0.36));
+        float bronzeSparks = erodeBorder * shape * (0.48 + 0.52 * evolved);
+
+        // Paleta celeste voltaica calibrada para UnrealBloomPass: sin quemar a blanco para leer forma, venas y bronce
+        vec3 deepStorm  = mix(vec3(0.05, 0.22, 0.58), vec3(0.12, 0.18, 0.64), evolved);
+        vec3 voltSky    = mix(vec3(0.16, 0.64, 0.98), vec3(0.30, 0.74, 1.0),  evolved);
+        vec3 brightCyan = vec3(0.52, 0.88, 1.0);
+        vec3 bronzeGold = vec3(0.92, 0.74, 0.38);
+
+        vec3 col = mix(deepStorm, voltSky, smoothstep(0.18, 0.76, v * 0.72 + su * 0.32));
+        col = mix(col, brightCyan, smoothstep(0.76, 0.97, v) * 0.65);
+        col = col * (0.72 + bodyMask * 0.38)
+            + brightCyan * (edgeHDR * 0.82 + veins * 0.88)
+            + bronzeGold * (bronzeSparks * 0.95);
+
+        float fade = 1.0 - smoothstep(0.74, 1.0, progress);
+        float alpha = clamp(bodyMask * 0.72 + edgeHDR * 0.85 + veins * 0.78 + bronzeSparks * 0.65, 0.0, 0.86) * fade;
+        return vec4(col, alpha);
+      }
+
+      void main() {
+        vec4 fx = evalTempest(vUv.x, vUv.y, uProgress, uEvolved, uTime, uSeed);
+        if (uIsSpin > 0.5) {
+          // Doble cola simétrica integrada en el mismo material para el Giro 720°
+          vec4 fx2 = evalTempest(fract(vUv.x + 0.5), vUv.y, uProgress, uEvolved, uTime + 1.7, uSeed + 3.1);
+          fx.rgb = fx.rgb * fx.a + fx2.rgb * fx2.a * 0.58;
+          fx.a = clamp(fx.a + fx2.a * 0.58, 0.0, 0.86);
+          if (fx.a < 0.015) discard;
+          gl_FragColor = vec4(fx.rgb / max(0.12, fx.a), fx.a);
+          return;
+        }
+        if (fx.a < 0.015) discard;
+        gl_FragColor = fx;
+      }
+    `,
+    transparent: true,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: true,
+  });
+}
+
+/**
+ * Material GLSL "Athenian Tempest" para la Estocada Voltaica (Combo 0):
+ * Forma ojival de lanza limpia + venas fractales + haz central HDR + bronce ateniense.
+ */
+export function createJayceAthenianThrustMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0.0 },
+      uProgress: { value: 0.0 },
+      uSeed: { value: 0.0 },
+      uEvolved: { value: 0.0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uProgress;
+      uniform float uSeed;
+      uniform float uEvolved;
+      varying vec2 vUv;
+      ${GLSL_NOISE_HELPERS}
+
+      float lightningVein(vec2 p) {
+        float n = fbm(p);
+        float ridge = 1.0 - abs(n * 2.0 - 1.0);
+        return pow(clamp(ridge, 0.0, 1.0), 6.0);
+      }
+
+      void main() {
+        float u = vUv.x;
+        float vDist = abs(vUv.y - 0.5) * 2.0; // 0 centro -> 1 borde
+
+        // Perfil ojival afilado de lanza (calza exacto dentro de la hitbox rectangular)
+        float spearTaper = mix(0.95, 0.06, pow(u, 1.55));
+        if (vDist > spearTaper) discard;
+        float v = 1.0 - clamp(vDist / max(0.06, spearTaper), 0.0, 1.0);
+
+        float slide = mix(0.85, 0.0, clamp(uProgress * 2.3, 0.0, 1.0));
+        float su = u + slide;
+        if (su < 0.0 || su > 1.0) discard;
+
+        float head = 1.0 - smoothstep(0.9, 1.0, su);
+        float tail = smoothstep(0.0, 0.22, su);
+        float shape = smoothstep(0.05, 0.35, v) * head * tail;
+
+        float erosion = mix(0.22, 1.02, pow(clamp(uProgress, 0.0, 1.0), 1.1));
+        float n = fbm(vec2(su * 5.2 - uTime * 3.4 + uSeed, v * 8.0));
+        float eroded = smoothstep(erosion - 0.08, erosion + 0.08, n + shape * 0.42);
+        float body = shape * eroded;
+
+        float veins = lightningVein(vec2(su * 5.0 - uTime * 4.2 + uSeed, v * 4.8)) * shape;
+        float coreBeam = (1.0 - smoothstep(0.0, 0.22 * spearTaper, vDist)) * tail * head * (1.0 - smoothstep(0.62, 1.0, uProgress));
+        float erodeBorder = smoothstep(erosion - 0.12, erosion, n + shape * 0.42)
+                          * (1.0 - smoothstep(erosion, erosion + 0.1, n + shape * 0.42));
+        float bronze = erodeBorder * shape * (0.45 + 0.55 * uEvolved);
+
+        vec3 deepStorm  = vec3(0.06, 0.24, 0.62);
+        vec3 voltSky    = vec3(0.18, 0.66, 0.98);
+        vec3 brightCyan = vec3(0.52, 0.88, 1.0);
+        vec3 bronzeGold = vec3(0.92, 0.74, 0.38);
+
+        vec3 col = mix(deepStorm, voltSky, smoothstep(0.15, 0.75, v)) * (0.72 + body * 0.36)
+                 + brightCyan * (coreBeam * 0.82 + veins * 0.85)
+                 + bronzeGold * (bronze * 0.9);
+
+        float fade = 1.0 - smoothstep(0.7, 1.0, uProgress);
+        float alpha = clamp(body * 0.72 + coreBeam * 0.85 + veins * 0.75 + bronze * 0.6, 0.0, 0.86) * fade;
+        if (alpha < 0.015) discard;
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+    transparent: true,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: true,
   });
 }

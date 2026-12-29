@@ -151,13 +151,16 @@ export class DebugSandbox {
         x: p.x,
         y: p.y,
         angle,
-        radius: 120,
-        arc: Math.PI * 0.9,
-        life: 0.32,
-        maxLife: 0.32,
+        radius: 128,
+        arc: Math.PI * 0.95,
+        life: 0.34,
+        maxLife: 0.34,
         evolved: false,
+        style: 'vaelen_scythe',
+        outerColor: '#F6B84C',
+        innerColor: '#FFF4D6',
       });
-      this.hooks.sound.playSlash(false);
+      this.hooks.sound.playVaelenHeavySlash(false, true);
     } else if (p.characterId === 'tsuki') {
       const isDashing = p.dodgeTimer > 0;
       if (isDashing) {

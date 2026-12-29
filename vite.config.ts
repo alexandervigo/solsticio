@@ -13,7 +13,10 @@ export default defineConfig({
       ignored: [
         '**/public/audio/**',
         '**/docs/**',
+        '**/refs/**',
         /(^|[\\/])docs([\\/]|$)/,
+        '**/refs/**',
+        /(^|[\\/])refs([\\/]|$)/,
         '**/*.crdownload',
         '**/*.tmp',
         '**/*.zip',

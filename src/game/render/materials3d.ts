@@ -73,9 +73,10 @@ export interface Rig3D {
   thrownBottle?: THREE.Group;
   thrownSplash?: THREE.Mesh;
   castPulse?: THREE.Mesh;
-  /** Materiales dinámicos propios (0 GC) para estados reactivos de Tsuki y Jayce */
+  /** Materiales dinámicos propios (0 GC) para estados reactivos de Tsuki, Jayce y Vaelen */
   eyeGlowMat?: THREE.MeshStandardMaterial;
   bladeAuraMat?: THREE.MeshStandardMaterial;
+  bladeFireMat?: THREE.ShaderMaterial;
   /** Arcos eléctricos irregulares prealocados alrededor de extremidades/lanza de Jayce (0 GC por frame) */
   voltAuraNodes?: THREE.Object3D[];
   /** Geometría y posiciones base de la capa para ondulación de tela en tiempo real (0 GC por frame) */

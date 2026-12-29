@@ -154,7 +154,18 @@ export interface SlashEffect {
   maxLife: number;
   evolved: boolean;
   followPlayer?: boolean;
-  style?: 'default' | 'tsuki_down' | 'tsuki_up' | 'tsuki_dash' | 'tsuki_spin' | 'jayce_sweep' | 'jayce_spin';
+  style?:
+    | 'default'
+    | 'tsuki_down'
+    | 'tsuki_up'
+    | 'tsuki_dash'
+    | 'tsuki_spin'
+    | 'jayce_sweep'
+    | 'jayce_spin'
+    | 'vaelen_scythe'
+    | 'vaelen_whirlwind'
+    | 'lyra_runic'
+    | 'kael_blast';
   outerColor?: string;
   innerColor?: string;
 }
