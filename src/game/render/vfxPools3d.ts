@@ -86,6 +86,20 @@ export class VfxPools3D {
   });
   private readonly energyOrbGeo = new THREE.SphereGeometry(0.16, 12, 12);
   private readonly enemyProjGeo = new THREE.SphereGeometry(0.16, 10, 10);
+  private readonly enemyEvilCoreMat = new THREE.MeshStandardMaterial({
+    color: 0x24073d,
+    emissive: 0x7e22ce,
+    emissiveIntensity: 1.35,
+    roughness: 0.25,
+    metalness: 0.15,
+  });
+  private readonly enemyEvilFireCoreMat = new THREE.MeshStandardMaterial({
+    color: 0x3b0764,
+    emissive: 0xa855f7,
+    emissiveIntensity: 1.65,
+    roughness: 0.2,
+    metalness: 0.1,
+  });
   private readonly brazierBaseGeo = new THREE.CylinderGeometry(0.32, 0.24, 0.72, 6);
   private readonly brazierFlameGeo = new THREE.ConeGeometry(0.24, 0.52, 5);
   private readonly pickupCoinGeo = createGothicCoinGeometry();
@@ -991,21 +1005,21 @@ export class VfxPools3D {
         const rScale = Math.max(0.95, p.radius / 6.5);
         const pulse = isFireball ? 1 + Math.sin(state.elapsed * 18 + i * 1.9) * 0.12 : 1;
         m.geometry = this.enemyProjGeo;
-        m.material = isFireball ? this.materials.goldGlow : this.materials.jadeGlow;
+        m.material = isFireball ? this.enemyEvilFireCoreMat : this.enemyEvilCoreMat;
         m.rotation.set(state.elapsed * (isFireball ? 6 : 3), state.elapsed * 4, 0);
         m.scale.setScalar(rScale * pulse);
         if (isFireball) {
           trail.visible = true;
-          trail.scale.set(2.2, 1.55, 1);
-          tMat.color.setHex(0xff5a14);
-          tMat.opacity = 0.88;
+          trail.scale.set(2.25, 1.6, 1);
+          tMat.color.setHex(0x6b21a8);
+          tMat.opacity = 0.92;
         } else {
           trail.visible = false;
         }
         halo.visible = true;
-        hMat.color.set(p.color || '#74dec8');
-        hMat.opacity = isFireball ? 0.96 : 0.85;
-        const hScale = isFireball ? 2.65 * pulse : 1.28;
+        hMat.color.set(p.color || '#7e22ce');
+        hMat.opacity = isFireball ? 0.96 : 0.88;
+        const hScale = isFireball ? 2.75 * pulse : 1.34;
         halo.scale.set(hScale, hScale, 1);
       } else if (p.visual === 'lightning_bolt') {
         // Saetas de Relámpago (Jayce): punta de lanza voltaica 3D + rayo zig-zag envolvente + estela supersónica HDR

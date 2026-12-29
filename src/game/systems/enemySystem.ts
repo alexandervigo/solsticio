@@ -411,7 +411,7 @@ export function updateEnemies(
               pierce: 1,
               life: 4.2,
               maxLife: 4.2,
-              color: '#74DEC8',
+              color: '#8B2CF5',
               fromEnemy: true,
               hitIds: new Set(),
             });
@@ -433,7 +433,7 @@ export function updateEnemies(
                 pierce: 1,
                 life: 4.5,
                 maxLife: 4.5,
-                color: '#FF6A1A',
+                color: '#7E22CE',
                 fromEnemy: true,
                 hitIds: new Set(),
               });

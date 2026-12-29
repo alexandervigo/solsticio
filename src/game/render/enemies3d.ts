@@ -1101,6 +1101,15 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
         metalness: 0.04,
       })
     );
+    const evilPurpleMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x6b21a8,
+        emissive: 0x9333ea,
+        emissiveIntensity: 1.45,
+        roughness: 0.25,
+        metalness: 0.1,
+      })
+    );
 
     // Túnica de monje plisada hasta el suelo
     const robe = buildPleatedSkirt({
@@ -1129,7 +1138,7 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
 
     // Cabeza: Cráneo esquelético asomando bajo capucha de monje
     const head = makePivot(0, 1.56, 0.02);
-    const skull = buildSculptedSkull(boneMat, m.obsidian, m.jadeGlow, 0.92);
+    const skull = buildSculptedSkull(boneMat, m.obsidian, evilPurpleMat, 0.92);
     // Capucha profunda cubriendo parte trasera y superior del cráneo
     const hoodBack = new THREE.Mesh(
       new THREE.SphereGeometry(0.23, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.68),
@@ -1156,7 +1165,7 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
     const rBone = lBone.clone();
     const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.024, 1.85, 7), ropeMat);
     staff.position.set(0, -0.05, 0.16);
-    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), m.jadeGlow);
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), evilPurpleMat);
     orb.position.set(0, 0.92, 0.16);
     rightArm.add(rSleeve, rBone, staff, orb);
     body.add(leftArm, rightArm);
