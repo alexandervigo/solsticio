@@ -226,7 +226,8 @@ export function mountApp(root: HTMLElement): () => void {
     onToggleMute: () => toggleMute(),
     onBeginEnter: () => {
       selectedChar = null;
-      sound.playUiClick();
+      sound.unlock();
+      sound.playGateOpen();
       startView.setTab('table');
       startView.render(save);
       startView.setVisible(true, true);
@@ -267,7 +268,7 @@ export function mountApp(root: HTMLElement): () => void {
     onTabClick: () => {
       sound.unlock();
       sound.startMenuMusic();
-      sound.playUiClick();
+      sound.playPageTurn();
     },
   });
 
@@ -530,7 +531,9 @@ export function mountApp(root: HTMLElement): () => void {
 
   musicSliders.forEach((slider) => {
     slider.addEventListener('input', () => {
+      const prev = save.musicVolume;
       const val = Math.max(0, Math.min(1, Number(slider.value) / 100));
+      const dir: 1 | -1 = val >= prev ? 1 : -1;
       save.musicVolume = val;
       if (save.muted && val > 0) {
         save.muted = false;
@@ -539,6 +542,7 @@ export function mountApp(root: HTMLElement): () => void {
       }
       sound.unlock();
       sound.setMusicVolume(val);
+      sound.playSliderTick(val, dir);
       persistSave(save);
       syncVolumeUI();
       startView.syncTableSummaries(save);
@@ -547,7 +551,9 @@ export function mountApp(root: HTMLElement): () => void {
 
   sfxSliders.forEach((slider) => {
     slider.addEventListener('input', () => {
+      const prev = save.sfxVolume;
       const val = Math.max(0, Math.min(1, Number(slider.value) / 100));
+      const dir: 1 | -1 = val >= prev ? 1 : -1;
       save.sfxVolume = val;
       if (save.muted && val > 0) {
         save.muted = false;
@@ -556,12 +562,10 @@ export function mountApp(root: HTMLElement): () => void {
       }
       sound.unlock();
       sound.setSfxVolume(val);
+      sound.playSliderTick(val, dir);
       persistSave(save);
       syncVolumeUI();
       startView.syncTableSummaries(save);
-    });
-    slider.addEventListener('change', () => {
-      sound.playUiClick();
     });
   });
 
@@ -670,9 +674,10 @@ export function mountApp(root: HTMLElement): () => void {
       if (!key) return;
       if (key === 'motionBlur' && reducedMotionQuery.matches) return;
       save.graphicsSettings[key] = !save.graphicsSettings[key];
+      const nextEnabled = Boolean(save.graphicsSettings[key]);
       applyGraphicsSettings();
       sound.unlock();
-      sound.playUiClick();
+      sound.playSwitchToggle(nextEnabled);
     });
   });
 

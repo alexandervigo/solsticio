@@ -1479,6 +1479,136 @@ export class SoundEngine {
     src.start(startTime, Math.random() * 0.8, duration + 0.03);
   }
 
+  /** Transición ceremonial Portada -> Mesa 3D (portones de piedra + campana de bronce) */
+  public playGateOpen(): void {
+    if (this.muted || !this.ctx || !this.dryBus || !this.reverbBus || this.ctx.state !== 'running') return;
+    if (!this.canPlay('gate_open', 260)) return;
+    const t = this.ctx.currentTime;
+
+    // Retumbo grave de portones abriéndose
+    const sub = this.ctx.createOscillator();
+    const subG = this.ctx.createGain();
+    sub.type = 'triangle';
+    sub.frequency.setValueAtTime(92, t);
+    sub.frequency.exponentialRampToValueAtTime(48, t + 0.56);
+    subG.gain.setValueAtTime(0.0005, t);
+    subG.gain.linearRampToValueAtTime(0.18, t + 0.05);
+    subG.gain.exponentialRampToValueAtTime(0.0005, t + 0.6);
+    sub.connect(subG);
+    subG.connect(this.dryBus);
+    subG.connect(this.reverbBus);
+    sub.start(t);
+    sub.stop(t + 0.62);
+
+    // Rozamiento de piedra / aire pasando por la catedral
+    this.noiseBurst(t, 0.48, 'lowpass', 520, 170, 1.1, 0.15, true);
+
+    // Quinta litúrgica en bronce (D4 + A4) resonando en reverb
+    for (const [freq, vol, delay] of [
+      [293.66, 0.075, 0.04],
+      [440.0, 0.052, 0.09],
+    ] as const) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t + delay);
+      g.gain.setValueAtTime(0.0005, t + delay);
+      g.gain.linearRampToValueAtTime(vol, t + delay + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0005, t + delay + 0.72);
+      osc.connect(g);
+      g.connect(this.reverbBus);
+      g.connect(this.dryBus);
+      osc.start(t + delay);
+      osc.stop(t + delay + 0.75);
+    }
+  }
+
+  /** Foldeo / paso de hoja de pergamino al cambiar de sección en el Hub */
+  public playPageTurn(): void {
+    if (this.muted || !this.ctx || !this.dryBus || !this.reverbBus || this.ctx.state !== 'running') return;
+    if (!this.canPlay('page_turn', 70)) return;
+    const t = this.ctx.currentTime;
+
+    // Arrastre inicial del pergamino al levantarse
+    this.noiseBurst(t, 0.075, 'bandpass', 900, 2350, 1.6, 0.14, false);
+    // Asentamiento / foldeo suave de la hoja sobre la mesa
+    this.noiseBurst(t + 0.06, 0.095, 'bandpass', 2100, 920, 1.9, 0.11, true);
+
+    // Golpe sutil de papel asentándose en madera
+    const thump = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    thump.type = 'sine';
+    thump.frequency.setValueAtTime(160, t + 0.11);
+    thump.frequency.exponentialRampToValueAtTime(86, t + 0.165);
+    g.gain.setValueAtTime(0.0005, t + 0.11);
+    g.gain.linearRampToValueAtTime(0.045, t + 0.12);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + 0.17);
+    thump.connect(g);
+    g.connect(this.dryBus);
+    thump.start(t + 0.11);
+    thump.stop(t + 0.18);
+  }
+
+  /** Sonido progresivo/regresivo sutil al deslizar las barras de volumen */
+  public playSliderTick(normValue: number, direction: 1 | -1): void {
+    if (this.muted || !this.ctx || !this.dryBus || this.ctx.state !== 'running') return;
+    if (!this.canPlay('slider_tick', 42)) return;
+    const t = this.ctx.currentTime;
+    const clamped = Math.max(0, Math.min(1, normValue));
+    const baseFreq = 245 * Math.pow(2.9, clamped); // ~245 Hz -> ~710 Hz progresivo
+    const endFreq = direction > 0 ? baseFreq * 1.055 : baseFreq * 0.945;
+
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = direction > 0 ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(baseFreq, t);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(120, endFreq), t + 0.055);
+    const peak = direction > 0 ? 0.058 : 0.046;
+    g.gain.setValueAtTime(0.0005, t);
+    g.gain.linearRampToValueAtTime(peak, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + 0.062);
+    osc.connect(g);
+    g.connect(this.dryBus);
+    osc.start(t);
+    osc.stop(t + 0.07);
+  }
+
+  /** Interruptor progresivo/regresivo sutil para las 6 preferencias visuales */
+  public playSwitchToggle(enabled: boolean): void {
+    if (this.muted || !this.ctx || !this.dryBus || !this.reverbBus || this.ctx.state !== 'running') return;
+    if (!this.canPlay('switch_toggle', 50)) return;
+    const t = this.ctx.currentTime;
+
+    // Clic táctil metálico breve
+    this.noiseBurst(
+      t,
+      0.022,
+      enabled ? 'highpass' : 'bandpass',
+      enabled ? 2600 : 1350,
+      enabled ? 1600 : 680,
+      1.6,
+      enabled ? 0.055 : 0.045,
+      false
+    );
+
+    // Tono ascendente cálido al activar, descendente sobrio al desactivar
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = enabled ? 'triangle' : 'sine';
+    const f1 = enabled ? 392.0 : 440.0;
+    const f2 = enabled ? 587.33 : 293.66;
+    osc.frequency.setValueAtTime(f1, t);
+    osc.frequency.exponentialRampToValueAtTime(f2, t + 0.085);
+    g.gain.setValueAtTime(0.0005, t);
+    g.gain.linearRampToValueAtTime(enabled ? 0.078 : 0.06, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + 0.115);
+    osc.connect(g);
+    g.connect(this.dryBus);
+    if (enabled) g.connect(this.reverbBus);
+    osc.start(t);
+    osc.stop(t + 0.125);
+  }
+
   private noiseBurst(
     startTime: number,
     duration: number,
