@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import type { EnemyKind } from '../core/entities';
-import { buildVaelenRig } from './heroes3d';
 import {
   finalizeRig,
   lathe,
@@ -17,29 +16,268 @@ import {
   normalizePlanarUVs,
 } from './sculptPrimitives3d';
 
+/** Cráneo esquelético esculpido (hueso envejecido, pómulos, cuencas oscuras, ojos emisivos y mandíbula) */
+function buildSculptedSkull(
+  boneMat: THREE.Material,
+  socketMat: THREE.Material,
+  eyeGlowMat: THREE.Material,
+  scale = 1
+): THREE.Group {
+  const skull = new THREE.Group();
+  skull.scale.setScalar(scale);
+
+  // Cráneo superior elíptico
+  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.165, 14, 12), boneMat);
+  cranium.scale.set(0.92, 1.04, 1.05);
+  cranium.position.set(0, 0.06, -0.01);
+
+  // Arco superciliar (ceño)
+  const brow = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.21, 8), boneMat);
+  brow.rotation.z = Math.PI * 0.5;
+  brow.position.set(0, 0.075, 0.135);
+
+  // Pómulos + maxilar superior
+  const maxilla = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.088, 0.12, 10), boneMat);
+  maxilla.scale.set(1.05, 1, 0.92);
+  maxilla.position.set(0, -0.03, 0.055);
+
+  // Mandíbula articulada + mentón
+  const jaw = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.064, 0.09, 10), boneMat);
+  jaw.scale.set(0.98, 1, 0.95);
+  jaw.position.set(0, -0.12, 0.052);
+
+  // Cuencas oculares hundidas + brillo interior
+  const socketGeo = new THREE.SphereGeometry(0.044, 8, 8);
+  const eyeGeo = new THREE.SphereGeometry(0.022, 8, 8);
+  for (const s of [-1, 1]) {
+    const sock = new THREE.Mesh(socketGeo, socketMat);
+    sock.scale.set(1.08, 0.95, 0.65);
+    sock.position.set(s * 0.056, 0.028, 0.136);
+    const eye = new THREE.Mesh(eyeGeo, eyeGlowMat);
+    eye.position.set(s * 0.056, 0.028, 0.152);
+    skull.add(sock, eye);
+  }
+
+  // Cavidad nasal triangular
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.048, 3), socketMat);
+  nose.position.set(0, -0.025, 0.154);
+
+  // Dientes / surco mandibular oscuro
+  const mouthLine = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.018, 0.03), socketMat);
+  mouthLine.position.set(0, -0.082, 0.128);
+
+  skull.add(cranium, brow, maxilla, jaw, nose, mouthLine);
+  return skull;
+}
+
 export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
   if (kind === 'miniboss') {
-    const rig = buildVaelenRig(m);
-    rig.root.scale.setScalar(1.55);
-    const crown = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.03, 10, 18), m.goldGlow);
-    crown.rotation.x = Math.PI * 0.5;
-    crown.position.y = 0.18;
-    (rig.head ?? rig.body).add(crown);
-    return finalizeRig(rig.root, rig.body, {
-      rollPivot: rig.rollPivot,
-      torso: rig.torso,
-      head: rig.head,
-      leftLeg: rig.leftLeg,
-      rightLeg: rig.rightLeg,
-      leftShin: rig.leftShin,
-      rightShin: rig.rightShin,
-      leftArm: rig.leftArm,
-      rightArm: rig.rightArm,
-      leftForearm: rig.leftForearm,
-      rightForearm: rig.rightForearm,
-      weaponPivot: rig.weaponPivot,
-      cape: rig.cape,
+    // =========================================================================
+    // ARCHIMAGO OSARIO — Gran Esqueleto en Túnica Morada con Cabeza Incendiada
+    // =========================================================================
+    const root = new THREE.Group();
+    const body = new THREE.Group();
+    root.add(body);
+    root.scale.setScalar(1.48);
+
+    const ownedMats: THREE.Material[] = [];
+    const trackMat = <T extends THREE.Material>(mat: T): T => {
+      ownedMats.push(mat);
+      return mat;
+    };
+
+    const purpleRobeMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x48226b,
+        normalMap: m.ashCloth.normalMap,
+        normalScale: new THREE.Vector2(0.45, 0.45),
+        roughnessMap: m.ashCloth.roughnessMap,
+        roughness: 0.9,
+        metalness: 0.04,
+        side: THREE.DoubleSide,
+        vertexColors: true,
+        flatShading: false,
+      })
+    );
+    const purpleCapeMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x30144a,
+        normalMap: m.ashCloth.normalMap,
+        normalScale: new THREE.Vector2(0.42, 0.42),
+        roughnessMap: m.ashCloth.roughnessMap,
+        roughness: 0.94,
+        metalness: 0.03,
+        side: THREE.DoubleSide,
+        vertexColors: true,
+        flatShading: false,
+      })
+    );
+    const boneMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xd8ceb8,
+        roughness: 0.62,
+        metalness: 0.06,
+      })
+    );
+    const flameOuterMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xff6218,
+        emissive: 0xff4500,
+        emissiveIntensity: 1.45,
+        roughness: 0.25,
+        metalness: 0.0,
+        transparent: true,
+        opacity: 0.88,
+      })
+    );
+    const flameCoreMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffe48a,
+        emissive: 0xffa824,
+        emissiveIntensity: 1.55,
+        roughness: 0.2,
+        metalness: 0.0,
+      })
+    );
+
+    // 1. Túnica morada plisada larga con Vertex AO
+    const lowerRobe = buildPleatedSkirt({
+      rTop: 0.27,
+      rBot: 0.54,
+      length: 0.98,
+      pleats: 10,
+      pleatDepth: 0.038,
+      radialSegs: 28,
+      heightSegs: 12,
+      tatterAmp: 0.045,
+      mat: purpleRobeMat,
     });
+    lowerRobe.position.y = 1.02;
+    body.add(lowerRobe);
+
+    // 2. Torso esculpido en túnica morada + estola dorada litúrgica + costillas visibles
+    const torso = makePivot(0, 1.02, 0);
+    const upperRobe = buildLoftedAnatomy(
+      [
+        { y: 0.0, rx: 0.27, rz: 0.23, ao: 0.62 },
+        { y: 0.22, rx: 0.34, rz: 0.26, ao: 0.88 },
+        { y: 0.44, rx: 0.4, rz: 0.28, ao: 0.96 },
+        { y: 0.54, rx: 0.24, rz: 0.2, ao: 0.72 },
+      ],
+      18,
+      purpleRobeMat
+    );
+    // Estola dorada frontal + cordón de cintura
+    const stole = makeDrapedSheet(0.18, 0.22, 1.08, 0.03, 0.012, false, m.bronze);
+    stole.position.set(0, 0.52, 0.24);
+    const waistCord = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.028, 8, 20), m.bronze);
+    waistCord.rotation.x = Math.PI * 0.5;
+    waistCord.position.y = 0.04;
+    // Collar / gola de bronce
+    const gorget = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.042, 8, 20), m.bronze);
+    gorget.rotation.x = Math.PI * 0.5;
+    gorget.position.y = 0.54;
+    // Vértebras del cuello + costillas superiores asomando por el escote
+    const neckBone = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.068, 0.18, 8), boneMat);
+    neckBone.position.y = 0.6;
+    for (let r = 0; r < 3; r++) {
+      const rib = new THREE.Mesh(new THREE.TorusGeometry(0.12 - r * 0.012, 0.015, 6, 12, Math.PI), boneMat);
+      rib.rotation.x = Math.PI * 0.5;
+      rib.position.set(0, 0.46 - r * 0.06, 0.16);
+      torso.add(rib);
+    }
+    torso.add(upperRobe, stole, waistCord, gorget, neckBone);
+    body.add(torso);
+
+    // 3. Capa morada desgarrada con AO
+    const cape = makePivot(0, 1.54, -0.18);
+    const capeMesh = buildOrganicCapeAO({
+      widthTop: 0.62,
+      widthBot: 1.08,
+      length: 1.38,
+      mat: purpleCapeMat,
+      segX: 16,
+      segY: 16,
+    });
+    cape.add(capeMesh);
+    body.add(cape);
+
+    // 4. Gran cráneo esquelético + cabeza incendiada en llamas vivas
+    const head = makePivot(0, 1.72, 0.02);
+    const skull = buildSculptedSkull(boneMat, m.obsidian, flameCoreMat, 1.28);
+    head.add(skull);
+
+    // Corona de llamas esculpidas envolviendo todo el cráneo
+    const flameGroup = new THREE.Group();
+    const centralFlame = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.58, 9), flameCoreMat);
+    centralFlame.position.set(0, 0.34, -0.01);
+    flameGroup.add(centralFlame);
+
+    const tongueCount = 8;
+    const tongueGeo = new THREE.ConeGeometry(0.11, 0.48, 7);
+    for (let t = 0; t < tongueCount; t++) {
+      const a = (Math.PI * 2 * t) / tongueCount;
+      const rad = 0.145;
+      const isTall = t % 2 === 0;
+      const tongue = new THREE.Mesh(tongueGeo, isTall ? flameOuterMat : flameCoreMat);
+      tongue.position.set(Math.cos(a) * rad, isTall ? 0.28 : 0.22, Math.sin(a) * rad);
+      tongue.scale.set(isTall ? 1.05 : 0.82, isTall ? 1.18 : 0.85, isTall ? 1.05 : 0.82);
+      tongue.rotation.z = -Math.cos(a) * 0.24;
+      tongue.rotation.x = Math.sin(a) * 0.24;
+      flameGroup.add(tongue);
+    }
+    head.add(flameGroup);
+    body.add(head);
+
+    // 5. Brazos con mangas moradas amplias + antebrazos óseos + báculo de fuego
+    const makeSkeletonArm = (side: number) => {
+      const arm = makePivot(side * 0.42, 1.48, 0);
+      const sleeve = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.48, 10, 1, true), purpleRobeMat);
+      sleeve.position.set(side * 0.03, -0.18, 0);
+      sleeve.rotation.z = side * 0.15;
+      const humerus = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.032, 0.38, 7), boneMat);
+      humerus.position.y = -0.2;
+      const forearm = makePivot(0, -0.38, 0);
+      const radiusBone = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.026, 0.36, 7), boneMat);
+      radiusBone.position.y = -0.18;
+      const bonyHand = new THREE.Mesh(new THREE.DodecahedronGeometry(0.055, 0), boneMat);
+      bonyHand.position.y = -0.37;
+      forearm.add(radiusBone, bonyHand);
+      arm.add(sleeve, humerus, forearm);
+      return { arm, forearm };
+    };
+    const leftArmRig = makeSkeletonArm(-1);
+    const rightArmRig = makeSkeletonArm(1);
+    body.add(leftArmRig.arm, rightArmRig.arm);
+
+    // Báculo ceremonial con gran orbe incendiado en la mano derecha
+    const staffPivot = makePivot(0, -0.36, 0.08);
+    const staffShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.026, 2.05, 8), m.obsidian);
+    staffShaft.position.y = 0.22;
+    const staffRing = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.026, 8, 16), m.bronze);
+    staffRing.position.y = 1.24;
+    const fireOrbCore = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), flameCoreMat);
+    fireOrbCore.position.y = 1.24;
+    const fireOrbFlame = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.32, 8), flameOuterMat);
+    fireOrbFlame.position.y = 1.38;
+    staffPivot.add(staffShaft, staffRing, fireOrbCore, fireOrbFlame);
+    rightArmRig.forearm.add(staffPivot);
+
+    return finalizeRig(
+      root,
+      body,
+      {
+        torso,
+        head,
+        cape,
+        leftArm: leftArmRig.arm,
+        rightArm: rightArmRig.arm,
+        leftForearm: leftArmRig.forearm,
+        rightForearm: rightArmRig.forearm,
+        weaponPivot: staffPivot,
+      },
+      ownedMats
+    );
   }
 
   if (kind === 'boss') {
@@ -816,37 +1054,114 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
   }
 
   if (kind === 'cultist') {
-    const robe = lathe(
-      [
-        [0.44, 0.08],
-        [0.28, 0.85],
-        [0.32, 1.36],
-        [0.18, 1.54],
-      ],
-      m.crimsonCloth,
-      14
+    // =========================================================================
+    // MONJE ESQUELETO — Túnica monástica con capucha, cráneo óseo y orbe lento
+    // =========================================================================
+    const ownedMats: THREE.Material[] = [];
+    const trackMat = <T extends THREE.Material>(mat: T): T => {
+      ownedMats.push(mat);
+      return mat;
+    };
+
+    const monkRobeMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x352e28,
+        normalMap: m.ashCloth.normalMap,
+        normalScale: new THREE.Vector2(0.44, 0.44),
+        roughnessMap: m.ashCloth.roughnessMap,
+        roughness: 0.92,
+        metalness: 0.03,
+        side: THREE.DoubleSide,
+        vertexColors: true,
+        flatShading: false,
+      })
     );
-    const cloak = makeDrapedSheet(0.58, 0.72, 1.15, 0.15, 0.03, false, m.burgundy);
-    cloak.position.set(0, 1.44, -0.1);
-    const head = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18, 0), m.obsidian);
-    head.position.y = 1.56;
-    body.add(robe, cloak, head);
-    for (const side of [-1, 1]) {
-      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.44, 6), m.bronze);
-      horn.position.set(side * 0.14, 1.84, 0);
-      horn.rotation.z = -side * 0.26;
-      body.add(horn);
-    }
+    const monkHoodMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x26211d,
+        normalMap: m.ashCloth.normalMap,
+        normalScale: new THREE.Vector2(0.4, 0.4),
+        roughnessMap: m.ashCloth.roughnessMap,
+        roughness: 0.94,
+        metalness: 0.02,
+        side: THREE.DoubleSide,
+      })
+    );
+    const boneMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xd9d0bc,
+        roughness: 0.64,
+        metalness: 0.05,
+      })
+    );
+    const ropeMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x8a7554,
+        roughness: 0.85,
+        metalness: 0.04,
+      })
+    );
 
-    const rightArm = makePivot(0.38, 1.3, 0);
-    const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.9, 8), m.obsidian);
+    // Túnica de monje plisada hasta el suelo
+    const robe = buildPleatedSkirt({
+      rTop: 0.24,
+      rBot: 0.46,
+      length: 1.33,
+      pleats: 8,
+      pleatDepth: 0.028,
+      radialSegs: 22,
+      heightSegs: 10,
+      tatterAmp: 0.032,
+      mat: monkRobeMat,
+    });
+    robe.position.y = 1.38;
+    // Cordón de monje en la cintura + faja colgante
+    const belt = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.025, 6, 18), ropeMat);
+    belt.rotation.x = Math.PI * 0.5;
+    belt.position.y = 0.94;
+    const sash = makeDrapedSheet(0.08, 0.1, 0.55, 0.02, 0.01, false, ropeMat);
+    sash.position.set(-0.1, 0.92, 0.26);
+
+    // Escapulario / manto corto de hombros
+    const cowl = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.42, 0.36, 14, 1, true), monkHoodMat);
+    cowl.position.y = 1.34;
+    body.add(robe, belt, sash, cowl);
+
+    // Cabeza: Cráneo esquelético asomando bajo capucha de monje
+    const head = makePivot(0, 1.56, 0.02);
+    const skull = buildSculptedSkull(boneMat, m.obsidian, m.jadeGlow, 0.92);
+    // Capucha profunda cubriendo parte trasera y superior del cráneo
+    const hoodBack = new THREE.Mesh(
+      new THREE.SphereGeometry(0.23, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.68),
+      monkHoodMat
+    );
+    hoodBack.rotation.x = -0.35;
+    hoodBack.position.set(0, 0.05, -0.04);
+    const hoodPeak = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.28, 8), monkHoodMat);
+    hoodPeak.position.set(0, 0.17, -0.17);
+    hoodPeak.rotation.x = -0.95;
+    head.add(skull, hoodBack, hoodPeak);
+    body.add(head);
+
+    // Brazos con mangas anchas de monje + manos óseas
+    const leftArm = makePivot(-0.34, 1.32, 0);
+    const lSleeve = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.42, 9, 1, true), monkRobeMat);
+    lSleeve.position.y = -0.18;
+    const lBone = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.024, 0.42, 6), boneMat);
+    lBone.position.y = -0.22;
+    leftArm.add(lSleeve, lBone);
+
+    const rightArm = makePivot(0.34, 1.32, 0);
+    const rSleeve = lSleeve.clone();
+    const rBone = lBone.clone();
+    const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.024, 1.85, 7), ropeMat);
     staff.position.set(0, -0.05, 0.16);
-    const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.15, 0), m.crimsonGlow);
-    orb.position.set(0, 0.94, 0.16);
-    rightArm.add(staff, orb);
-    body.add(rightArm);
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), m.jadeGlow);
+    orb.position.set(0, 0.92, 0.16);
+    rightArm.add(rSleeve, rBone, staff, orb);
+    body.add(leftArm, rightArm);
 
-    return finalizeRig(root, body, { rightArm });
+    return finalizeRig(root, body, { head, leftArm, rightArm }, ownedMats);
   }
 
   // golem

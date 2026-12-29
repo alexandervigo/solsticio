@@ -5536,6 +5536,15 @@ html,
 body {
   overscroll-behavior: none;
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+
+img,
+canvas {
+  -webkit-user-drag: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .game-canvas,
@@ -6791,6 +6800,20 @@ body {
   overflow: hidden;
 }
 
+.hub-panel--expedition .metaphor-triptych {
+  height: clamp(360px, calc(100dvh - 220px), 640px);
+}
+
+.hub-panel--expedition .archetype-col__scrim {
+  padding: var(--space-7) var(--space-5) 22px;
+}
+
+.hub-panel--expedition .archetype-col__weapon {
+  margin-top: 8px;
+  padding-top: 8px;
+  padding-bottom: 2px;
+}
+
 @media (max-height: 540px) {
   .hub-panel--expedition {
     flex: 1 1 auto;
@@ -6799,7 +6822,11 @@ body {
   }
 
   .hub-panel--expedition .metaphor-triptych {
-    height: clamp(178px, calc(100dvh - 134px), 265px) !important;
+    height: clamp(188px, calc(100dvh - 132px), 270px) !important;
+  }
+
+  .hub-panel--expedition .archetype-col__scrim {
+    padding: 18px 8px 12px !important;
   }
 
   .hub-panel--expedition .pantheon-dots {
@@ -7285,6 +7312,15 @@ body {
   color: #8f2426;
 }
 
+@keyframes codex-ready-pulse {
+  0%, 100% { opacity: 0.62; }
+  50% { opacity: 1; }
+}
+
+.codex-loading[data-ready='true'] .codex-footer__status {
+  animation: codex-ready-pulse 1.5s ease-in-out infinite;
+}
+
 .codex-footer__hero {
   color: #3d3128;
   white-space: nowrap;
@@ -7471,7 +7507,7 @@ body {
   }
 
   .hub-panel--expedition .metaphor-triptych {
-    height: clamp(166px, calc(100dvh - 148px), 245px) !important;
+    height: clamp(188px, calc(100dvh - 132px), 270px) !important;
   }
 }
 
@@ -7749,5 +7785,290 @@ body {
   .settings-toggle-item__name {
     font-size: 0.6rem;
     letter-spacing: 0.05em;
+  }
+}
+
+/* ==========================================================================
+   8. CARTAS RELIQUIA ESCULPIDAS (TAROT GÓTICO — SIN TEXTO REDUNDANTE)
+   ========================================================================== */
+.reliquary-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 390px;
+  padding: 20px 18px 16px;
+  background:
+    radial-gradient(ellipse 80% 48% at 50% 26%, color-mix(in srgb, var(--card-accent) 18%, transparent) 0%, transparent 72%),
+    linear-gradient(180deg, #121116 0%, #09090c 60%, #100e12 100%) !important;
+  border: 0 !important;
+  transform: translateY(18px) scale(0.97) !important;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.88);
+  overflow: visible;
+  text-align: center;
+}
+
+.levelup-stage[data-open='true'] .reliquary-card {
+  transform: translateY(0) scale(1) !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .reliquary-card:hover,
+  .reliquary-card:focus-visible {
+    transform: translateY(-8px) scale(1.025) !important;
+    box-shadow:
+      0 0 32px color-mix(in srgb, var(--card-accent) 38%, transparent),
+      0 22px 48px rgba(0, 0, 0, 0.92);
+  }
+}
+
+.reliquary-card:active,
+.reliquary-card.skew-card--picked {
+  transform: translateY(-3px) scale(0.985) !important;
+}
+
+.reliquary-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--card-accent);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.reliquary-frame--buff {
+  color: rgba(200, 175, 132, 0.72);
+}
+
+/* Identidad cromática de cartas de Arma por héroe */
+.reliquary-card.skew-card--weapon[data-char='vaelen'] {
+  --card-accent: #d9a44c;
+}
+
+.reliquary-card.skew-card--weapon[data-char='lyra'] {
+  --card-accent: #5bd6bc;
+}
+
+.reliquary-card.skew-card--weapon[data-char='kael'] {
+  --card-accent: #d9484e;
+}
+
+.reliquary-card.skew-card--weapon[data-char='tsuki'] {
+  --card-accent: #c9d4e8;
+}
+
+.reliquary-card.skew-card--weapon[data-char='jayce'] {
+  --card-accent: #5fa8e8;
+}
+
+.reliquary-card.skew-card--passive {
+  --card-accent: #b8a484;
+}
+
+.reliquary-card.skew-card--evolution {
+  --card-accent: #f6d38b;
+}
+
+.reliquary-card__art {
+  position: relative;
+  z-index: 2;
+  flex: 1 1 auto;
+  display: grid;
+  place-items: center;
+  min-height: 150px;
+  width: 100%;
+}
+
+.reliquary-card__medallion-bg {
+  grid-area: 1 / 1;
+  width: 138px;
+  height: 138px;
+  color: var(--card-accent);
+  pointer-events: none;
+}
+
+.reliquary-card__emblem {
+  grid-area: 1 / 1;
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: color-mix(in srgb, var(--card-accent) 55%, #fff6e4);
+  filter: drop-shadow(0 0 18px color-mix(in srgb, var(--card-accent) 52%, transparent)) drop-shadow(0 6px 12px rgba(0, 0, 0, 0.85));
+}
+
+.reliquary-card.skew-card--passive .reliquary-card__emblem {
+  color: #e6dfd3;
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.85));
+}
+
+/* Placa hexagonal central de nivel (único dato de rango) */
+.reliquary-card__plaque {
+  position: relative;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 22px;
+  margin: 4px 0 12px;
+  background: linear-gradient(180deg, #17151a 0%, #0c0b0e 100%);
+  border: 1px solid color-mix(in srgb, var(--card-accent) 78%, transparent);
+  clip-path: polygon(10px 0%, calc(100% - 10px) 0%, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0% 50%);
+  color: #f4efe6;
+  font-family: var(--font-display);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.reliquary-card__plaque--max {
+  background: linear-gradient(180deg, #e6dec8 0%, #c89b54 100%);
+  color: #0e0d10;
+}
+
+.reliquary-card__body {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 0 8px;
+}
+
+.reliquary-card__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.06rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--card-accent) 42%, #fff6e4);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9);
+  line-height: 1.15;
+}
+
+.reliquary-card__rule {
+  position: relative;
+  width: 72%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--card-accent) 62%, transparent), transparent);
+}
+
+.reliquary-card__rule span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  background: var(--card-accent);
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.reliquary-card__desc {
+  margin: 2px 0 0;
+  font-family: var(--font-body);
+  font-size: 0.92rem;
+  line-height: 1.38;
+  color: #d8d0c3;
+  max-width: 28ch;
+}
+
+/* Sello / escudo inferior con ícono único + tecla discreta */
+.reliquary-card__crest {
+  position: relative;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 14px;
+}
+
+.reliquary-card__crest-seal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 40px;
+  background: linear-gradient(180deg, #161419 0%, #0b0a0d 100%);
+  border: 1.5px solid color-mix(in srgb, var(--card-accent) 75%, transparent);
+  clip-path: polygon(50% 0%, 100% 24%, 100% 76%, 50% 100%, 0% 76%, 0% 24%);
+  color: color-mix(in srgb, var(--card-accent) 65%, #fff6e4);
+}
+
+.reliquary-card__key {
+  position: absolute;
+  right: -20px;
+  font-family: var(--font-display);
+  font-size: 0.58rem;
+  font-weight: 600;
+  color: rgba(230, 222, 200, 0.45);
+  letter-spacing: 0.08em;
+}
+
+@media (max-height: 540px) {
+  .reliquary-card {
+    min-height: 0 !important;
+    max-height: calc(100dvh - 88px);
+    padding: 10px 10px 8px;
+  }
+
+  .reliquary-card__art {
+    min-height: 66px;
+  }
+
+  .reliquary-card__medallion-bg {
+    width: 64px;
+    height: 64px;
+  }
+
+  .reliquary-card__emblem svg {
+    width: 30px;
+    height: 30px;
+  }
+
+  .reliquary-card__plaque {
+    padding: 2px 12px;
+    margin: 2px 0 5px;
+    font-size: 0.5rem;
+  }
+
+  .reliquary-card__body {
+    gap: 4px;
+    padding: 0 4px;
+  }
+
+  .reliquary-card__title {
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+  }
+
+  .reliquary-card__desc {
+    font-size: 0.74rem;
+    line-height: 1.2;
+  }
+
+  .reliquary-card__crest {
+    margin-top: 6px;
+  }
+
+  .reliquary-card__crest-seal {
+    width: 24px;
+    height: 28px;
+  }
+
+  .reliquary-card__crest-seal svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  .reliquary-card__key {
+    display: none;
   }
 }

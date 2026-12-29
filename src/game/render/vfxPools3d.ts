@@ -987,15 +987,26 @@ export class VfxPools3D {
       grp.rotation.y = -ang;
 
       if (p.fromEnemy) {
+        const isFireball = p.radius >= 12;
+        const rScale = Math.max(0.95, p.radius / 6.5);
+        const pulse = isFireball ? 1 + Math.sin(state.elapsed * 18 + i * 1.9) * 0.12 : 1;
         m.geometry = this.enemyProjGeo;
-        m.material = this.materials.obsidian;
-        m.rotation.set(0, 0, 0);
-        m.scale.setScalar(1.0);
-        trail.visible = false;
+        m.material = isFireball ? this.materials.goldGlow : this.materials.jadeGlow;
+        m.rotation.set(state.elapsed * (isFireball ? 6 : 3), state.elapsed * 4, 0);
+        m.scale.setScalar(rScale * pulse);
+        if (isFireball) {
+          trail.visible = true;
+          trail.scale.set(2.2, 1.55, 1);
+          tMat.color.setHex(0xff5a14);
+          tMat.opacity = 0.88;
+        } else {
+          trail.visible = false;
+        }
         halo.visible = true;
-        hMat.color.set(p.color || '#ff2b4a');
-        hMat.opacity = 0.92;
-        halo.scale.set(1.05, 1.05, 1);
+        hMat.color.set(p.color || '#74dec8');
+        hMat.opacity = isFireball ? 0.96 : 0.85;
+        const hScale = isFireball ? 2.65 * pulse : 1.28;
+        halo.scale.set(hScale, hScale, 1);
       } else if (p.visual === 'lightning_bolt') {
         // Saetas de Relámpago (Jayce): punta de lanza voltaica 3D + rayo zig-zag envolvente + estela supersónica HDR
         m.geometry = this.jayceSpearTipGeo;

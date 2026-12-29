@@ -17,15 +17,15 @@ const ENEMY_BASE_SPECS: Record<EnemyKind, EnemySpec> = {
   acolyte: { r: 24, hp: 32, spd: 72, dmg: 11, xp: 3, gold: 1 },
   wraith: { r: 23, hp: 24, spd: 116, dmg: 10, xp: 3, gold: 1 },
   golem: { r: 36, hp: 96, spd: 46, dmg: 18, xp: 7, gold: 2 },
-  cultist: { r: 26, hp: 46, spd: 60, dmg: 12, xp: 5, gold: 2 },
-  miniboss: { r: 42, hp: 440, spd: 76, dmg: 22, xp: 25, gold: 18, name: 'Campeón de Obsidiana' },
+  cultist: { r: 26, hp: 46, spd: 58, dmg: 12, xp: 5, gold: 2 },
+  miniboss: { r: 44, hp: 460, spd: 72, dmg: 22, xp: 25, gold: 18, name: 'Archimago Osario' },
   boss: { r: 58, hp: 7200, spd: 78, dmg: 28, xp: 80, gold: 75, name: 'Arconte del Solsticio' },
 };
 
 const WAVE_TOASTS: Record<number, string> = {
   2: 'OLEADA II — LOS ACÓLITOS DESPIERTAN',
-  3: 'OLEADA III — GÓLEMS DE PIZARRA',
-  4: 'OLEADA IV — CULTISTAS RÚNICOS',
+  3: 'OLEADA III — MONJES ESQUELETO Y GÓLEMS',
+  4: 'OLEADA IV — LEGIÓN DE CENIZA',
   5: 'EL ECLIPSE SE CIERRA...',
 };
 
@@ -93,7 +93,7 @@ export function updateWaveDirector(
     d.nextMiniBossTime += 110;
     spawnEnemy(world, 'miniboss', minutes);
     hooks.sound.playBossHorn();
-    hooks.onToast('¡CAMPEÓN DE OBSIDIANA APARECE!');
+    hooks.onToast('¡ARCHIMAGO OSARIO APARECE!');
   }
 
   // Jefe final a los 5:00 (300s) si aún no se invocó vía los 3 pilares
@@ -130,8 +130,8 @@ export function updateWaveDirector(
     for (let i = 0; i < batch; i++) {
       const roll = Math.random();
       let kind: EnemyKind = 'wisp';
-      if (minutes >= 3 && roll < 0.18) kind = 'cultist';
-      else if (minutes >= 2 && roll < 0.34) kind = 'golem';
+      if (minutes >= 1.4 && roll < 0.2) kind = 'cultist';
+      else if (minutes >= 2 && roll < 0.36) kind = 'golem';
       else if (minutes >= 1.2 && roll < 0.56) kind = 'wraith';
       else if (minutes >= 0.45 && roll < 0.82) kind = 'acolyte';
       spawnEnemy(world, kind, minutes);

@@ -65,7 +65,6 @@ export function mountApp(root: HTMLElement): () => void {
   const loadingProgressFill = root.querySelector<HTMLElement>('#loading-progress-fill')!;
   const loadingStatus = root.querySelector<HTMLElement>('#loading-status')!;
   const loadingHeroTag = root.querySelector<HTMLElement>('#loading-hero-tag')!;
-  let loadingAutoTimer: number | null = null;
   let loadingFinishHandler: (() => void) | null = null;
   let loadingRunToken = 0;
   let ultBannerTimer: number | null = null;
@@ -697,17 +696,12 @@ export function mountApp(root: HTMLElement): () => void {
     toastEl.textContent = msg;
     toastEl.hidden = false;
     if (toastTimeout !== null) window.clearTimeout(toastTimeout);
-    if (loadingAutoTimer !== null) window.clearTimeout(loadingAutoTimer);
     toastTimeout = window.setTimeout(() => {
       toastEl.hidden = true;
     }, 2600);
   }
 
   function closeLoadingScreen(): void {
-    if (loadingAutoTimer !== null) {
-      window.clearTimeout(loadingAutoTimer);
-      loadingAutoTimer = null;
-    }
     loadingFinishHandler = null;
     loadingScreen.dataset.open = 'false';
     loadingScreen.dataset.ready = 'false';
@@ -762,17 +756,18 @@ export function mountApp(root: HTMLElement): () => void {
     };
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const minReadMs = reducedMotion ? 350 : 1550;
-    const autoCloseMs = reducedMotion ? 500 : 2800;
+    const isCoarse = window.matchMedia('(pointer: coarse)').matches;
+    const minLoadMs = reducedMotion ? 200 : 700;
 
-    const minDelay = new Promise<void>((r) => window.setTimeout(r, minReadMs));
+    const minDelay = new Promise<void>((r) => window.setTimeout(r, minLoadMs));
     void Promise.all([engine.waitForRendererReady(), minDelay]).then(() => {
       if (token !== loadingRunToken) return;
       loadingProgressFill.style.transform = 'scaleX(1)';
-      loadingStatus.textContent = '✦ Tocar o pulsar para iniciar la Vigilia ✦';
+      loadingStatus.textContent = isCoarse
+        ? '✦ Tocar la pantalla para continuar ✦'
+        : '✦ Hacer clic o pulsar una tecla para continuar ✦';
       loadingScreen.dataset.ready = 'true';
       loadingFinishHandler = enterCombat;
-      loadingAutoTimer = window.setTimeout(enterCombat, Math.max(200, autoCloseMs - minReadMs));
     });
   }
 
@@ -786,7 +781,7 @@ export function mountApp(root: HTMLElement): () => void {
 
   function openLevelUp(choices: UpgradeChoice[], reason: 'level' | 'chest'): void {
     activeModal = 'levelup';
-    levelUpView.open(choices, reason);
+    levelUpView.open(choices, reason, selectedChar ?? 'vaelen');
   }
 
   function togglePause(): void {
@@ -913,6 +908,11 @@ export function mountApp(root: HTMLElement): () => void {
   };
   window.addEventListener('keydown', onWindowKeyDown);
 
+  const onContextMenu = (e: MouseEvent): void => {
+    e.preventDefault();
+  };
+  window.addEventListener('contextmenu', onContextMenu);
+
   // Desbloquear música de menú automáticamente en cuanto el navegador permita audio o al primer gesto
   const onFirstUserGesture = (): void => {
     sound.unlock();
@@ -951,6 +951,7 @@ export function mountApp(root: HTMLElement): () => void {
   return () => {
     if (preloadTimer !== null) window.clearTimeout(preloadTimer);
     window.removeEventListener('keydown', onWindowKeyDown);
+    window.removeEventListener('contextmenu', onContextMenu);
     document.removeEventListener('fullscreenchange', syncFullscreenButtons);
     document.removeEventListener('webkitfullscreenchange', syncFullscreenButtons);
     window.removeEventListener('pointerdown', onFirstUserGesture, true);
@@ -960,7 +961,6 @@ export function mountApp(root: HTMLElement): () => void {
     titleView.dispose();
     startView.dispose();
     if (toastTimeout !== null) window.clearTimeout(toastTimeout);
-    if (loadingAutoTimer !== null) window.clearTimeout(loadingAutoTimer);
     if (pauseResumeTimer !== null) window.clearTimeout(pauseResumeTimer);
     if (ultBannerTimer !== null) window.clearTimeout(ultBannerTimer);
     if (ultImpactTimer !== null) window.clearTimeout(ultImpactTimer);

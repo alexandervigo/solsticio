@@ -735,7 +735,7 @@ export const ULTIMATE_NAMES: Record<CharacterId, { name: string; callout: string
 export const PASSIVES: Record<PassiveId, PassiveDef> = {
   ember_heart: {
     id: 'ember_heart',
-    name: 'Corazón de Brasa',
+    name: 'Filo de Brasa',
     icon: 'ember_heart',
     description: '+18% daño con todas las armas por rango.',
     maxLevel: 5,

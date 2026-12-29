@@ -394,37 +394,60 @@ export function updateEnemies(
       e.vx *= drag;
       e.vy *= drag;
 
-      // Ataques a distancia y telegrafiados de cultista y campeones
+      // Ataques a distancia de Monje Esqueleto (bolas lentas de energía) y Minijefe Esqueleto Incendiado (grandes bolas incendiadas)
       if (e.kind === 'cultist' || e.kind === 'miniboss') {
         e.shootTimer -= dt;
-        if (e.shootTimer <= 0 && dist < 540) {
+        if (e.shootTimer <= 0 && dist < 560) {
           if (e.kind === 'cultist') {
-            e.shootTimer = 3.2;
+            e.shootTimer = 3.1;
             const ang = Math.atan2(dy, dx);
             world.projectiles.push({
               x: e.x,
               y: e.y,
-              vx: Math.cos(ang) * 195,
-              vy: Math.sin(ang) * 195,
-              radius: 6,
+              vx: Math.cos(ang) * 135,
+              vy: Math.sin(ang) * 135,
+              radius: 8,
               damage: 12,
               pierce: 1,
-              life: 3.0,
-              maxLife: 3.0,
-              color: '#E11D48',
+              life: 4.2,
+              maxLife: 4.2,
+              color: '#74DEC8',
               fromEnemy: true,
               hitIds: new Set(),
             });
           } else if (e.kind === 'miniboss') {
-            e.shootTimer = 3.6;
-            world.telegraphs.push({
-              x: px + world.player.vx * 0.25,
-              y: py + world.player.vy * 0.25,
-              radius: 92,
-              timer: 0.85,
-              maxTimer: 0.85,
-              damage: 24,
-            });
+            e.shootTimer = 3.2;
+            const ang = Math.atan2(dy, dx);
+            const castStep = (e.bossPatternStep ?? 0) + 1;
+            e.bossPatternStep = castStep;
+            // Dispara 3 grandes bolas de energía incendiadas en abanico; cada 3er ciclo suma golpe telegrafiado
+            for (const spread of [-0.26, 0, 0.26]) {
+              const a = ang + spread;
+              world.projectiles.push({
+                x: e.x,
+                y: e.y,
+                vx: Math.cos(a) * 148,
+                vy: Math.sin(a) * 148,
+                radius: 15,
+                damage: 20,
+                pierce: 1,
+                life: 4.5,
+                maxLife: 4.5,
+                color: '#FF6A1A',
+                fromEnemy: true,
+                hitIds: new Set(),
+              });
+            }
+            if (castStep % 3 === 0) {
+              world.telegraphs.push({
+                x: px + world.player.vx * 0.25,
+                y: py + world.player.vy * 0.25,
+                radius: 92,
+                timer: 0.85,
+                maxTimer: 0.85,
+                damage: 24,
+              });
+            }
           }
         }
       }
