@@ -1,6 +1,14 @@
-import { CHARACTER_MAP, ULTIMATE_NAMES } from '../game/catalog';
+import { CHARACTER_MAP } from '../game/catalog';
 import { SoundEngine } from '../game/audio';
 import { GameEngine } from '../game/engine';
+import {
+  applyStaticTranslations,
+  getGfxHintLabel,
+  getGfxTierDescription,
+  getUltimateText,
+  setLang,
+  t,
+} from '../game/i18n';
 import {
   createGraphicsPreset,
   loadSave,
@@ -9,10 +17,10 @@ import {
 } from '../game/storage';
 import type {
   CharacterId,
-  GraphicsPresetId,
   GraphicsQuality,
   GraphicsSettings,
   HudSnapshot,
+  Language,
   MetaUpgradeId,
   RunSummary,
   SaveData,
@@ -33,6 +41,7 @@ type ActiveModal = 'none' | 'title' | 'start' | 'loading' | 'tutorial' | 'levelu
 
 export function mountApp(root: HTMLElement): () => void {
   const save: SaveData = loadSave();
+  setLang(save.language);
   const sound = new SoundEngine();
   sound.setMusicVolume(save.musicVolume);
   sound.setSfxVolume(save.sfxVolume);
@@ -262,7 +271,7 @@ export function mountApp(root: HTMLElement): () => void {
       engine.setGodMode(true);
       studioView.syncGodButton(true);
       studioView.toggle(true, lastHudSnap);
-      showToast('CAMPO DE PRUEBAS · MODO INVENCIBLE');
+      showToast(t('toast_studio'));
     },
     onToggleMute: () => toggleMute(),
     onTabClick: () => {
@@ -403,8 +412,8 @@ export function mountApp(root: HTMLElement): () => void {
   function syncFullscreenButtons(): void {
     const active = isFullscreenActive() || isStandalonePwa();
     const iconName = active ? 'fullscreen_exit' : 'fullscreen';
-    const label = active ? 'Salir de pantalla completa' : 'Pantalla completa';
-    btnTitleFs.innerHTML = `${renderIcon(iconName, 15)} <span>${active ? 'Salir' : 'Pantalla completa'}</span>`;
+    const label = active ? t('fullscreen_exit_label') : t('fullscreen');
+    btnTitleFs.innerHTML = `${renderIcon(iconName, 15)} <span>${active ? t('fullscreen_exit') : t('fullscreen')}</span>`;
     btnStartFs.innerHTML = renderIcon(iconName, 15);
     btnHudFs.innerHTML = renderIcon(iconName, 16);
     for (const btn of [btnTitleFs, btnStartFs, btnHudFs]) {
@@ -417,7 +426,7 @@ export function mountApp(root: HTMLElement): () => void {
   async function toggleFullscreen(): Promise<void> {
     sound.playUiClick();
     if (isStandalonePwa() && !isFullscreenActive()) {
-      showToast('Ya estás jugando en modo pantalla completa');
+      showToast(t('toast_fs_already'));
       syncFullscreenButtons();
       return;
     }
@@ -446,11 +455,7 @@ export function mountApp(root: HTMLElement): () => void {
           (Boolean(rootEl.requestFullscreen) && document.fullscreenEnabled !== false) ||
           (Boolean(rootEl.webkitRequestFullscreen) && doc.webkitFullscreenEnabled !== false);
         if (!canFs || isIos) {
-          showToast(
-            isIos || isCoarse
-              ? 'En iOS/Safari: tocá Compartir → «Agregar a inicio» para pantalla completa'
-              : 'Pantalla completa no permitida por este navegador'
-          );
+          showToast(t(isIos || isCoarse ? 'toast_fs_ios' : 'toast_fs_denied'));
           return;
         }
         const fsPromise = rootEl.requestFullscreen
@@ -463,11 +468,7 @@ export function mountApp(root: HTMLElement): () => void {
           new Promise<void>((resolve) => window.setTimeout(resolve, 400)),
         ]);
         if (!isFullscreenActive()) {
-          showToast(
-            isCoarse
-              ? 'Tu navegador bloqueó pantalla completa · Probá «Agregar a inicio»'
-              : 'Tu navegador bloqueó el modo pantalla completa'
-          );
+          showToast(t(isCoarse ? 'toast_fs_blocked_mobile' : 'toast_fs_blocked'));
           return;
         }
         // En móvil, intentar bloquear orientación horizontal automáticamente al entrar en pantalla completa
@@ -477,11 +478,7 @@ export function mountApp(root: HTMLElement): () => void {
         }
       }
     } catch {
-      showToast(
-        isCoarse
-          ? 'Tocá Compartir → «Agregar a inicio» para jugar sin barra del navegador'
-          : 'No se pudo activar pantalla completa en este navegador'
-      );
+      showToast(t(isCoarse ? 'toast_fs_err_mobile' : 'toast_fs_err'));
     } finally {
       syncFullscreenButtons();
     }
@@ -589,18 +586,46 @@ export function mountApp(root: HTMLElement): () => void {
   const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   const hasHardware3D = startView.isHub3DSupported();
 
-  const GFX_HINT_LABELS: Record<GraphicsPresetId, string> = {
-    low: 'Máx. FPS · PBR ligero',
-    medium: 'PBR · Sombras 1K · Bloom suave',
-    high: 'Bloom HDR · Sombras 2K · Bruma',
-    custom: 'Ajuste personalizado',
-  };
+  // Controles sincronizados de Idioma (ES / EN) en Hub Ajustes y Pausa
+  const langButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-lang]'));
 
-  const GFX_TIER_DESCRIPTIONS: Record<GraphicsQuality, string> = {
-    low: 'Nivel base ligero: ruido procedural básico, sin mapas de normales ni oclusión de contacto, DPR 1×.',
-    medium: 'Nivel base equilibrado: ruido procedural, mapas PBR (normales y rugosidad) y oclusión de contacto.',
-    high: 'Nivel base cinematográfico: ruido procedural, mapas PBR completos, oclusión de contacto HD y barniz selectivo en vidrios y cristales.',
-  };
+  function syncLanguageUI(): void {
+    langButtons.forEach((btn) => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.lang === save.language));
+    });
+  }
+
+  function applyLanguage(lang: Language): void {
+    save.language = lang;
+    setLang(lang);
+    persistSave(save);
+    applyStaticTranslations(root);
+    syncLanguageUI();
+    syncAllMuteButtons();
+    syncFullscreenButtons();
+    syncGraphicsUI();
+    startView.render(save);
+    studioView.syncGodButton(engine.isGodMode());
+    if (studioView.isOpen()) {
+      studioView.renderWeapons(lastHudSnap);
+    }
+    if (activeModal === 'pause') {
+      pauseView.refreshContent(selectedChar ?? 'vaelen', lastHudSnap);
+    }
+    if (lastHudSnap) {
+      hudView.update(lastHudSnap);
+    }
+  }
+
+  langButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const next = btn.dataset.lang as Language | undefined;
+      if ((next !== 'es' && next !== 'en') || next === save.language) return;
+      sound.unlock();
+      sound.playUiClick();
+      applyLanguage(next);
+    });
+  });
 
   function applyGraphicsSettings(): void {
     const s: GraphicsSettings = save.graphicsSettings;
@@ -627,13 +652,13 @@ export function mountApp(root: HTMLElement): () => void {
       btn.disabled = !hasHardware3D;
     });
     gfxHints.forEach((el) => {
-      el.textContent = GFX_HINT_LABELS[s.preset];
+      el.textContent = getGfxHintLabel(s.preset);
     });
     gfxCustomBadges.forEach((el) => {
       el.hidden = !isCustom;
     });
     if (gfxTierSummary) {
-      gfxTierSummary.textContent = GFX_TIER_DESCRIPTIONS[s.baseTier];
+      gfxTierSummary.textContent = getGfxTierDescription(s.baseTier);
     }
     if (gfxResetBtn) {
       gfxResetBtn.hidden = !isCustom || !hasHardware3D;
@@ -641,8 +666,8 @@ export function mountApp(root: HTMLElement): () => void {
     if (gfxTier0Notice) {
       gfxTier0Notice.hidden = hasHardware3D;
     }
-    if (gfxBlurDesc && isReducedMotion) {
-      gfxBlurDesc.textContent = 'Bloqueado automáticamente por tu preferencia del sistema de reducir movimiento.';
+    if (gfxBlurDesc) {
+      gfxBlurDesc.textContent = isReducedMotion ? t('gfx_blur_locked') : t('gfx_blur_desc');
     }
 
     gfxToggleButtons.forEach((btn) => {
@@ -736,9 +761,9 @@ export function mountApp(root: HTMLElement): () => void {
     syncAllMuteButtons();
 
     const heroDef = CHARACTER_MAP[heroId];
-    const ultDef = ULTIMATE_NAMES[heroId];
+    const ultDef = getUltimateText(heroId);
     loadingHeroTag.textContent = `${heroDef.name} · ${ultDef?.name ?? 'Perihelio'}`;
-    loadingStatus.textContent = 'Consagrando la Catedral...';
+    loadingStatus.textContent = t('load_status_init');
     loadingProgressFill.style.transform = 'scaleX(0.28)';
     loadingScreen.dataset.ready = 'false';
     loadingScreen.dataset.open = 'true';
@@ -768,9 +793,7 @@ export function mountApp(root: HTMLElement): () => void {
     void Promise.all([engine.waitForRendererReady(), minDelay]).then(() => {
       if (token !== loadingRunToken) return;
       loadingProgressFill.style.transform = 'scaleX(1)';
-      loadingStatus.textContent = isCoarse
-        ? '✦ Tocar la pantalla para continuar ✦'
-        : '✦ Hacer clic o pulsar una tecla para continuar ✦';
+      loadingStatus.textContent = t(isCoarse ? 'load_status_ready_touch' : 'load_status_ready_pc');
       loadingScreen.dataset.ready = 'true';
       loadingFinishHandler = enterCombat;
     });
@@ -936,6 +959,8 @@ export function mountApp(root: HTMLElement): () => void {
   window.addEventListener('keydown', onFirstUserGesture, true);
   window.addEventListener('click', onFirstUserGesture, true);
 
+  applyStaticTranslations(root);
+  syncLanguageUI();
   syncAllMuteButtons();
   syncFullscreenButtons();
   syncVolumeUI();

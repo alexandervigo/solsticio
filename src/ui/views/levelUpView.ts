@@ -1,3 +1,4 @@
+import { t } from '../../game/i18n';
 import type { CharacterId, UpgradeChoice } from '../../game/types';
 import { renderIcon } from '../icons';
 
@@ -146,9 +147,8 @@ export class LevelUpView {
     this.choices = choices.slice();
     this.isOpen = true;
     this.screenEl.dataset.char = charId;
-    this.titleEl.textContent = reason === 'chest' ? 'Botín del Campeón' : 'Subida de Nivel';
-    this.badgeEl.textContent =
-      reason === 'chest' ? '✦ Cofre de Reliquia · +35 Vitalidad ✦' : '✦ Elige una mejora ✦';
+    this.titleEl.textContent = t(reason === 'chest' ? 'levelup_title_chest' : 'levelup_title');
+    this.badgeEl.textContent = t(reason === 'chest' ? 'levelup_badge_chest' : 'levelup_badge');
 
     this.gridEl.innerHTML = '';
     this.choices.forEach((choice, idx) => {
@@ -173,18 +173,18 @@ export class LevelUpView {
 
       let levelPlaqueText = choice.badge;
       if (choice.kind === 'evolution') {
-        levelPlaqueText = '★ EVOLUCIÓN ★';
+        levelPlaqueText = t('card_evolution');
       } else if (choice.kind === 'weapon' || choice.kind === 'passive') {
-        const typeTag = choice.kind === 'weapon' ? 'ARMA' : 'BUFF';
+        const typeTag = t(choice.kind === 'weapon' ? 'card_weapon_tag' : 'card_buff_tag');
         const cur = choice.currentLevel ?? 0;
         const next = choice.nextLevel ?? 1;
         const max = choice.maxLevel ?? 5;
         if (cur === 0) {
-          levelPlaqueText = `${typeTag} · NV 1/${max}`;
+          levelPlaqueText = t('card_lvl_new', { tag: typeTag, max });
         } else if (next >= max) {
-          levelPlaqueText = `${typeTag} · NV ${cur} → ${next}/${max} ★`;
+          levelPlaqueText = t('card_lvl_max', { tag: typeTag, cur, next, max });
         } else {
-          levelPlaqueText = `${typeTag} · NV ${cur} → ${next}/${max}`;
+          levelPlaqueText = t('card_lvl_up', { tag: typeTag, cur, next, max });
         }
       }
 

@@ -1479,48 +1479,39 @@ export class SoundEngine {
     src.start(startTime, Math.random() * 0.8, duration + 0.03);
   }
 
-  /** Transición ceremonial Portada -> Mesa 3D (portones de piedra + campana de bronce) */
+  /** Transición Portada -> Mesa 3D: mapa de pergamino grueso foldeándose / desplegándose sobre madera */
   public playGateOpen(): void {
     if (this.muted || !this.ctx || !this.dryBus || !this.reverbBus || this.ctx.state !== 'running') return;
     if (!this.canPlay('gate_open', 260)) return;
     const t = this.ctx.currentTime;
 
-    // Retumbo grave de portones abriéndose
-    const sub = this.ctx.createOscillator();
-    const subG = this.ctx.createGain();
-    sub.type = 'triangle';
-    sub.frequency.setValueAtTime(92, t);
-    sub.frequency.exponentialRampToValueAtTime(48, t + 0.56);
-    subG.gain.setValueAtTime(0.0005, t);
-    subG.gain.linearRampToValueAtTime(0.18, t + 0.05);
-    subG.gain.exponentialRampToValueAtTime(0.0005, t + 0.6);
-    sub.connect(subG);
-    subG.connect(this.dryBus);
-    subG.connect(this.reverbBus);
-    sub.start(t);
-    sub.stop(t + 0.62);
+    // 1. Levantamiento inicial y primer pliegue del mapa de pergamino
+    this.noiseBurst(t, 0.115, 'bandpass', 1150, 3250, 1.4, 0.36, false);
+    // Crujidos secos de los dobleces del papel al abrirse
+    this.noiseBurst(t + 0.038, 0.022, 'highpass', 3600, 1900, 1.8, 0.26, false);
+    this.noiseBurst(t + 0.078, 0.026, 'bandpass', 4100, 2100, 2.2, 0.22, false);
 
-    // Rozamiento de piedra / aire pasando por la catedral
-    this.noiseBurst(t, 0.48, 'lowpass', 520, 170, 1.1, 0.15, true);
+    // 2. Despliegue principal de la hoja ancha del mapa
+    this.noiseBurst(t + 0.11, 0.185, 'bandpass', 2850, 880, 1.25, 0.4, true);
+    this.noiseBurst(t + 0.165, 0.03, 'highpass', 3200, 1750, 1.9, 0.22, false);
 
-    // Quinta litúrgica en bronce (D4 + A4) resonando en reverb
-    for (const [freq, vol, delay] of [
-      [293.66, 0.075, 0.04],
-      [440.0, 0.052, 0.09],
-    ] as const) {
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, t + delay);
-      g.gain.setValueAtTime(0.0005, t + delay);
-      g.gain.linearRampToValueAtTime(vol, t + delay + 0.03);
-      g.gain.exponentialRampToValueAtTime(0.0005, t + delay + 0.72);
-      osc.connect(g);
-      g.connect(this.reverbBus);
-      g.connect(this.dryBus);
-      osc.start(t + delay);
-      osc.stop(t + delay + 0.75);
-    }
+    // 3. Segundo doblez extendiéndose y alisado sobre la mesa de roble
+    this.noiseBurst(t + 0.27, 0.165, 'bandpass', 2150, 740, 1.5, 0.32, true);
+    this.noiseBurst(t + 0.365, 0.095, 'bandpass', 1500, 620, 1.8, 0.19, false);
+
+    // Asentamiento orgánico y breve del pergamino sobre la madera
+    const thump = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    thump.type = 'sine';
+    thump.frequency.setValueAtTime(142, t + 0.33);
+    thump.frequency.exponentialRampToValueAtTime(64, t + 0.405);
+    g.gain.setValueAtTime(0.0005, t + 0.33);
+    g.gain.linearRampToValueAtTime(0.095, t + 0.342);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + 0.415);
+    thump.connect(g);
+    g.connect(this.dryBus);
+    thump.start(t + 0.33);
+    thump.stop(t + 0.425);
   }
 
   /** Foldeo / paso de hoja de pergamino al cambiar de sección en el Hub */
@@ -1549,28 +1540,57 @@ export class SoundEngine {
     thump.stop(t + 0.18);
   }
 
-  /** Sonido progresivo/regresivo sutil al deslizar las barras de volumen */
+  /** Sonido progresivo/regresivo nítido tipo "tic" mecánico al deslizar las barras de volumen */
   public playSliderTick(normValue: number, direction: 1 | -1): void {
     if (this.muted || !this.ctx || !this.dryBus || this.ctx.state !== 'running') return;
-    if (!this.canPlay('slider_tick', 42)) return;
+    if (!this.canPlay('slider_tick', 32)) return;
     const t = this.ctx.currentTime;
     const clamped = Math.max(0, Math.min(1, normValue));
-    const baseFreq = 245 * Math.pow(2.9, clamped); // ~245 Hz -> ~710 Hz progresivo
-    const endFreq = direction > 0 ? baseFreq * 1.055 : baseFreq * 0.945;
+    const baseFreq = 380 * Math.pow(2.55, clamped); // ~380 Hz -> ~969 Hz progresivo/regresivo
+    const clickFreq = 2400 + clamped * 3000; // 2.4 kHz -> 5.4 kHz
 
+    // 1. Transiente percusivo seco ("tic")
+    this.noiseBurst(
+      t,
+      0.013,
+      'bandpass',
+      clickFreq,
+      direction > 0 ? clickFreq * 1.15 : clickFreq * 0.78,
+      2.6,
+      direction > 0 ? 0.4 : 0.32,
+      false
+    );
+
+    // 2. Cuerpo tonal corto y marcado que sube o baja según la dirección
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
-    osc.type = direction > 0 ? 'triangle' : 'sine';
-    osc.frequency.setValueAtTime(baseFreq, t);
-    osc.frequency.exponentialRampToValueAtTime(Math.max(120, endFreq), t + 0.055);
-    const peak = direction > 0 ? 0.058 : 0.046;
+    osc.type = 'triangle';
+    const startF = direction > 0 ? baseFreq * 0.92 : baseFreq * 1.08;
+    const endF = direction > 0 ? baseFreq * 1.18 : Math.max(180, baseFreq * 0.78);
+    osc.frequency.setValueAtTime(startF, t);
+    osc.frequency.exponentialRampToValueAtTime(endF, t + 0.026);
+    const peak = direction > 0 ? 0.34 : 0.27;
     g.gain.setValueAtTime(0.0005, t);
-    g.gain.linearRampToValueAtTime(peak, t + 0.008);
-    g.gain.exponentialRampToValueAtTime(0.0005, t + 0.062);
+    g.gain.linearRampToValueAtTime(peak, t + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + 0.032);
     osc.connect(g);
     g.connect(this.dryBus);
     osc.start(t);
-    osc.stop(t + 0.07);
+    osc.stop(t + 0.038);
+
+    // 3. Armónico agudo breve para que el "tic" corte bien sobre la música
+    const ping = this.ctx.createOscillator();
+    const pg = this.ctx.createGain();
+    ping.type = 'sine';
+    ping.frequency.setValueAtTime(baseFreq * 2.15, t);
+    ping.frequency.exponentialRampToValueAtTime(baseFreq * (direction > 0 ? 2.35 : 1.85), t + 0.018);
+    pg.gain.setValueAtTime(0.0005, t);
+    pg.gain.linearRampToValueAtTime(direction > 0 ? 0.16 : 0.12, t + 0.0018);
+    pg.gain.exponentialRampToValueAtTime(0.0005, t + 0.02);
+    ping.connect(pg);
+    pg.connect(this.dryBus);
+    ping.start(t);
+    ping.stop(t + 0.024);
   }
 
   /** Interruptor progresivo/regresivo sutil para las 6 preferencias visuales */

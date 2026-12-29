@@ -5,6 +5,7 @@ import type {
   GraphicsPresetId,
   GraphicsQuality,
   GraphicsSettings,
+  Language,
   MetaUpgradeId,
   SaveData,
 } from './types';
@@ -84,6 +85,7 @@ const DEFAULT_SAVE: SaveData = {
   graphicsQuality: 'high',
   graphicsSettings: createGraphicsPreset('high'),
   tutorialSeen: false,
+  language: 'es',
 };
 
 /** Primera visita: elige calidad gráfica según el dispositivo (celulares modestos arrancan en 'low'). */
@@ -130,6 +132,7 @@ export function loadSave(): SaveData {
       graphicsQuality: graphicsSettings.baseTier,
       graphicsSettings,
       tutorialSeen: Boolean(parsed.tutorialSeen),
+      language: parseLanguage(parsed.language),
     };
   } catch {
     return structuredClone(DEFAULT_SAVE);
@@ -153,6 +156,10 @@ function clampFloat(val: unknown, min: number, max: number, fallback: number): n
   const n = typeof val === 'number' ? val : Number(val);
   if (!Number.isFinite(n)) return fallback;
   return Math.max(min, Math.min(max, n));
+}
+
+function parseLanguage(val: unknown): Language {
+  return val === 'en' ? 'en' : 'es';
 }
 
 function parseGraphicsQuality(val: unknown): GraphicsQuality {

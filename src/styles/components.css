@@ -4860,6 +4860,10 @@ body {
   gap: 5px;
 }
 
+.quality-seg--two {
+  grid-template-columns: repeat(2, 1fr);
+}
+
 .quality-seg__btn {
   padding: 6px 4px;
   background: rgba(16, 17, 23, 0.9);

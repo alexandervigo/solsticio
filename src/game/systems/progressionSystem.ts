@@ -1,6 +1,7 @@
 import type { SoundEngine } from '../audio';
 import { CHARACTER_MAP, PASSIVES, WEAPONS } from '../catalog';
 import type { WorldState } from '../core/worldState';
+import { getPassiveText, getWeaponText, t } from '../i18n';
 import type { PassiveId, UpgradeChoice, WeaponId } from '../types';
 
 export function rollUpgradeChoices(world: WorldState): UpgradeChoice[] {
@@ -15,13 +16,14 @@ export function rollUpgradeChoices(world: WorldState): UpgradeChoice[] {
       !world.evolvedWeapons.has(wId) &&
       (world.passiveLevels.get(def.evolvesWith) ?? 0) >= 1
     ) {
+      const wText = getWeaponText(wId);
       pool.push({
         kind: 'evolution',
         id: wId,
-        title: def.evolvedName ?? def.name,
-        description: def.evolvedDescription ?? def.description,
+        title: wText.evolvedName ?? wText.name,
+        description: wText.evolvedDescription ?? wText.description,
         icon: def.evolvedIcon ?? def.icon,
-        badge: 'EVOLUCIÓN',
+        badge: t('card_evolution'),
         featured: true,
       });
     }
@@ -35,20 +37,21 @@ export function rollUpgradeChoices(world: WorldState): UpgradeChoice[] {
     const cur = world.weaponLevels.get(def.id) ?? 0;
     if (cur >= def.maxLevel) continue;
     if (cur === 0 && world.weaponLevels.size >= maxWeaponSlots) continue;
-    const synPassive = def.evolvesWith ? PASSIVES[def.evolvesWith] : null;
+    const wText = getWeaponText(def.id);
+    const synPassive = def.evolvesWith ? getPassiveText(def.evolvesWith) : null;
     const synActive = def.evolvesWith ? (world.passiveLevels.get(def.evolvesWith) ?? 0) >= 1 : false;
     pool.push({
       kind: 'weapon',
       id: def.id,
-      title: def.name,
-      description: def.description,
+      title: wText.name,
+      description: wText.description,
       icon: def.icon,
-      badge: cur === 0 ? 'NUEVA ARMA' : cur + 1 >= def.maxLevel ? `NV ${cur + 1} (MÁX)` : `NIVEL ${cur + 1}`,
+      badge: cur === 0 ? t('card_weapon_tag') : `LV ${cur + 1}`,
       featured: cur === 0,
       currentLevel: cur,
       nextLevel: cur + 1,
       maxLevel: def.maxLevel,
-      synergyText: synPassive ? `Sinergia: ${synPassive.name}` : undefined,
+      synergyText: synPassive ? synPassive.name : undefined,
       synergyActive: synActive,
     });
   }
@@ -59,6 +62,7 @@ export function rollUpgradeChoices(world: WorldState): UpgradeChoice[] {
     const cur = world.passiveLevels.get(def.id) ?? 0;
     if (cur >= def.maxLevel) continue;
     if (cur === 0 && world.passiveLevels.size >= maxPassiveSlots) continue;
+    const pText = getPassiveText(def.id);
     const matchingWeapon = allowed
       .map((id) => WEAPONS[id])
       .find((w) => w.evolvesWith === def.id);
@@ -66,15 +70,15 @@ export function rollUpgradeChoices(world: WorldState): UpgradeChoice[] {
     pool.push({
       kind: 'passive',
       id: def.id,
-      title: def.name,
-      description: def.description,
+      title: pText.name,
+      description: pText.description,
       icon: def.icon,
-      badge: cur === 0 ? 'RELIQUIA' : cur + 1 >= def.maxLevel ? `NV ${cur + 1} (MÁX)` : `NIVEL ${cur + 1}`,
+      badge: cur === 0 ? t('card_buff_tag') : `LV ${cur + 1}`,
       featured: false,
       currentLevel: cur,
       nextLevel: cur + 1,
       maxLevel: def.maxLevel,
-      synergyText: matchingWeapon ? `Evoluciona: ${matchingWeapon.name}` : undefined,
+      synergyText: matchingWeapon ? getWeaponText(matchingWeapon.id).name : undefined,
       synergyActive: synActive,
     });
   }
@@ -101,10 +105,10 @@ export function rollUpgradeChoices(world: WorldState): UpgradeChoice[] {
     picked.push({
       kind: 'heal',
       id: `heal_${picked.length}`,
-      title: 'Elixir de Ceniza',
-      description: 'Restaura 40% de tu vitalidad máxima y concede +25 de oro.',
+      title: t('choice_heal_title'),
+      description: t('choice_heal_desc'),
       icon: 'heal',
-      badge: 'OFRENDA',
+      badge: t('choice_heal_badge'),
       featured: picked.length === 0,
     });
   }
@@ -121,8 +125,8 @@ export function applyUpgradeChoice(
     const wId = choice.id as WeaponId;
     world.evolvedWeapons.add(wId);
     hooks.sound.playPickupSpecial();
-    const def = WEAPONS[wId];
-    hooks.onToast(`EVOLUCIÓN: ${def?.evolvedName ?? def?.name ?? choice.title}`);
+    const wText = getWeaponText(wId);
+    hooks.onToast(t('toast_evo', { name: wText.evolvedName ?? wText.name ?? choice.title }));
   } else if (choice.kind === 'weapon') {
     const wId = choice.id as WeaponId;
     const prev = world.weaponLevels.get(wId) ?? 0;
@@ -131,7 +135,7 @@ export function applyUpgradeChoice(
     if (prev === 0) world.weaponTimers.set(wId, 0.2);
     const def = WEAPONS[wId];
     if (def && next >= def.maxLevel) {
-      hooks.onToast(`★ ${def.name.toUpperCase()} AL NIVEL MÁXIMO ★`);
+      hooks.onToast(t('toast_max', { name: getWeaponText(wId).name.toUpperCase() }));
     }
   } else if (choice.kind === 'passive') {
     const pId = choice.id as PassiveId;
@@ -144,7 +148,7 @@ export function applyUpgradeChoice(
     }
     const def = PASSIVES[pId];
     if (def && next >= def.maxLevel) {
-      hooks.onToast(`★ ${def.name.toUpperCase()} AL NIVEL MÁXIMO ★`);
+      hooks.onToast(t('toast_max', { name: getPassiveText(pId).name.toUpperCase() }));
     }
   } else if (choice.kind === 'heal') {
     world.player.hp = Math.min(world.player.maxHp, world.player.hp + Math.round(world.player.maxHp * 0.4));

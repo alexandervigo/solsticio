@@ -1,3 +1,4 @@
+import { t } from '../../game/i18n';
 import { renderIcon } from '../icons';
 
 export interface TitleViewCallbacks {
@@ -68,7 +69,7 @@ export class TitleView {
   }
 
   public syncMuteButton(muted: boolean): void {
-    this.btnMute.innerHTML = `${renderIcon(muted ? 'sound_off' : 'sound_on', 14)} <span>${muted ? 'Silencio' : 'Sonido'}</span>`;
+    this.btnMute.innerHTML = `${renderIcon(muted ? 'sound_off' : 'sound_on', 14)} <span>${t(muted ? 'sound_off' : 'sound_on')}</span>`;
   }
 
   public setVisible(visible: boolean): void {

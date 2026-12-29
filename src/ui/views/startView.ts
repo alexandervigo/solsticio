@@ -1,8 +1,8 @@
 import { CHARACTER_MAP, CHARACTERS, META_UPGRADES, WEAPONS, getMetaCost } from '../../game/catalog';
+import { getGfxPinLabel, getHeroTitle, getMetaText, getWeaponText, t } from '../../game/i18n';
 import { HubTable3D, type HubTableZone } from '../../game/hubTable3d';
 import type {
   CharacterId,
-  GraphicsPresetId,
   GraphicsSettings,
   MetaUpgradeId,
   SaveData,
@@ -28,13 +28,6 @@ const SLASH_COLORS: Record<CharacterId, string> = {
   kael: 'rgba(142, 27, 32, 0.48)',
   tsuki: 'rgba(130, 144, 174, 0.38)',
   jayce: 'rgba(65, 134, 214, 0.44)',
-};
-
-const GFX_LABELS: Record<GraphicsPresetId, string> = {
-  low: 'Gráficos Bajos',
-  medium: 'Gráficos Medios',
-  high: 'Gráficos Altos',
-  custom: 'Gráficos Personalizados',
 };
 
 export class StartView {
@@ -360,26 +353,29 @@ export class StartView {
     this.screenEl.dataset.hasHero = hasHero ? 'true' : 'false';
     this.hubTable3d?.setHeroAccent(selected);
     this.btnPlay.disabled = !hasHero;
-    this.btnPlay.textContent = '✦ Comenzar Expedición ✦';
+    this.btnPlay.textContent = t('btn_play');
 
     if (hasHero) {
       const hero = CHARACTER_MAP[selected];
       this.disclaimerEl.dataset.state = 'ready';
-      this.disclaimerEl.innerHTML = `Arquetipo activo: <strong>${hero.name}</strong> · ${hero.title}`;
-      this.pinHeroSub.textContent = `${hero.name} · Cambiar`;
+      this.disclaimerEl.innerHTML = t('disclaimer_ready', {
+        name: hero.name,
+        title: getHeroTitle(selected),
+      });
+      this.pinHeroSub.textContent = t('pin_expedition_sub_selected', { name: hero.name });
     } else {
       this.disclaimerEl.dataset.state = 'warning';
-      this.disclaimerEl.textContent = '⚠ Primero debés elegir un personaje';
-      this.pinHeroSub.textContent = 'Elegir portador';
+      this.disclaimerEl.textContent = t('disclaimer_warning');
+      this.pinHeroSub.textContent = t('pin_expedition_sub_empty');
     }
   }
 
   public syncTableSummaries(save: SaveData): void {
     const totalRanks = META_UPGRADES.reduce((acc, m) => acc + save.metaLevels[m.id], 0);
     const maxRanks = META_UPGRADES.reduce((acc, m) => acc + m.maxLevel, 0);
-    this.pinSanctuarySub.textContent = `${totalRanks}/${maxRanks} rangos`;
+    this.pinSanctuarySub.textContent = t('pin_sanctuary_sub', { ranks: totalRanks, max: maxRanks });
     const presetKey = save.graphicsSettings?.preset ?? save.graphicsQuality;
-    this.pinSettingsSub.textContent = save.muted ? 'Audio silenciado' : GFX_LABELS[presetKey];
+    this.pinSettingsSub.textContent = save.muted ? t('pin_settings_muted') : getGfxPinLabel(presetKey);
   }
 
   public syncGraphicsSettings(settings: GraphicsSettings): void {
@@ -391,7 +387,7 @@ export class StartView {
   }
 
   public syncMuteButton(muted: boolean): void {
-    this.btnMute.innerHTML = `${renderIcon(muted ? 'sound_off' : 'sound_on', 14)} <span>${muted ? 'Audio silenciado · Activar' : 'Audio activo · Silenciar'}</span>`;
+    this.btnMute.innerHTML = `${renderIcon(muted ? 'sound_off' : 'sound_on', 14)} <span>${t(muted ? 'settings_audio_muted' : 'settings_audio_active')}</span>`;
   }
 
   public setTab(tab: HubTab, animate = false): void {
@@ -462,23 +458,23 @@ export class StartView {
 
     this.recordsEl.innerHTML = `
       <div class="record-kpi">
-        <span class="record-kpi__label">Tiempo</span>
+        <span class="record-kpi__label">${t('stat_time')}</span>
         <strong class="record-kpi__value">${formatTime(save.bestTime)}</strong>
       </div>
       <div class="record-kpi">
-        <span class="record-kpi__label">Bajas</span>
+        <span class="record-kpi__label">${t('stat_kills')}</span>
         <strong class="record-kpi__value">${save.bestKills}</strong>
       </div>
       <div class="record-kpi">
-        <span class="record-kpi__label">Victorias</span>
+        <span class="record-kpi__label">${t('stat_victories')}</span>
         <strong class="record-kpi__value">${save.victories}</strong>
       </div>
       <div class="record-kpi">
-        <span class="record-kpi__label">Oro</span>
+        <span class="record-kpi__label">${t('stat_gold')}</span>
         <strong class="record-kpi__value record-kpi__value--accent">${save.gold}</strong>
       </div>
     `;
-    this.goldPillEl.innerHTML = `${renderIcon('coin', 15)} <span>${save.gold} Oro</span>`;
+    this.goldPillEl.innerHTML = `${renderIcon('coin', 15)} <span>${t('sanctuary_gold_pill', { gold: save.gold })}</span>`;
     this.hubGoldPillEl.innerHTML = `${renderIcon('coin', 14)} <span>${save.gold}</span>`;
 
     const selectedChar = this.callbacks.getSelectedChar();
@@ -494,6 +490,7 @@ export class StartView {
     this.carouselDotsEl.innerHTML = '';
     CHARACTERS.forEach((c, idx) => {
       const startW = WEAPONS[c.startWeapon];
+      const startWText = getWeaponText(c.startWeapon);
       const isSelected = selectedChar === c.id;
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -504,15 +501,15 @@ export class StartView {
       btn.setAttribute('aria-pressed', String(isSelected));
       btn.innerHTML = `
         <span class="archetype-col__numeral">${ROMAN[idx + 1]}</span>
-        <span class="archetype-col__badge" aria-hidden="true">Elegido</span>
+        <span class="archetype-col__badge" aria-hidden="true">${t('archetype_chosen')}</span>
         <span class="archetype-col__halo" aria-hidden="true"></span>
         <img class="archetype-col__art" src="/portraits/${c.id}.webp" alt="${c.name}" width="640" height="820" decoding="async" draggable="false" />
         <div class="archetype-col__scrim">
           <h2 class="archetype-col__name">${c.name}</h2>
-          <p class="archetype-col__title">${c.title}</p>
+          <p class="archetype-col__title">${getHeroTitle(c.id)}</p>
           <span class="archetype-col__weapon">
             ${renderIcon(startW.icon, 14)}
-            <span>${startW.name}</span>
+            <span>${startWText.name}</span>
           </span>
         </div>
       `;
@@ -556,6 +553,7 @@ export class StartView {
 
     this.metaGridEl.innerHTML = '';
     for (const m of META_UPGRADES) {
+      const mText = getMetaText(m.id);
       const lvl = save.metaLevels[m.id];
       const maxed = lvl >= m.maxLevel;
       const cost = getMetaCost(m, lvl);
@@ -571,14 +569,14 @@ export class StartView {
         <span class="ledger-row__icon" aria-hidden="true">${renderIcon(m.icon, 18)}</span>
         <div class="ledger-row__body">
           <div class="ledger-row__head">
-            <span class="ledger-row__title">${m.name}</span>
+            <span class="ledger-row__title">${mText.name}</span>
             <span class="ledger-row__lvl tabular">${lvl}/${m.maxLevel}</span>
             <span class="ledger-pips" aria-hidden="true">${pips}</span>
           </div>
-          <div class="ledger-row__desc">${m.description}</div>
+          <div class="ledger-row__desc">${mText.description}</div>
         </div>
         <button type="button" class="ledger-row__btn tabular" data-meta="${m.id}" ${!canBuy ? 'disabled' : ''}>
-          ${maxed ? 'MÁX' : `${renderIcon('coin', 13)} <span>${cost}</span>`}
+          ${maxed ? t('meta_max') : `${renderIcon('coin', 13)} <span>${cost}</span>`}
         </button>
       `;
       const buyBtn = row.querySelector<HTMLButtonElement>('button')!;
@@ -593,7 +591,7 @@ export class StartView {
   public updateSanctuaryPreview(save: SaveData): void {
     const selected = this.callbacks.getSelectedChar();
     if (!selected) {
-      this.previewEl.textContent = 'Bendiciones permanentes para todos los arquetipos';
+      this.previewEl.textContent = t('sanctuary_preview_empty');
       return;
     }
     const c = CHARACTER_MAP[selected];
@@ -601,7 +599,13 @@ export class StartView {
     const dmgPct = Math.round((c.stats.damageMult - 1 + save.metaLevels.might * 0.08) * 100);
     const spd = Math.round(c.stats.speed * (1 + save.metaLevels.swiftness * 0.06));
     const goldPct = save.metaLevels.greed * 20;
-    this.previewEl.textContent = `${c.name}: HP ${hp} · Daño ${dmgPct >= 0 ? '+' : ''}${dmgPct}% · Vel ${spd} · Oro +${goldPct}%`;
+    this.previewEl.textContent = t('sanctuary_preview_hero', {
+      name: c.name,
+      hp,
+      dmg: `${dmgPct >= 0 ? '+' : ''}${dmgPct}%`,
+      spd,
+      gold: goldPct,
+    });
   }
 
   public dispose(): void {

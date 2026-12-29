@@ -1,4 +1,5 @@
 import { CHARACTER_MAP, WEAPONS, getHeroSkins, getSkinDef } from '../../game/catalog';
+import { getWeaponText, t } from '../../game/i18n';
 import type { EnemyKind } from '../../game/core/entities';
 import type { CharacterId, HudSnapshot, WeaponId } from '../../game/types';
 
@@ -89,7 +90,7 @@ export class StudioDrawerView {
   }
 
   public syncGodButton(enabled: boolean): void {
-    this.btnGod.textContent = enabled ? 'Invencible: ON' : 'Invencible: OFF';
+    this.btnGod.textContent = t(enabled ? 'studio_god_on' : 'studio_god_off');
     this.btnGod.classList.toggle('studio-chip--active', enabled);
   }
 
@@ -98,7 +99,7 @@ export class StudioDrawerView {
     const char = CHARACTER_MAP[charId];
     const skins = getHeroSkins(charId);
     const activeSkin = getSkinDef(charId, this.callbacks.getSelectedSkin(charId));
-    this.skinsLabel.textContent = `Skins de ${char.name}`;
+    this.skinsLabel.textContent = t('studio_skins_lbl', { name: char.name });
     this.skinsGrid.innerHTML = '';
 
     for (const s of skins) {
@@ -119,11 +120,11 @@ export class StudioDrawerView {
   public renderWeapons(snap: HudSnapshot | null): void {
     this.renderSkins();
     const char = CHARACTER_MAP[this.callbacks.getSelectedChar()];
-    this.weaponsLabel.textContent = `Habilidades de ${char.name}`;
+    this.weaponsLabel.textContent = t('studio_weapons_lbl', { name: char.name });
     this.weaponsGrid.innerHTML = '';
 
     for (const wId of char.allowedWeapons) {
-      const def = WEAPONS[wId];
+      const def = getWeaponText(wId);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'studio-chip';
@@ -134,12 +135,13 @@ export class StudioDrawerView {
     }
 
     const startDef = WEAPONS[char.startWeapon];
+    const startText = getWeaponText(char.startWeapon);
     if (startDef.evolvedName) {
       const evoBtn = document.createElement('button');
       evoBtn.type = 'button';
       evoBtn.className = 'studio-chip';
       evoBtn.dataset.dbgEvo = char.startWeapon;
-      evoBtn.textContent = `${startDef.evolvedName} ★`;
+      evoBtn.textContent = `${startText.evolvedName ?? startDef.evolvedName} ★`;
       evoBtn.addEventListener('click', () => this.callbacks.onToggleWeapon(char.startWeapon, true));
       this.weaponsGrid.appendChild(evoBtn);
     }

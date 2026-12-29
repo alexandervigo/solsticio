@@ -1,4 +1,5 @@
 import { CHARACTER_MAP } from '../../game/catalog';
+import { t } from '../../game/i18n';
 import type { CharacterId } from '../../game/types';
 
 export class TutorialView {
@@ -25,7 +26,7 @@ export class TutorialView {
     }
     const hero = CHARACTER_MAP[charId];
     this.screenEl.dataset.char = charId;
-    this.eyebrowEl.textContent = `✦ Primera Vigilia · ${hero.name} ✦`;
+    this.eyebrowEl.textContent = t('tut_eyebrow', { name: hero.name });
     this.isOpen = true;
     this.screenEl.dataset.open = 'false';
 

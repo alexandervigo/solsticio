@@ -1,5 +1,6 @@
 import type { RitualPillarColor } from '../core/entities';
 import type { WorldState } from '../core/worldState';
+import { BOSS_INTRO_TEXTS_EN, isEn, t } from '../i18n';
 import { spawnParticles, triggerShake, type CombatContext } from './combatSystem';
 import { spawnEnemy } from './waveDirector';
 
@@ -95,7 +96,7 @@ export function spawnRitualPillars(
 
   combat.sound.playBossHorn();
   triggerShake(world, 0.28, 6);
-  hooks.onToast('✦ ENCIENDE LOS 3 PILARES (VERDE · MORADO · ROJO) PARA ABRIR EL PORTAL ✦');
+  hooks.onToast(t('toast_ritual'));
 }
 
 /** Invoca el Portal Místico Prendido Fuego ya abierto (con los 3 pilares encendidos) para pruebas rápidas. */
@@ -147,7 +148,7 @@ export function spawnOpenBossPortal(
     color: '#FF6B1A',
   });
   spawnParticles(world, cx, cy, '#FF6B1A', 26);
-  hooks.onToast('✦ PORTAL EN LLAMAS ABIERTO — CRUZA PARA ENFRENTAR AL JEFE ✦');
+  hooks.onToast(t('toast_portal'));
 }
 
 /** Transiciona a la Zona del Jefe Final, inicia boss1.mp3 y lanza la intro cinemática multi-ángulo. */
@@ -228,7 +229,7 @@ export function enterBossZone(
     playerY: p.y,
   };
 
-  hooks.onBossIntroStart?.('ARCONTE DEL SOLSTICIO', 'Soberano del Último Eclipse');
+  hooks.onBossIntroStart?.(t('boss_name'), t('boss_title'));
   hooks.onBossIntroDialogue?.(null);
 }
 
@@ -370,8 +371,10 @@ export function stepBossIntro(
   }
 
   // Subtítulo activo sincronizado con la voz
-  const cue = BOSS_INTRO_CUES.find((c) => el >= c.start && el <= c.end);
-  hooks.onBossIntroDialogue?.(cue ? cue.text : null);
+  const cueIdx = BOSS_INTRO_CUES.findIndex((c) => el >= c.start && el <= c.end);
+  const cueText =
+    cueIdx >= 0 ? (isEn() ? (BOSS_INTRO_TEXTS_EN[cueIdx] ?? BOSS_INTRO_CUES[cueIdx].text) : BOSS_INTRO_CUES[cueIdx].text) : null;
+  hooks.onBossIntroDialogue?.(cueText);
 
   // Brasas atmosféricas sutiles alrededor del Arconte
   if (Math.random() < dt * 10) {

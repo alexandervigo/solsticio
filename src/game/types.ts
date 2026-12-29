@@ -84,6 +84,7 @@ export type MetaUpgradeId = 'vitality' | 'might' | 'swiftness' | 'greed';
 export type PerformanceTier = 0 | 1 | 2;
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 export type GraphicsPresetId = GraphicsQuality | 'custom';
+export type Language = 'es' | 'en';
 
 export interface GraphicsSettings {
   preset: GraphicsPresetId;
@@ -181,6 +182,7 @@ export interface SaveData {
   graphicsQuality: GraphicsQuality;
   graphicsSettings: GraphicsSettings;
   tutorialSeen: boolean;
+  language: Language;
 }
 
 export interface HudSnapshot {

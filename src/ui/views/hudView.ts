@@ -1,4 +1,4 @@
-import { PASSIVES, WEAPONS } from '../../game/catalog';
+import { getLang, getPassiveText, getWeaponText, t } from '../../game/i18n';
 import type { CharacterId, HudSnapshot } from '../../game/types';
 import { formatTime, ROMAN } from '../format';
 import { renderGothicHeart, renderIcon, type HeartFillState } from '../icons';
@@ -159,7 +159,7 @@ export class HudView {
     this.xpFill.style.width = `${xpPct}%`;
     this.xpBarRole.setAttribute('aria-valuenow', String(xpPct));
 
-    this.hudLvl.textContent = `NV ${snap.level}`;
+    this.hudLvl.textContent = t('hud_lvl', { lvl: snap.level });
     this.hudKills.textContent = String(snap.kills);
     this.hudGold.textContent = String(snap.gold);
     this.hudTimer.textContent = formatTime(snap.elapsed);
@@ -169,8 +169,8 @@ export class HudView {
       this.btnPendingUpgrade.hidden = false;
       this.pendingUpgradeLabel.textContent =
         snap.pendingUpgrades === 1
-          ? 'Mejora lista (1)'
-          : `Mejoras listas (${snap.pendingUpgrades})`;
+          ? t('hud_upgrade_one')
+          : t('hud_upgrade_many', { count: snap.pendingUpgrades });
     } else {
       this.btnPendingUpgrade.hidden = true;
     }
@@ -190,11 +190,11 @@ export class HudView {
     this.hudUltBtn.classList.toggle('ds-ult-frame--ready', ultReady);
     this.hudUltTouchBtn.hidden = !ultReady;
     this.hudUltBtn.title = ultReady
-      ? `Perihelio al 100% — Pulsa [Q] para activar ${snap.ultName}`
-      : `Perihelio (${snap.ultCharge}%) — Se carga al abatir enemigos`;
+      ? t('hud_ult_title_ready', { name: snap.ultName })
+      : t('hud_ult_title_charging', { pct: snap.ultCharge });
     this.hudUltText.textContent = ultReady
-      ? `✦ PERIHELIO [Q] · LISTA ✦`
-      : `PERIHELIO ${snap.ultCharge}%`;
+      ? t('hud_ult_ready')
+      : t('hud_ult_pct', { pct: snap.ultCharge });
 
     this.updateAltarDisplay(snap);
     this.updatePortalDisplay(snap);
@@ -284,11 +284,12 @@ export class HudView {
 
   private updatePortalDisplay(snap: HudSnapshot): void {
     if (snap.portal && snap.portal.offscreen) {
-      if (snap.portal.kind !== this.lastPortalIndicatorKind) {
-        this.lastPortalIndicatorKind = snap.portal.kind;
+      const kindKey = `${snap.portal.kind}:${getLang()}`;
+      if (kindKey !== this.lastPortalIndicatorKind) {
+        this.lastPortalIndicatorKind = kindKey;
         this.portalIndicator.dataset.kind = snap.portal.kind;
         this.portalIndicatorIcon.innerHTML = renderIcon(snap.portal.kind === 'portal' ? 'portal' : 'eclipse', 16);
-        this.portalIndicatorTag.textContent = snap.portal.kind === 'portal' ? 'PORTAL' : 'PILAR';
+        this.portalIndicatorTag.textContent = t(snap.portal.kind === 'portal' ? 'hud_tag_portal' : 'hud_tag_pillar');
       }
       this.placeEdgeIndicator(this.portalIndicator, this.portalIndicatorArrow, snap.portal.dx, snap.portal.dy);
       this.portalIndicatorDist.textContent = `${snap.portal.dist}m`;
@@ -311,11 +312,12 @@ export class HudView {
     this.bossHpText.textContent = `${Math.ceil(bPct)}%`;
 
     if (snap.boss.offscreen) {
-      if (snap.boss.kind !== this.lastBossIndicatorKind) {
-        this.lastBossIndicatorKind = snap.boss.kind;
+      const bossKey = `${snap.boss.kind}:${getLang()}`;
+      if (bossKey !== this.lastBossIndicatorKind) {
+        this.lastBossIndicatorKind = bossKey;
         this.bossIndicator.dataset.kind = snap.boss.kind;
         this.bossIndicatorIcon.innerHTML = renderIcon(snap.boss.kind === 'miniboss' ? 'miniboss' : 'skull', 16);
-        this.bossIndicatorTag.textContent = snap.boss.kind === 'miniboss' ? 'MINI-JEFE' : 'JEFE';
+        this.bossIndicatorTag.textContent = t(snap.boss.kind === 'miniboss' ? 'hud_tag_miniboss' : 'hud_tag_boss');
       }
       this.placeEdgeIndicator(this.bossIndicator, this.bossIndicatorArrow, snap.boss.dx, snap.boss.dy);
       this.bossIndicatorDist.textContent = `${snap.boss.dist}m`;
@@ -326,6 +328,8 @@ export class HudView {
 
   private updateSlots(snap: HudSnapshot): void {
     const signature =
+      getLang() +
+      '@' +
       snap.weapons.map((w) => `${w.id}:${w.level}:${w.evolved ? 1 : 0}`).join('|') +
       '#' +
       snap.passives.map((p) => `${p.id}:${p.level}`).join('|');
@@ -338,18 +342,19 @@ export class HudView {
       const cdCircumference = 2 * Math.PI * 15; // r=15 en viewBox 36x36 (~94.25)
 
       for (const w of snap.weapons) {
-        const def = WEAPONS[w.id];
+        const def = getWeaponText(w.id);
         const isMaxed = w.evolved || w.level >= w.maxLevel;
         const el = document.createElement('div');
         el.className = `slot ${w.evolved ? 'slot--evolved' : isMaxed ? 'slot--maxed' : ''}`;
         el.tabIndex = 0;
         const statusText = w.evolved
-          ? 'EVOLUCIONADA · NIVEL MÁXIMO'
+          ? t('hud_slot_evolved')
           : isMaxed
-            ? `ARMA · NV ${w.level}/${w.maxLevel} (MÁXIMO)`
-            : `ARMA · NV ${w.level}/${w.maxLevel}`;
+            ? t('hud_slot_weapon_max', { lvl: w.level, max: w.maxLevel })
+            : t('hud_slot_weapon', { lvl: w.level, max: w.maxLevel });
         const desc = w.evolved ? (def.evolvedDescription ?? def.description) : def.description;
-        const badgeText = w.evolved ? '★' : isMaxed ? 'MÁX' : (ROMAN[w.level] ?? String(w.level));
+        const name = w.evolved ? (def.evolvedName ?? def.name) : def.name;
+        const badgeText = w.evolved ? '★' : isMaxed ? t('hud_slot_max_badge') : (ROMAN[w.level] ?? String(w.level));
         el.innerHTML = `
           <svg class="slot__cd-svg" viewBox="0 0 36 36" aria-hidden="true">
             <circle class="slot__cd-track" cx="18" cy="18" r="15" />
@@ -358,7 +363,7 @@ export class HudView {
           ${renderIcon(w.icon, 18)}
           <span class="slot__lvl">${badgeText}</span>
           <div class="slot__tooltip" role="tooltip">
-            <div class="slot__tooltip-title">${w.name}</div>
+            <div class="slot__tooltip-title">${name}</div>
             <div class="slot__tooltip-meta ${isMaxed ? 'slot__tooltip-meta--max' : ''}">${statusText}</div>
             <div class="slot__tooltip-desc">${desc}</div>
           </div>
@@ -368,20 +373,20 @@ export class HudView {
         this.hudSlots.appendChild(el);
       }
       for (const p of snap.passives) {
-        const def = PASSIVES[p.id];
+        const def = getPassiveText(p.id);
         const isMaxed = p.level >= p.maxLevel;
         const el = document.createElement('div');
         el.className = `slot ${isMaxed ? 'slot--maxed' : ''}`;
         el.tabIndex = 0;
         const statusText = isMaxed
-          ? `RELIQUIA · NV ${p.level}/${p.maxLevel} (MÁXIMO)`
-          : `RELIQUIA · NV ${p.level}/${p.maxLevel}`;
-        const badgeText = isMaxed ? 'MÁX' : (ROMAN[p.level] ?? String(p.level));
+          ? t('hud_slot_passive_max', { lvl: p.level, max: p.maxLevel })
+          : t('hud_slot_passive', { lvl: p.level, max: p.maxLevel });
+        const badgeText = isMaxed ? t('hud_slot_max_badge') : (ROMAN[p.level] ?? String(p.level));
         el.innerHTML = `
           ${renderIcon(p.icon, 18)}
           <span class="slot__lvl">${badgeText}</span>
           <div class="slot__tooltip" role="tooltip">
-            <div class="slot__tooltip-title">${p.name}</div>
+            <div class="slot__tooltip-title">${def.name}</div>
             <div class="slot__tooltip-meta ${isMaxed ? 'slot__tooltip-meta--max' : ''}">${statusText}</div>
             <div class="slot__tooltip-desc">${def.description}</div>
           </div>

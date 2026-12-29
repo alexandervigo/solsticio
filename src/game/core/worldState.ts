@@ -214,6 +214,7 @@ const EMPTY_SAVE: SaveData = {
   graphicsQuality: 'high',
   graphicsSettings: createGraphicsPreset('high'),
   tutorialSeen: false,
+  language: 'es',
 };
 
 export function createWorldState(reducedMotion = false): WorldState {

@@ -1,3 +1,4 @@
+import { getLang, t } from '../../game/i18n';
 import type { CharacterId, RunSummary } from '../../game/types';
 import { formatTime } from '../format';
 import { renderIcon } from '../icons';
@@ -41,40 +42,43 @@ export class GameOverView {
     this.screenEl.dataset.outcome = summary.victory ? 'victory' : 'defeat';
     this.portraitEl.src = `/portraits/${selectedChar}.webp`;
 
-    this.eyebrowEl.textContent = summary.victory
-      ? `✦ Eclipse Vencido · ${summary.characterName} ✦`
-      : `✦ Vigilia Extinta · ${summary.characterName} ✦`;
+    this.eyebrowEl.textContent = t(
+      summary.victory ? 'over_eyebrow_win' : 'over_eyebrow_loss',
+      { name: summary.characterName }
+    );
 
     this.titleEl.className = `ceremony-title ${summary.victory ? 'ceremony-title--victory' : 'ceremony-title--defeat'}`;
-    this.titleEl.textContent = summary.victory ? 'Solsticio Extinguido' : 'Ceniza Dispersa';
+    this.titleEl.textContent = t(summary.victory ? 'over_title_win' : 'over_title_loss');
 
-    this.subtitleEl.textContent = summary.isNewRecord
-      ? `Nuevo récord con ${summary.characterName}. El oro reposa ahora en el Santuario.`
-      : `${summary.characterName} ha concluido su vigilia. El oro recolectado aguarda en el Santuario.`;
+    this.subtitleEl.textContent = t(
+      summary.isNewRecord ? 'over_sub_record' : 'over_sub_normal',
+      { name: summary.characterName }
+    );
 
     this.kpisEl.innerHTML = `
       <div class="ceremony-plaque">
-        <span class="ceremony-plaque__label">Tiempo</span>
+        <span class="ceremony-plaque__label">${t('stat_time')}</span>
         <span class="ceremony-plaque__val">${formatTime(summary.elapsed)}</span>
       </div>
       <div class="ceremony-plaque">
-        <span class="ceremony-plaque__label">Bajas</span>
+        <span class="ceremony-plaque__label">${t('stat_kills')}</span>
         <span class="ceremony-plaque__val">${summary.kills}</span>
       </div>
       <div class="ceremony-plaque">
-        <span class="ceremony-plaque__label">Nivel</span>
+        <span class="ceremony-plaque__label">${t('stat_level')}</span>
         <span class="ceremony-plaque__val">${summary.level}</span>
       </div>
       <div class="ceremony-plaque ceremony-plaque--gold">
-        <span class="ceremony-plaque__label">Oro ganado</span>
+        <span class="ceremony-plaque__label">${t('stat_gold_earned')}</span>
         <span class="ceremony-plaque__val">+${summary.goldEarned}</span>
       </div>
     `;
 
     if (summary.damageBreakdown && summary.damageBreakdown.length > 0) {
+      const locale = getLang() === 'en' ? 'en-US' : 'es-AR';
       this.breakdownEl.hidden = false;
       this.breakdownEl.innerHTML = `
-        <div class="damage-breakdown__title">✦ Registro de Daño por Arma ✦</div>
+        <div class="damage-breakdown__title">${t('over_damage_title')}</div>
         <div class="damage-breakdown__list">
           ${summary.damageBreakdown
             .slice(0, 6)
@@ -83,7 +87,7 @@ export class GameOverView {
             <div class="damage-row">
               <div class="damage-row__head">
                 <span class="damage-row__name">${renderIcon(row.icon, 14)} ${row.name}</span>
-                <span class="damage-row__val tabular">${row.damage.toLocaleString('es-AR')} <em>(${row.share}%)</em></span>
+                <span class="damage-row__val tabular">${row.damage.toLocaleString(locale)} <em>(${row.share}%)</em></span>
               </div>
               <div class="damage-row__track">
                 <div class="damage-row__fill" style="width:${Math.max(2, row.share)}%"></div>
@@ -99,7 +103,7 @@ export class GameOverView {
     }
 
     this.btnEndless.hidden = !summary.victory;
-    this.btnRetry.textContent = summary.victory ? '✦ Nueva Vigilia ✦' : '✦ Intentar de Nuevo ✦';
+    this.btnRetry.textContent = t(summary.victory ? 'over_btn_retry_win' : 'over_btn_retry_loss');
 
     if (this.openRafId !== null) {
       cancelAnimationFrame(this.openRafId);
