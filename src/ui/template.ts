@@ -422,142 +422,140 @@ export function buildAppShellHtml(): string {
               <div class="sanctuary-ledger" id="meta-grid"></div>
             </section>
 
-            <!-- Vista 3: Ajustes Integrados — Códice de Calibración (Alternativa A) -->
-            <section id="panel-settings" class="hub-panel hub-panel--overlay" role="tabpanel" aria-labelledby="tab-settings" hidden>
-              <div class="hub-subbar">
-                <button type="button" class="ds-btn ds-btn--quiet hub-back-btn" data-hub-back>← Volver a la Mesa</button>
-                <span class="hub-subbar__title">Códice de Calibración</span>
-                <span class="hub-subbar__hint">Cambios en vivo · Guardado automático</span>
+            <!-- Vista 3: Ajustes Integrados — Códice de Calibración (registro modular sin cards) -->
+            <section id="panel-settings" class="hub-panel hub-panel--settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
+              <div class="settings-header">
+                <div class="settings-header__left">
+                  <span class="settings-header__title">Códice de Calibración</span>
+                  <span class="gfx-custom-badge" data-gfx-custom-badge hidden>Personalizado</span>
+                </div>
+                <div class="settings-header__right">
+                  <button type="button" class="ds-btn ds-btn--quiet settings-reset-btn" id="btn-gfx-reset" hidden>Restaurar</button>
+                  <span class="settings-header__hint" data-gfx-hint>Bloom HDR · Sombras 2K</span>
+                </div>
               </div>
-              <div class="hub-settings-grid hub-settings-grid--codex">
-                <div class="hub-settings-col">
-                  <div class="hub-settings-card">
-                    <div class="hub-settings-card__title">Audio de la Vigilia</div>
-                    <div class="audio-slider-row">
-                      <label class="audio-slider-label" for="vol-start-music">
-                        <span>Música</span>
-                        <strong class="tabular" id="vol-start-music-val">45%</strong>
-                      </label>
-                      <input type="range" id="vol-start-music" class="ds-range" min="0" max="100" value="45" />
+
+              <div class="settings-ledger">
+                <div class="settings-col settings-col--left">
+                  <div class="settings-section">
+                    <div class="settings-section__head">
+                      <span class="settings-section__label">Audio</span>
+                      <button type="button" class="ds-btn ds-btn--quiet settings-mute-btn" id="btn-start-mute"></button>
                     </div>
-                    <div class="audio-slider-row">
-                      <label class="audio-slider-label" for="vol-start-sfx">
-                        <span>Efectos (SFX)</span>
-                        <strong class="tabular" id="vol-start-sfx-val">75%</strong>
-                      </label>
-                      <input type="range" id="vol-start-sfx" class="ds-range" min="0" max="100" value="75" />
-                    </div>
-                    <div class="hub-settings-actions">
-                      <button type="button" class="ds-btn" id="btn-start-mute"></button>
+                    <div class="settings-sliders">
+                      <div class="audio-slider-row">
+                        <label class="audio-slider-label" for="vol-start-music">
+                          <span>Música</span>
+                          <strong class="tabular" id="vol-start-music-val">45%</strong>
+                        </label>
+                        <input type="range" id="vol-start-music" class="ds-range" min="0" max="100" value="45" />
+                      </div>
+                      <div class="audio-slider-row">
+                        <label class="audio-slider-label" for="vol-start-sfx">
+                          <span>Efectos (SFX)</span>
+                          <strong class="tabular" id="vol-start-sfx-val">75%</strong>
+                        </label>
+                        <input type="range" id="vol-start-sfx" class="ds-range" min="0" max="100" value="75" />
+                      </div>
                     </div>
                   </div>
 
-                  <div class="hub-settings-card">
-                    <div class="hub-settings-card__title gfx-preset-head">
-                      <span>Perfil Gráfico</span>
-                      <span class="gfx-custom-badge" data-gfx-custom-badge hidden>Personalizado</span>
+                  <div class="settings-section settings-section--profile">
+                    <div class="settings-section__head">
+                      <span class="settings-section__label">Perfil Gráfico</span>
                     </div>
-                    <div class="quality-group" style="margin-top:0;padding-top:0;border-top:0;">
-                      <div class="audio-slider-label">
-                        <span>Calidad base</span>
-                        <strong class="quality-hint" data-gfx-hint>Bloom HDR · Sombras 2K</strong>
-                      </div>
-                      <div class="quality-seg" role="group" aria-label="Perfil gráfico general">
-                        <button type="button" class="quality-seg__btn" data-gfx-quality="low" aria-pressed="false">Bajos</button>
-                        <button type="button" class="quality-seg__btn" data-gfx-quality="medium" aria-pressed="false">Medios</button>
-                        <button type="button" class="quality-seg__btn" data-gfx-quality="high" aria-pressed="true">Altos</button>
-                      </div>
+                    <div class="quality-seg" role="group" aria-label="Perfil gráfico general">
+                      <button type="button" class="quality-seg__btn" data-gfx-quality="low" aria-pressed="false">Bajos</button>
+                      <button type="button" class="quality-seg__btn" data-gfx-quality="medium" aria-pressed="false">Medios</button>
+                      <button type="button" class="quality-seg__btn" data-gfx-quality="high" aria-pressed="true">Altos</button>
                     </div>
-                    <p class="gfx-tier-meta" data-gfx-tier-summary>
+                    <p class="gfx-tier-meta settings-tier-meta" data-gfx-tier-summary>
                       Incluye ruido procedural, mapas PBR (normales y rugosidad), oclusión de contacto y barniz en vidrios y cristales.
                     </p>
                     <div class="gfx-tier0-notice" id="gfx-tier0-notice" role="status" hidden>
                       Modo ligero sin aceleración GPU detectado: los controles 3D se mantienen desactivados para preservar fluidez.
                     </div>
-                    <div class="hub-settings-actions">
-                      <button type="button" class="ds-btn ds-btn--quiet" id="btn-gfx-reset" hidden>Restaurar perfil base</button>
-                    </div>
                   </div>
                 </div>
 
-                <div class="hub-settings-card hub-settings-card--prefs">
-                  <div class="hub-settings-card__title gfx-preset-head">
-                    <span>Preferencias Visuales</span>
-                    <span class="gfx-prefs-sub">Aplicación inmediata</span>
+                <div class="settings-col settings-col--right">
+                  <div class="settings-section__head">
+                    <span class="settings-section__label">Preferencias Visuales</span>
+                    <span class="settings-section__sub">En vivo</span>
                   </div>
-                  <div class="gfx-toggle-list" role="group" aria-label="Preferencias visuales individuales">
-                    <div class="gfx-toggle-row">
-                      <div class="gfx-toggle-row__info">
-                        <div class="gfx-toggle-row__head">
-                          <span class="gfx-toggle-row__name" id="lbl-gfx-shadows">Sombras suaves</span>
+                  <div class="settings-toggle-ledger" role="group" aria-label="Preferencias visuales individuales">
+                    <div class="settings-toggle-item">
+                      <div class="settings-toggle-item__info">
+                        <div class="settings-toggle-item__head">
+                          <span class="settings-toggle-item__name" id="lbl-gfx-shadows">Sombras suaves</span>
                           <span class="gfx-impact gfx-impact--high">Alto</span>
                         </div>
-                        <p class="gfx-toggle-row__desc">Sombras direccionales suaves en héroes, enemigos y catedral.</p>
+                        <p class="settings-toggle-item__desc">Sombras direccionales en héroes, enemigos y catedral.</p>
                       </div>
                       <button type="button" class="gfx-switch" role="switch" aria-checked="true" aria-labelledby="lbl-gfx-shadows" data-gfx-toggle="shadows">
                         <span class="gfx-switch__thumb" aria-hidden="true"></span>
                       </button>
                     </div>
 
-                    <div class="gfx-toggle-row">
-                      <div class="gfx-toggle-row__info">
-                        <div class="gfx-toggle-row__head">
-                          <span class="gfx-toggle-row__name" id="lbl-gfx-bloom">Resplandor emisivo</span>
+                    <div class="settings-toggle-item">
+                      <div class="settings-toggle-item__info">
+                        <div class="settings-toggle-item__head">
+                          <span class="settings-toggle-item__name" id="lbl-gfx-bloom">Resplandor emisivo</span>
                           <span class="gfx-impact gfx-impact--med">Medio</span>
                         </div>
-                        <p class="gfx-toggle-row__desc">Halo Bloom HDR en rayos, velas, braseros y habilidades.</p>
+                        <p class="settings-toggle-item__desc">Halo Bloom HDR en rayos, velas y habilidades.</p>
                       </div>
                       <button type="button" class="gfx-switch" role="switch" aria-checked="true" aria-labelledby="lbl-gfx-bloom" data-gfx-toggle="bloom">
                         <span class="gfx-switch__thumb" aria-hidden="true"></span>
                       </button>
                     </div>
 
-                    <div class="gfx-toggle-row">
-                      <div class="gfx-toggle-row__info">
-                        <div class="gfx-toggle-row__head">
-                          <span class="gfx-toggle-row__name" id="lbl-gfx-grade">Etalonaje cinematográfico</span>
+                    <div class="settings-toggle-item">
+                      <div class="settings-toggle-item__info">
+                        <div class="settings-toggle-item__head">
+                          <span class="settings-toggle-item__name" id="lbl-gfx-grade">Etalonaje fílmico</span>
                           <span class="gfx-impact gfx-impact--low">Bajo</span>
                         </div>
-                        <p class="gfx-toggle-row__desc">Contraste gótico y viñeteado sutil (mapeo de tonos ACES siempre activo).</p>
+                        <p class="settings-toggle-item__desc">Contraste gótico y viñeteado sutil (ACES activo).</p>
                       </div>
                       <button type="button" class="gfx-switch" role="switch" aria-checked="true" aria-labelledby="lbl-gfx-grade" data-gfx-toggle="colorGrading">
                         <span class="gfx-switch__thumb" aria-hidden="true"></span>
                       </button>
                     </div>
 
-                    <div class="gfx-toggle-row">
-                      <div class="gfx-toggle-row__info">
-                        <div class="gfx-toggle-row__head">
-                          <span class="gfx-toggle-row__name" id="lbl-gfx-fog">Niebla atmosférica</span>
+                    <div class="settings-toggle-item">
+                      <div class="settings-toggle-item__info">
+                        <div class="settings-toggle-item__head">
+                          <span class="settings-toggle-item__name" id="lbl-gfx-fog">Niebla atmosférica</span>
                           <span class="gfx-impact gfx-impact--med">Medio</span>
                         </div>
-                        <p class="gfx-toggle-row__desc">Estratos de bruma en movimiento y brasas flotantes en la catedral.</p>
+                        <p class="settings-toggle-item__desc">Bruma en movimiento y brasas flotantes.</p>
                       </div>
                       <button type="button" class="gfx-switch" role="switch" aria-checked="true" aria-labelledby="lbl-gfx-fog" data-gfx-toggle="volumetricFog">
                         <span class="gfx-switch__thumb" aria-hidden="true"></span>
                       </button>
                     </div>
 
-                    <div class="gfx-toggle-row">
-                      <div class="gfx-toggle-row__info">
-                        <div class="gfx-toggle-row__head">
-                          <span class="gfx-toggle-row__name" id="lbl-gfx-mesh">Modelos HD y nitidez</span>
+                    <div class="settings-toggle-item">
+                      <div class="settings-toggle-item__info">
+                        <div class="settings-toggle-item__head">
+                          <span class="settings-toggle-item__name" id="lbl-gfx-mesh">Modelos HD y nitidez</span>
                           <span class="gfx-impact gfx-impact--high">Alto</span>
                         </div>
-                        <p class="gfx-toggle-row__desc">Mallas esculpidas de alta densidad y mayor nitidez de pantalla.</p>
+                        <p class="settings-toggle-item__desc">Mallas esculpidas y mayor nitidez de pantalla.</p>
                       </div>
                       <button type="button" class="gfx-switch" role="switch" aria-checked="true" aria-labelledby="lbl-gfx-mesh" data-gfx-toggle="highDensityMesh">
                         <span class="gfx-switch__thumb" aria-hidden="true"></span>
                       </button>
                     </div>
 
-                    <div class="gfx-toggle-row">
-                      <div class="gfx-toggle-row__info">
-                        <div class="gfx-toggle-row__head">
-                          <span class="gfx-toggle-row__name" id="lbl-gfx-blur">Desenfoque de movimiento</span>
+                    <div class="settings-toggle-item">
+                      <div class="settings-toggle-item__info">
+                        <div class="settings-toggle-item__head">
+                          <span class="settings-toggle-item__name" id="lbl-gfx-blur">Desenfoque en esquive</span>
                           <span class="gfx-impact gfx-impact--low">Bajo</span>
                         </div>
-                        <p class="gfx-toggle-row__desc" id="desc-gfx-blur">Estela direccional sutil en esquives (apagado por defecto).</p>
+                        <p class="settings-toggle-item__desc" id="desc-gfx-blur">Estela direccional sutil en esquives.</p>
                       </div>
                       <button type="button" class="gfx-switch" role="switch" aria-checked="false" aria-labelledby="lbl-gfx-blur" data-gfx-toggle="motionBlur">
                         <span class="gfx-switch__thumb" aria-hidden="true"></span>
@@ -736,79 +734,92 @@ export function buildAppShellHtml(): string {
         </div>
       </div>
 
-      <!-- Pantalla de Carga Manuscrita — «Folio del Astrónomo: El Perihelio» -->
-      <div id="screen-loading" class="codex-loading" data-open="false" data-ready="false" role="status" aria-live="polite" aria-label="Cargando expedición">
+      <!-- Pantalla de Carga Manuscrita — «Pergamino Iluminado: El Perihelio» (Alternativa B) -->
+      <div id="screen-loading" class="codex-loading codex-loading--parchment" data-open="false" data-ready="false" role="status" aria-live="polite" aria-label="Cargando expedición">
         <div class="codex-folio">
           <div class="codex-folio__corner codex-folio__corner--tl" aria-hidden="true"></div>
           <div class="codex-folio__corner codex-folio__corner--tr" aria-hidden="true"></div>
           <div class="codex-folio__corner codex-folio__corner--bl" aria-hidden="true"></div>
           <div class="codex-folio__corner codex-folio__corner--br" aria-hidden="true"></div>
 
+          <div class="codex-folio__masthead" aria-hidden="true">
+            <span class="codex-folio__ornament">✦</span>
+            <span class="codex-folio__brand">Solsticio</span>
+            <span class="codex-folio__ornament">✦</span>
+          </div>
+
           <div class="codex-folio__grid">
             <figure class="codex-diagram" aria-hidden="true">
-              <svg class="codex-diagram__svg" viewBox="0 0 280 200" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <svg class="codex-diagram__svg" viewBox="0 0 290 206" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <defs>
-                  <radialGradient id="periSunGlow" cx="50%" cy="50%" r="50%">
-                    <stop offset="0%" stop-color="#F6D38B" stop-opacity="0.72" />
-                    <stop offset="48%" stop-color="#C89B54" stop-opacity="0.28" />
-                    <stop offset="100%" stop-color="#C89B54" stop-opacity="0" />
+                  <radialGradient id="periParchmentSun" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#9E7432" stop-opacity="0.42" />
+                    <stop offset="60%" stop-color="#9E7432" stop-opacity="0.12" />
+                    <stop offset="100%" stop-color="#9E7432" stop-opacity="0" />
                   </radialGradient>
-                  <radialGradient id="periPointGlow" cx="50%" cy="50%" r="50%">
-                    <stop offset="0%" stop-color="#E85A5E" stop-opacity="0.9" />
-                    <stop offset="55%" stop-color="#C89B54" stop-opacity="0.4" />
+                  <radialGradient id="periWaxGlow" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#8F2426" stop-opacity="0.72" />
+                    <stop offset="55%" stop-color="#B04028" stop-opacity="0.28" />
                     <stop offset="100%" stop-color="#8F2426" stop-opacity="0" />
                   </radialGradient>
                 </defs>
 
-                <!-- Retícula astrológica de fondo -->
-                <line x1="18" y1="100" x2="262" y2="100" stroke="#9C9488" stroke-opacity="0.22" stroke-dasharray="2 4" />
-                <line x1="94" y1="22" x2="94" y2="178" stroke="#9C9488" stroke-opacity="0.2" stroke-dasharray="2 4" />
-                <circle cx="94" cy="100" r="64" stroke="#C89B54" stroke-opacity="0.12" stroke-width="0.8" />
+                <!-- Anillo graduado de astrolabio medieval en tinta obsidiana -->
+                <circle cx="145" cy="103" r="82" stroke="#1E1815" stroke-opacity="0.58" stroke-width="1" />
+                <circle cx="145" cy="103" r="76" stroke="#1E1815" stroke-opacity="0.34" stroke-width="0.8" stroke-dasharray="2 3" />
+                <line x1="20" y1="103" x2="270" y2="103" stroke="#1E1815" stroke-opacity="0.28" stroke-width="0.8" />
+                <line x1="176" y1="18" x2="176" y2="188" stroke="#1E1815" stroke-opacity="0.24" stroke-width="0.8" stroke-dasharray="2 4" />
 
                 <!-- Órbita elíptica completa -->
-                <ellipse cx="144" cy="100" rx="102" ry="58" stroke="#9C9488" stroke-opacity="0.45" stroke-width="1.15" stroke-dasharray="4 4" />
+                <ellipse cx="136" cy="103" rx="92" ry="52" stroke="#1E1815" stroke-opacity="0.72" stroke-width="1.2" />
+                <ellipse cx="136" cy="103" rx="96" ry="56" stroke="#9E7432" stroke-opacity="0.35" stroke-width="0.75" stroke-dasharray="3 4" />
 
-                <!-- Arco incandescente de máxima velocidad hacia el Perihelio -->
-                <path d="M 60 66 A 102 58 0 0 0 60 134" stroke="#C89B54" stroke-width="2.2" stroke-linecap="round" />
-                <path d="M 48 80 A 102 58 0 0 0 48 120" stroke="#F6D38B" stroke-width="2.8" stroke-linecap="round" />
+                <!-- Arco carmesí incandescente acercándose al Perihelio (derecha) -->
+                <path d="M 206 67 A 92 52 0 0 1 206 139" stroke="#8F2426" stroke-width="2.2" stroke-linecap="round" />
+                <path d="M 218 80 A 92 52 0 0 1 218 126" stroke="#B5382C" stroke-width="2.6" stroke-linecap="round" />
 
-                <!-- Vector de distancia mínima (Sol -> Perihelio) -->
-                <line x1="50" y1="100" x2="78" y2="100" stroke="#E85A5E" stroke-width="1.2" stroke-dasharray="2 2" />
-
-                <!-- Sol del Solsticio (en el foco izquierdo) -->
-                <circle cx="94" cy="100" r="34" fill="url(#periSunGlow)" />
-                <circle cx="94" cy="100" r="15" stroke="#F6D38B" stroke-width="1.5" fill="#0B0A0E" />
-                <circle cx="94" cy="100" r="19" stroke="#C89B54" stroke-opacity="0.55" stroke-width="0.9" stroke-dasharray="3 3" />
-                <path d="M94 76 L94 82 M94 118 L94 124 M70 100 L76 100 M112 100 L118 100" stroke="#F6D38B" stroke-width="1.1" stroke-linecap="round" />
-
-                <!-- Punto de Afelio (lejano, apagado) -->
-                <circle cx="246" cy="100" r="3.5" fill="#9C9488" fill-opacity="0.7" />
-                <text x="246" y="118" fill="#9C9488" font-family="Cinzel, serif" font-size="8" letter-spacing="1.4" text-anchor="middle">AFELIO</text>
-
-                <!-- Punto de Perihelio (más cercano al Sol, ardor máximo) -->
-                <g class="codex-diagram__peri">
-                  <circle cx="42" cy="100" r="16" fill="url(#periPointGlow)" />
-                  <circle cx="42" cy="100" r="4.8" fill="#F6D38B" stroke="#8F2426" stroke-width="1.6" />
+                <!-- Sol Eclipsado (foco derecho) con rayos grabados -->
+                <circle cx="176" cy="103" r="38" fill="url(#periParchmentSun)" />
+                <g stroke="#9E7432" stroke-width="1" stroke-linecap="round" opacity="0.82">
+                  <line x1="176" y1="71" x2="176" y2="80" />
+                  <line x1="176" y1="126" x2="176" y2="135" />
+                  <line x1="144" y1="103" x2="153" y2="103" />
+                  <line x1="199" y1="103" x2="208" y2="103" />
+                  <line x1="154" y1="81" x2="160" y2="87" />
+                  <line x1="192" y1="119" x2="198" y2="125" />
+                  <line x1="198" y1="81" x2="192" y2="87" />
+                  <line x1="160" y1="119" x2="154" y2="125" />
                 </g>
-                <!-- Flecha tangencial de impulso -->
-                <path d="M42 91 L42 74 M38.5 78 L42 73 L45.5 78" stroke="#F6D38B" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
+                <circle cx="176" cy="103" r="16" fill="#1C1714" stroke="#9E7432" stroke-width="1.8" />
+                <path d="M180 88 A15 15 0 0 1 180 118 A11 15 0 0 0 180 88 Z" fill="#C89B54" fill-opacity="0.72" />
 
-                <!-- Rótulos astronómicos -->
-                <text x="94" y="138" fill="#E6DFD3" font-family="Cinzel, serif" font-size="8.5" letter-spacing="1.8" text-anchor="middle">SOLSTICIO</text>
-                <text x="54" y="38" fill="#F6D38B" font-family="Cinzel, serif" font-size="9" font-weight="600" letter-spacing="1.8" text-anchor="middle">PERIHELIO</text>
-                <text x="54" y="50" fill="#D98A8C" font-family="EB Garamond, serif" font-style="italic" font-size="8.5" text-anchor="middle">mínima distancia · máximo ardor</text>
-                <text x="144" y="182" fill="#9C9488" font-family="Cinzel, serif" font-size="7.5" letter-spacing="2" text-anchor="middle">FIG. IV · ÓRBITA DEL ECLIPSE</text>
+                <!-- Punto de Afelio (izquierda, apagado) -->
+                <circle cx="44" cy="103" r="4" fill="#1C1714" stroke="#DDD1BC" stroke-width="1" />
+                <text x="26" y="96" fill="#3A2F27" font-family="Cinzel, serif" font-size="8" font-weight="600" letter-spacing="1.2" text-anchor="middle">AFELIO</text>
+
+                <!-- Punto de Perihelio (derecha, lacre carmesí ardiente) -->
+                <g class="codex-diagram__peri">
+                  <circle cx="228" cy="103" r="17" fill="url(#periWaxGlow)" />
+                  <path d="M228 88 C234 94 235 101 228 112 C221 101 222 94 228 88 Z" fill="#8F2426" fill-opacity="0.28" />
+                  <circle cx="228" cy="103" r="5" fill="#8F2426" stroke="#D49A42" stroke-width="1.5" />
+                </g>
+
+                <!-- Rótulos manuscritos -->
+                <text x="128" y="106" fill="#1C1714" font-family="Cinzel, serif" font-size="8.5" font-weight="700" letter-spacing="1.5" text-anchor="middle">SOLSTICIO</text>
+                <text x="244" y="65" fill="#8F2426" font-family="Cinzel, serif" font-size="9" font-weight="700" letter-spacing="1.4" text-anchor="middle">PERIHELIO</text>
+                <text x="244" y="76" fill="#5A2A24" font-family="EB Garamond, serif" font-style="italic" font-size="8.5" text-anchor="middle">mínima distancia · máximo ardor</text>
+                <text x="145" y="198" fill="#4A3E34" font-family="Cinzel, serif" font-size="7.5" letter-spacing="2" text-anchor="middle">FIG. IV · CÓDICE DE LOS PORTADORES</text>
               </svg>
             </figure>
 
             <div class="codex-text">
-              <div class="codex-text__eyebrow">✦ Códice Astronómico · Folio IV ✦</div>
+              <div class="codex-text__eyebrow">✦ Tratado del Eclipse · Folio IV ✦</div>
               <h2 class="codex-text__title">El Perihelio</h2>
               <p class="codex-text__para">
-                <span class="codex-dropcap" aria-hidden="true">P</span>or <strong>perihelio</strong> nombran los astrónomos al punto de una órbita donde un astro roza al Sol: allí la gravedad lo acelera y su llama arde con máxima fuerza.
+                <span class="codex-dropcap" aria-hidden="true">P</span>erihelio llaman los escribas al punto de la órbita donde un astro roza al Sol y arde con máxima furia. Cuando el Eclipse detuvo el cielo, solo los <strong>Portadores de Ceniza</strong> lograron templar su sangre para canalizar ese instante.
               </p>
               <p class="codex-text__para codex-text__para--lore">
-                Por eso el arte definitivo de cada portador lleva ese nombre: el instante en que su alma alcanza el punto más cercano al Solsticio y desata toda su ceniza.
+                Al abatir a las legiones del Solsticio, estos héroes acercan su espíritu a la corona solar hasta quebrar el límite mortal y desatar su arte definitivo.
               </p>
             </div>
           </div>

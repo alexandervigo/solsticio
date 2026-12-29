@@ -544,7 +544,7 @@ export class StartView {
       dot.style.setProperty('--dot-accent', c.accentColor);
       dot.setAttribute('aria-selected', String(idx === this.carouselIndex));
       dot.setAttribute('aria-label', `${ROMAN[idx + 1]} · ${c.name}`);
-      dot.innerHTML = `<span class="pantheon-dot__num">${ROMAN[idx + 1]}</span><span class="pantheon-dot__name">${c.name}</span>`;
+      dot.innerHTML = `<span class="pantheon-dot__pip" aria-hidden="true"></span>`;
       dot.addEventListener('click', () => {
         this.callbacks.onTabClick();
         this.focusCarouselIndex(idx, true, true);
