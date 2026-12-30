@@ -159,7 +159,7 @@ export function createSharedMaterials(): SharedMaterials {
       normalScale: new THREE.Vector2(0.55, 0.55),
       roughnessMap: steelPbr.roughnessMap,
       roughness: 0.92,
-      metalness: 0.84,
+      metalness: 0.74,
     }),
     steelBright: new THREE.MeshStandardMaterial({
       color: 0xdce4f0,
@@ -168,7 +168,7 @@ export function createSharedMaterials(): SharedMaterials {
       normalScale: new THREE.Vector2(0.35, 0.35),
       roughnessMap: steelPbr.roughnessMap,
       roughness: 0.65,
-      metalness: 0.9,
+      metalness: 0.75,
     }),
     bronze: new THREE.MeshStandardMaterial({
       color: 0xd4a656,
@@ -176,7 +176,7 @@ export function createSharedMaterials(): SharedMaterials {
       normalScale: new THREE.Vector2(0.4, 0.4),
       roughnessMap: steelPbr.roughnessMap,
       roughness: 0.72,
-      metalness: 0.86,
+      metalness: 0.74,
     }),
     goldGlow: smooth(0xf6d38b, 0.24, 0.72, 0xd48a28, 0.52),
     crimsonCloth: new THREE.MeshStandardMaterial({
@@ -315,6 +315,15 @@ export function finalizeRig(
   const origMaterials: THREE.Material[] = [];
   root.traverse((obj) => {
     if (obj instanceof THREE.Mesh) {
+      const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+      const isAdditiveVfx =
+        Boolean(obj.userData.isVfx) ||
+        (Boolean(mat) && mat.transparent && mat.blending === THREE.AdditiveBlending);
+      if (isAdditiveVfx) {
+        obj.castShadow = false;
+        obj.receiveShadow = false;
+        return;
+      }
       obj.castShadow = true;
       obj.receiveShadow = true;
       meshes.push(obj);
@@ -378,7 +387,7 @@ export function makeDrapedSheet(
  * claristorio frío de luz de luna arriba + reflejos cálidos de braseros en los flancos
  * + bóveda de obsidiana profunda para que el acero y bronce destellen con realismo.
  */
-export function createCathedralEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
+export function createCathedralEnvironment(renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene();
   envScene.background = new THREE.Color(0x181c29);
@@ -417,7 +426,7 @@ export function createCathedralEnvironment(renderer: THREE.WebGLRenderer): THREE
     p.geometry.dispose();
     (p.material as THREE.Material).dispose();
   });
-  return rt.texture;
+  return rt;
 }
 
 /** Libera todas las geometrías únicas y materiales propios (skins/glb) de un Rig3D */

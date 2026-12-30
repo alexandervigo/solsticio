@@ -1,24 +1,40 @@
 import { Howl, Howler } from 'howler';
+import {
+  createAudioBusGraph,
+  disconnectNodesOnEnd,
+  getSaturationCurve,
+  type AudioBusGraph,
+} from './audio/audioBuses';
+import {
+  FOLEY_LAYER_MANIFEST,
+  STATIC_SFX_URLS,
+  supportsOggVorbis,
+  ULTIMATE_VOICE_URLS,
+} from './audio/audioManifest';
 import type { CharacterId } from './types';
+
+const MAX_CONCURRENT_VOICES = 36;
 
 /**
  * Motor de audio híbrido gótico-alquímico (Howler.js + Web Audio API).
- * - Reproduce automáticamente cualquier soundtrack en /audio/music/soundtrack.(mp3|ogg|wav)
- *   y SFX grabados en /audio/sfx/<nombre>.(mp3|ogg|wav) usando Howler.js (con fade y pitch jitter).
- * - Si un archivo externo no existe, usa el sintetizador procedural con reverb de catedral como respaldo.
+ * - Buses aislados (`musicBus`, `sfxBus`, `sfxDuckGain`, `voiceBus` bajo `muteGain`).
+ * - Manifiesto estático (cero peticiones HEAD / 404 al arrancar y decodificación única de capas foley).
+ * - Recuperación automática de estado `interrupted` en iOS/Safari, tope de voces simultáneas y limpieza `onended`.
  */
 export class SoundEngine {
+  private buses: AudioBusGraph | null = null;
   private ctx: AudioContext | null = null;
-  private masterGain: GainNode | null = null;
   private dryBus: GainNode | null = null;
   private reverbBus: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
+  private activeVoiceCount = 0;
 
   private muted = false;
   private musicVolume = 0.45;
   private sfxVolume = 0.75;
   private lastPlayed = new Map<string, number>();
   private gemStep = 0;
+  private disposed = false;
 
   // Soundtrack de menú (HTMLAudioElement único: inmune a doble reproducción y pérdida de gesto de usuario)
   private menuAudio: HTMLAudioElement | null = null;
@@ -28,6 +44,8 @@ export class SoundEngine {
   // Soundtrack de Jefe Final (/audio/music/boss1.mp3) en HTMLAudioElement dedicado para reproducción instantánea
   private bossAudio: HTMLAudioElement | null = null;
   private bossFadeRaf: number | null = null;
+  private duckRestoreTimer: number | null = null;
+  private musicDucked = false;
   // Voces de Ultimate decodificadas directamente en Web Audio API (0ms latencia, 100% fiables)
   private ultVoiceBuffers = new Map<CharacterId, AudioBuffer>();
   private ultVoiceLoading = new Map<CharacterId, Promise<AudioBuffer | null>>();
@@ -37,42 +55,27 @@ export class SoundEngine {
   private bossDialogueDuck = false;
   private activeVoiceSource: AudioBufferSourceNode | null = null;
 
-  // Howler.js: soundtrack externo de combate/jefe y banco de SFX reales
-  private musicHowl: Howl | null = null;
-  private bossMusicHowl: Howl | null = null;
-  private musicProbeDone = false;
-  private customMusicUrl: string | null = null;
+  // Howler.js: banco de SFX reales (.wav en manifiesto estático)
   private bossMusicActive = false;
   private sfxHowls = new Map<string, Howl>();
-  private layerHowls = new Map<string, Howl[]>();
   private layerBuffers = new Map<string, AudioBuffer[]>();
   private layerBuffersLoading = false;
   private layerLastIdx = new Map<string, number>();
   private hitVariantIdx = 0;
   private sfxPreloaded = false;
-
-  private readonly layerManifest: Record<string, string[]> = {
-    cloth: ['cloth_1', 'cloth_2', 'cloth_3', 'cloth_4'],
-    chop: ['chop_1'],
-    scrape: ['scrape_1', 'scrape_2', 'scrape_3'],
-    soft_heavy: ['soft_heavy_1', 'soft_heavy_2', 'soft_heavy_3'],
-    plate_med: ['plate_med_1', 'plate_med_2', 'plate_med_3'],
-    plate_heavy: ['plate_heavy_1', 'plate_heavy_2'],
-    metal_light: ['metal_light_1', 'metal_light_2', 'metal_light_3'],
-    metal_med: ['metal_med_1', 'metal_med_2', 'metal_med_3'],
-    metal_heavy: ['metal_heavy_1', 'metal_heavy_2', 'metal_heavy_3'],
-    bell_heavy: ['bell_heavy_1', 'bell_heavy_2'],
-    bong: ['bong_1'],
-    spark: ['spark_1', 'spark_2', 'spark_3'],
-    sheathe_click: ['metal_click', 'metal_latch'],
-    punch_med: ['punch_med_1', 'punch_med_2', 'punch_med_3'],
-    punch_heavy: ['punch_heavy_1', 'punch_heavy_2', 'punch_heavy_3'],
-    glass_light: ['glass_light_1', 'glass_light_2', 'glass_light_3'],
-    glass_chime: ['glass_chime_1', 'glass_chime_2'],
-  };
+  private readonly oggSupported = supportsOggVorbis();
+  private readonly onVisibilityChangeBound: () => void;
 
   constructor() {
+    this.onVisibilityChangeBound = () => {
+      if (!document.hidden && this.ctx && (this.ctx.state === 'suspended' || (this.ctx.state as string) === 'interrupted')) {
+        void this.ctx.resume().catch(() => {});
+      }
+    };
+
     if (typeof window !== 'undefined') {
+      document.addEventListener('visibilitychange', this.onVisibilityChangeBound);
+
       // Precargar pista de menú de forma síncrona para que play() conserve el gesto del usuario
       const audio = new Audio('/audio/music/menu.mp3');
       audio.loop = true;
@@ -94,9 +97,9 @@ export class SoundEngine {
       bossVoice.volume = Math.min(1, this.sfxVolume * 1.15);
       this.bossVoiceAudio = bossVoice;
 
-      // Precargar inmediatamente los SFX reales de /audio/sfx/ para que estén listos desde el primer ataque
+      // Precargar inmediatamente los SFX reales del manifiesto estático (sin HEAD probes ni 404s)
       this.sfxPreloaded = true;
-      void this.preloadCustomSfx();
+      this.preloadCustomSfx();
     }
   }
 
@@ -104,12 +107,23 @@ export class SoundEngine {
   private musicStep = 0;
   private droneOsc1: OscillatorNode | null = null;
   private droneOsc2: OscillatorNode | null = null;
+  private droneFilter: BiquadFilterNode | null = null;
   private droneGain: GainNode | null = null;
 
   // Escala gótica en Re menor / Frigio (D5, F5, G5, A5, Bb5, D6)
   private readonly soulScale = [587.33, 698.46, 783.99, 880.0, 932.33, 1174.66];
   // Motivo litúrgico lento (D3, A2, Bb2, G2, F2, E2, A2, D3)
   private readonly liturgyNotes = [146.83, 110.0, 116.54, 98.0, 87.31, 82.41, 110.0, 146.83];
+
+  private claimVoiceSlot(): boolean {
+    if (this.activeVoiceCount >= MAX_CONCURRENT_VOICES) return false;
+    this.activeVoiceCount++;
+    return true;
+  }
+
+  private releaseVoiceSlot(): void {
+    if (this.activeVoiceCount > 0) this.activeVoiceCount--;
+  }
 
   public setMuted(muted: boolean): void {
     this.muted = muted;
@@ -131,8 +145,10 @@ export class SoundEngine {
       }
       this.activeVoiceSource = null;
     }
-    if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.42 * this.sfxVolume, this.ctx.currentTime, 0.04);
+    if (this.buses) {
+      const now = this.buses.ctx.currentTime;
+      this.buses.muteGain.gain.cancelScheduledValues(now);
+      this.buses.muteGain.gain.setTargetAtTime(muted ? 0 : 1, now, 0.025);
     }
   }
 
@@ -146,19 +162,15 @@ export class SoundEngine {
       this.cancelMenuFade();
       this.menuAudio.volume = this.musicVolume;
     }
-    if (this.musicHowl && this.musicHowl.playing() && !this.bossMusicActive) {
-      this.musicHowl.volume(this.musicVolume);
-    }
-    if (this.bossAudio && !this.bossAudio.paused && this.bossMusicActive) {
+    if (this.bossAudio && !this.bossAudio.paused && this.bossMusicActive && !this.musicDucked) {
       this.cancelBossFade();
       const scale = this.bossDialogueDuck ? 0.24 : 1.12;
       this.bossAudio.volume = Math.min(1, this.musicVolume * scale);
     }
-    if (this.bossMusicHowl && this.bossMusicHowl.playing() && this.bossMusicActive) {
-      this.bossMusicHowl.volume(Math.min(1, this.musicVolume * 1.1));
-    }
-    if (this.droneGain && this.ctx) {
-      this.droneGain.gain.setTargetAtTime(0.075 * this.musicVolume, this.ctx.currentTime, 0.06);
+    if (this.buses) {
+      const now = this.buses.ctx.currentTime;
+      this.buses.musicBus.gain.cancelScheduledValues(now);
+      this.buses.musicBus.gain.setTargetAtTime(this.musicVolume, now, 0.05);
     }
   }
 
@@ -168,8 +180,12 @@ export class SoundEngine {
 
   public setSfxVolume(volume: number): void {
     this.sfxVolume = Math.max(0, Math.min(1, volume));
-    if (this.masterGain && this.ctx && !this.muted) {
-      this.masterGain.gain.setTargetAtTime(0.42 * this.sfxVolume, this.ctx.currentTime, 0.04);
+    if (this.buses) {
+      const now = this.buses.ctx.currentTime;
+      this.buses.sfxBus.gain.cancelScheduledValues(now);
+      this.buses.sfxBus.gain.setTargetAtTime(0.42 * this.sfxVolume, now, 0.04);
+      this.buses.voiceBus.gain.cancelScheduledValues(now);
+      this.buses.voiceBus.gain.setTargetAtTime(Math.min(1.15, 0.96 * this.sfxVolume), now, 0.04);
     }
     if (this.bossVoiceAudio) {
       this.bossVoiceAudio.volume = Math.min(1, this.sfxVolume * 1.15);
@@ -202,58 +218,35 @@ export class SoundEngine {
   }
 
   public unlock(): void {
-    if (!this.ctx) {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtx) return;
+    if (this.disposed) return;
+    if (!this.buses) {
+      const graph = createAudioBusGraph(this.muted, this.musicVolume, this.sfxVolume);
+      if (!graph) return;
+      this.buses = graph;
+      this.ctx = graph.ctx;
+      this.dryBus = graph.dryBus;
+      this.reverbBus = graph.reverbBus;
+      this.noiseBuffer = graph.noiseBuffer;
 
-      this.ctx = new AudioCtx();
-
-      // Compresor en master para punch sin clipping con 100 enemigos
-      const compressor = this.ctx.createDynamicsCompressor();
-      compressor.threshold.value = -16;
-      compressor.knee.value = 18;
-      compressor.ratio.value = 6;
-      compressor.attack.value = 0.004;
-      compressor.release.value = 0.18;
-
-      this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this.muted ? 0 : 0.42 * this.sfxVolume;
-
-      this.dryBus = this.ctx.createGain();
-      this.dryBus.gain.value = 0.92;
-
-      // Reverberación de catedral procedural
-      const convolver = this.ctx.createConvolver();
-      convolver.buffer = this.createCathedralImpulse(this.ctx, 1.55, 2.8);
-
-      const reverbFilter = this.ctx.createBiquadFilter();
-      reverbFilter.type = 'lowpass';
-      reverbFilter.frequency.value = 2600;
-
-      this.reverbBus = this.ctx.createGain();
-      this.reverbBus.gain.value = 0.34;
-
-      this.dryBus.connect(compressor);
-      this.reverbBus.connect(convolver);
-      convolver.connect(reverbFilter);
-      reverbFilter.connect(compressor);
-      compressor.connect(this.masterGain);
-      this.masterGain.connect(this.ctx.destination);
-
-      this.noiseBuffer = this.createNoiseBuffer(this.ctx, 2.0);
+      graph.ctx.onstatechange = () => {
+        if (!this.disposed && !document.hidden && (graph.ctx.state as string) === 'interrupted') {
+          void graph.ctx.resume().catch(() => {});
+        }
+      };
     }
 
-    if (this.ctx.state === 'suspended') {
-      void this.ctx.resume();
+    if (this.ctx && (this.ctx.state === 'suspended' || (this.ctx.state as string) === 'interrupted')) {
+      void this.ctx.resume().catch(() => {});
+    }
+    if (Howler.ctx && Howler.ctx.state === 'suspended') {
+      void Howler.ctx.resume().catch(() => {});
     }
     // Decodificar las voces de Ultimate y capas foley en Web Audio API apenas se desbloquea el AudioContext
     this.preloadUltimateVoices();
     void this.preloadLayerBuffers();
     if (!this.sfxPreloaded) {
       this.sfxPreloaded = true;
-      void this.preloadCustomSfx();
+      this.preloadCustomSfx();
     }
   }
 
@@ -265,7 +258,8 @@ export class SoundEngine {
   }
 
   private async loadUltimateVoiceBuffer(hero: CharacterId): Promise<AudioBuffer | null> {
-    if (hero === 'tsuki') return null;
+    const url = ULTIMATE_VOICE_URLS[hero];
+    if (!url) return null;
     const existing = this.ultVoiceBuffers.get(hero);
     if (existing) return existing;
     if (!this.ctx) return null;
@@ -273,25 +267,18 @@ export class SoundEngine {
     if (inFlight) return inFlight;
 
     const promise = (async (): Promise<AudioBuffer | null> => {
-      const candidates =
-        hero === 'jayce'
-          ? ['/audio/sfx/jayce_excelsior.MP3', '/audio/sfx/jayce_excelsior.mp3', '/audio/sfx/ult_jayce_voice.mp3']
-          : [`/audio/sfx/ult_${hero}_voice.mp3`, `/audio/sfx/ult_${hero}_voice.wav`];
-      for (const baseUrl of candidates) {
-        try {
-          const res = await fetch(`${baseUrl}?v=8`, { cache: 'no-store' });
-          const ct = res.headers.get('content-type') ?? '';
-          if (!res.ok || ct.includes('text/html')) continue;
-          const arr = await res.arrayBuffer();
-          if (!this.ctx) return null;
-          const decoded = await this.ctx.decodeAudioData(arr);
-          this.ultVoiceBuffers.set(hero, decoded);
-          return decoded;
-        } catch {
-          // probar siguiente candidato
-        }
+      try {
+        const res = await fetch(url);
+        const ct = res.headers.get('content-type') ?? '';
+        if (!res.ok || ct.includes('text/html')) return null;
+        const arr = await res.arrayBuffer();
+        if (!this.ctx || this.disposed) return null;
+        const decoded = await this.ctx.decodeAudioData(arr);
+        this.ultVoiceBuffers.set(hero, decoded);
+        return decoded;
+      } catch {
+        return null;
       }
-      return null;
     })().finally(() => {
       this.ultVoiceLoading.delete(hero);
     });
@@ -300,94 +287,42 @@ export class SoundEngine {
     return promise;
   }
 
-  private async preloadCustomSfx(): Promise<void> {
-    const keys = [
-      'slash',
-      'needle',
-      'energy',
-      'lightning',
-      'lightning_1',
-      'lightning_2',
-      'lightning_3',
-      'flask',
-      'nova',
-      'hit',
-      'crit',
-      'hit_magic',
-      'crit_magic',
-      'hurt',
-      'ult_charge',
-      'ult_release',
-      'ult_vaelen_charge',
-      'ult_vaelen_release',
-      'ult_vaelen_voice',
-      'ult_lyra_charge',
-      'ult_lyra_release',
-      'ult_lyra_voice',
-      'ult_kael_charge',
-      'ult_kael_release',
-      'ult_kael_voice',
-      'levelup',
-      'boss_horn',
-    ];
-    const exts = ['wav', 'mp3', 'ogg'];
-    await Promise.all(
-      keys.map(async (key) => {
-        for (const ext of exts) {
-          const url = `/audio/sfx/${key}.${ext}`;
-          try {
-            const res = await fetch(url, { method: 'HEAD' });
-            if (!res.ok) continue;
-            const ct = res.headers.get('content-type') ?? '';
-            if (ct.includes('text/html')) continue;
-            const howl = new Howl({
-              src: [url],
-              preload: true,
-              pool: 8,
-            });
-            this.sfxHowls.set(key, howl);
-            return;
-          } catch {
-            // fallback to procedural synth
-          }
-        }
-      })
-    );
-
-    // Precargar capas foley reales CC0 (/audio/sfx/layers/*.ogg) para layering multipista
-    for (const [group, files] of Object.entries(this.layerManifest)) {
-      const howls = files.map(
-        (file) =>
-          new Howl({
-            src: [`/audio/sfx/layers/${file}.ogg`],
-            preload: true,
-            pool: 6,
-          })
+  private preloadCustomSfx(): void {
+    for (const [key, url] of Object.entries(STATIC_SFX_URLS)) {
+      if (this.sfxHowls.has(key)) continue;
+      this.sfxHowls.set(
+        key,
+        new Howl({
+          src: [url],
+          preload: true,
+          pool: 8,
+        })
       );
-      this.layerHowls.set(group, howls);
     }
   }
 
-  /** Decodifica las capas foley en AudioBuffers para procesarlas con filtros, fades y reverb de catedral */
+  /** Decodifica las capas foley una sola vez en AudioBuffers (omite .ogg en navegadores sin soporte como Safari/iOS). */
   private async preloadLayerBuffers(): Promise<void> {
-    if (!this.ctx || this.layerBuffersLoading) return;
+    if (!this.ctx || this.layerBuffersLoading || !this.oggSupported) return;
     this.layerBuffersLoading = true;
     const ctx = this.ctx;
     await Promise.all(
-      Object.entries(this.layerManifest).map(async ([group, files]) => {
+      Object.entries(FOLEY_LAYER_MANIFEST).map(async ([group, files]) => {
         const buffers: AudioBuffer[] = [];
         for (const file of files) {
+          if (this.disposed) return;
           try {
             const res = await fetch(`/audio/sfx/layers/${file}.ogg`);
             if (!res.ok) continue;
             const arr = await res.arrayBuffer();
+            if (this.disposed) return;
             const buf = await ctx.decodeAudioData(arr);
             buffers.push(buf);
           } catch {
-            // ignorar capa fallida; queda fallback en Howler
+            // ignorar capa fallida; el sintetizador procedural cubre el fallback
           }
         }
-        if (buffers.length > 0) {
+        if (buffers.length > 0 && !this.disposed) {
           this.layerBuffers.set(group, buffers);
         }
       })
@@ -429,8 +364,9 @@ export class SoundEngine {
 
     const buffers = this.layerBuffers.get(group);
     if (!this.ctx || !this.dryBus || !this.reverbBus || !buffers || buffers.length === 0) {
-      return this.playLayer(group, volume, rateMin, rateMax, Math.round(delaySec * 1000));
+      return false;
     }
+    if (!this.claimVoiceSlot()) return false;
 
     const last = this.layerLastIdx.get(group) ?? -1;
     let idx = Math.floor(Math.random() * buffers.length);
@@ -442,12 +378,13 @@ export class SoundEngine {
     const buf = buffers[idx];
     const rate = rateMin + Math.random() * (rateMax - rateMin);
     const startAt = this.ctx.currentTime + Math.max(0, delaySec);
-    const dur = buf.duration / rate;
+    const dur = Math.max(0.02, buf.duration / rate);
 
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
     src.playbackRate.setValueAtTime(rate, startAt);
 
+    const createdNodes: AudioNode[] = [src];
     let tailNode: AudioNode = src;
     if (highpassHz) {
       const hp = this.ctx.createBiquadFilter();
@@ -455,6 +392,7 @@ export class SoundEngine {
       hp.frequency.setValueAtTime(highpassHz, startAt);
       tailNode.connect(hp);
       tailNode = hp;
+      createdNodes.push(hp);
     }
     if (lowpassHz) {
       const lp = this.ctx.createBiquadFilter();
@@ -462,12 +400,14 @@ export class SoundEngine {
       lp.frequency.setValueAtTime(lowpassHz, startAt);
       tailNode.connect(lp);
       tailNode = lp;
+      createdNodes.push(lp);
     }
 
     const env = this.ctx.createGain();
+    createdNodes.push(env);
     const peakGain = Math.min(1.4, volume * 1.35);
-    const fi = Math.min(fadeInSec, dur * 0.45);
-    const fo = Math.min(fadeOutSec, dur * 0.65);
+    const fi = Math.min(fadeInSec, dur * 0.4);
+    const fo = Math.min(fadeOutSec, dur * 0.55);
 
     if (fi > 0.004) {
       env.gain.setValueAtTime(0.0001, startAt);
@@ -475,9 +415,10 @@ export class SoundEngine {
     } else {
       env.gain.setValueAtTime(peakGain, startAt);
     }
-    const fadeOutStart = Math.max(startAt + fi + 0.005, startAt + dur - fo);
+    const fadeOutEnd = startAt + dur + 0.02;
+    const fadeOutStart = Math.min(fadeOutEnd - 0.008, Math.max(startAt + fi + 0.004, startAt + dur - fo));
     env.gain.setValueAtTime(peakGain, fadeOutStart);
-    env.gain.exponentialRampToValueAtTime(0.0001, startAt + dur + 0.02);
+    env.gain.exponentialRampToValueAtTime(0.0001, fadeOutEnd);
 
     tailNode.connect(env);
     env.connect(this.dryBus);
@@ -487,17 +428,16 @@ export class SoundEngine {
       wet.gain.setValueAtTime(reverbSend, startAt);
       env.connect(wet);
       wet.connect(this.reverbBus);
+      createdNodes.push(wet);
     }
 
+    disconnectNodesOnEnd(src, createdNodes, () => this.releaseVoiceSlot());
     src.start(startAt);
-    src.stop(startAt + dur + 0.03);
+    src.stop(fadeOutEnd + 0.01);
     return true;
   }
 
-  /**
-   * Dispara una capa foley real en round-robin (sin repetir variante consecutiva),
-   * con pitch aleatorio y micro-delay opcional para escalonado multipista tipo DAW.
-   */
+  /** Atajo compatible que enruta a `playLayerFx` en Web Audio API sin descargar ni duplicar Howls. */
   private playLayer(
     group: string,
     volume: number,
@@ -505,34 +445,13 @@ export class SoundEngine {
     rateMax = 1.08,
     delayMs = 0
   ): boolean {
-    if (this.muted || this.sfxVolume <= 0.001) return false;
-    const pool = this.layerHowls.get(group);
-    if (!pool || pool.length === 0) return false;
-
-    const last = this.layerLastIdx.get(group) ?? -1;
-    let idx = Math.floor(Math.random() * pool.length);
-    if (pool.length > 1 && idx === last) {
-      idx = (idx + 1 + Math.floor(Math.random() * (pool.length - 1))) % pool.length;
-    }
-    this.layerLastIdx.set(group, idx);
-
-    const howl = pool[idx];
-    if (!howl || howl.state() !== 'loaded') return false;
-
-    const trigger = () => {
-      if (this.muted || this.sfxVolume <= 0.001) return;
-      const id = howl.play();
-      howl.volume(Math.min(1, volume * this.sfxVolume), id);
-      const rate = rateMin + Math.random() * (rateMax - rateMin);
-      howl.rate(rate, id);
-    };
-
-    if (delayMs > 0) {
-      window.setTimeout(trigger, delayMs);
-    } else {
-      trigger();
-    }
-    return true;
+    return this.playLayerFx(group, {
+      volume,
+      rateMin,
+      rateMax,
+      delaySec: delayMs / 1000,
+      reverbSend: 0.28,
+    });
   }
 
   private playCustomSfx(key: string, volume = 0.55, pitchJitter = 0.08, _withReverb = true): boolean {
@@ -581,7 +500,7 @@ export class SoundEngine {
   public startMenuMusic(): void {
     this.wantMenuMusic = true;
     const audio = this.menuAudio;
-    if (!audio || this.musicHowl?.playing()) return;
+    if (!audio) return;
 
     audio.muted = this.muted;
     if (!audio.paused) {
@@ -643,25 +562,6 @@ export class SoundEngine {
     });
   }
 
-  private async probeCustomMusic(): Promise<string | null> {
-    if (this.musicProbeDone) return this.customMusicUrl;
-    this.musicProbeDone = true;
-    for (const ext of ['mp3', 'ogg', 'wav']) {
-      const url = `/audio/music/soundtrack.${ext}`;
-      try {
-        const res = await fetch(url, { method: 'HEAD' });
-        const ct = res.headers.get('content-type') ?? '';
-        if (res.ok && !ct.includes('text/html')) {
-          this.customMusicUrl = url;
-          return url;
-        }
-      } catch {
-        // ignore
-      }
-    }
-    return null;
-  }
-
   private cancelBossFade(): void {
     if (this.bossFadeRaf !== null) {
       window.cancelAnimationFrame(this.bossFadeRaf);
@@ -694,17 +594,16 @@ export class SoundEngine {
     this.bossFadeRaf = window.requestAnimationFrame(step);
   }
 
-  /** Crossfade suave entre música de exploración y pista de Jefe (/audio/music/boss1.mp3) */
+  /** Crossfade suave entre música de exploración (drone litúrgico) y pista de Jefe (/audio/music/boss1.mp3) */
   public setBossMusic(active: boolean): void {
     if (this.bossMusicActive === active) return;
     this.bossMusicActive = active;
     if (active) {
-      // Silenciar música de exploración (Howl + drone procedural)
-      if (this.musicHowl && this.musicHowl.playing()) {
-        this.musicHowl.fade(this.musicHowl.volume(), 0, 750);
-      }
+      // Silenciar drone procedural durante el duelo contra el Jefe
       if (this.droneGain && this.ctx) {
-        this.droneGain.gain.setTargetAtTime(0.001, this.ctx.currentTime, 0.25);
+        const now = this.ctx.currentTime;
+        this.droneGain.gain.cancelScheduledValues(now);
+        this.droneGain.gain.setTargetAtTime(0.0001, now, 0.22);
       }
       if (this.bossAudio) {
         this.bossAudio.muted = this.muted;
@@ -735,47 +634,12 @@ export class SoundEngine {
           }
         });
       }
-      if (this.bossMusicHowl && this.bossMusicHowl.playing()) {
-        this.bossMusicHowl.fade(this.bossMusicHowl.volume(), 0, 900);
-        window.setTimeout(() => {
-          if (!this.bossMusicActive && this.bossMusicHowl) this.bossMusicHowl.stop();
-        }, 950);
-      }
       if (this.droneGain && this.ctx) {
-        this.droneGain.gain.setTargetAtTime(0.075 * this.musicVolume, this.ctx.currentTime, 0.35);
-      }
-      if (this.musicHowl) {
-        if (!this.musicHowl.playing()) {
-          const id = this.musicHowl.play();
-          this.musicHowl.fade(0, this.musicVolume, 1000, id);
-        } else {
-          this.musicHowl.fade(this.musicHowl.volume(), this.musicVolume, 1000);
-        }
+        const now = this.ctx.currentTime;
+        this.droneGain.gain.cancelScheduledValues(now);
+        this.droneGain.gain.setTargetAtTime(0.075, now, 0.35);
       }
     }
-  }
-
-  private createNoiseBuffer(ctx: AudioContext, seconds: number): AudioBuffer {
-    const length = Math.floor(ctx.sampleRate * seconds);
-    const buf = ctx.createBuffer(1, length, ctx.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < length; i++) {
-      data[i] = Math.random() * 2 - 1;
-    }
-    return buf;
-  }
-
-  private createCathedralImpulse(ctx: AudioContext, duration: number, decay: number): AudioBuffer {
-    const length = Math.floor(ctx.sampleRate * duration);
-    const impulse = ctx.createBuffer(2, length, ctx.sampleRate);
-    for (let ch = 0; ch < 2; ch++) {
-      const data = impulse.getChannelData(ch);
-      for (let i = 0; i < length; i++) {
-        const env = Math.pow(1 - i / length, decay);
-        data[i] = (Math.random() * 2 - 1) * env;
-      }
-    }
-    return impulse;
   }
 
   private canPlay(key: string, minGapMs: number): boolean {
@@ -794,43 +658,22 @@ export class SoundEngine {
   }
 
   // =========================================================================
-  // MÚSICA AMBIENTAL GÓTICA (Soundtrack propio con Howler.js o Drone procedural)
+  // MÚSICA AMBIENTAL GÓTICA (Drone + liturgia enrutados a `musicBus` aislado)
   // =========================================================================
   public startMusic(): void {
     this.stopMenuMusic();
-    if (this.musicHowl) {
-      if (!this.musicHowl.playing()) {
-        const id = this.musicHowl.play();
-        this.musicHowl.fade(0, this.musicVolume, 1200, id);
-      }
-      return;
-    }
-    if (this.musicTimer !== null || !this.ctx || !this.dryBus || !this.reverbBus) return;
+    if (this.musicTimer !== null || !this.ctx || !this.buses) return;
 
-    void this.probeCustomMusic().then((url) => {
-      if (url) {
-        this.stopProceduralMusic();
-        const howl = new Howl({
-          src: [url],
-          loop: true,
-          html5: true,
-          volume: 0,
-        });
-        this.musicHowl = howl;
-        const id = howl.play();
-        howl.fade(0, this.musicVolume, 1400, id);
-      }
-    });
-
-    // Drone grave cálido (Re1 + La1 filtrados) mientras no haya soundtrack externo
+    // Drone grave cálido (Re1 + La1 filtrados) enrutado exclusivamente al musicBus
     const now = this.ctx.currentTime;
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
     filter.frequency.value = 210;
+    this.droneFilter = filter;
 
     this.droneGain = this.ctx.createGain();
     this.droneGain.gain.setValueAtTime(0.0001, now);
-    this.droneGain.gain.linearRampToValueAtTime(0.075 * this.musicVolume, now + 1.8);
+    this.droneGain.gain.linearRampToValueAtTime(this.bossMusicActive ? 0.0001 : 0.075, now + 1.8);
 
     this.droneOsc1 = this.ctx.createOscillator();
     this.droneOsc1.type = 'sawtooth';
@@ -843,15 +686,24 @@ export class SoundEngine {
     this.droneOsc1.connect(filter);
     this.droneOsc2.connect(filter);
     filter.connect(this.droneGain);
-    this.droneGain.connect(this.dryBus);
-    this.droneGain.connect(this.reverbBus);
+    this.droneGain.connect(this.buses.musicBus);
 
     this.droneOsc1.start(now);
     this.droneOsc2.start(now);
 
-    // Motivo espaciado con timbre de órgano/campana oscura
+    // Motivo espaciado con timbre de órgano/campana oscura (suprimido durante Jefe y en volumen 0%)
     this.musicTimer = window.setInterval(() => {
-      if (this.muted || !this.ctx || !this.reverbBus || !this.dryBus || this.ctx.state !== 'running') return;
+      if (
+        this.muted ||
+        this.bossMusicActive ||
+        this.bossDialogueDuck ||
+        this.musicVolume <= 0.001 ||
+        !this.ctx ||
+        !this.buses ||
+        this.ctx.state !== 'running'
+      ) {
+        return;
+      }
       const freq = this.liturgyNotes[this.musicStep % this.liturgyNotes.length];
       this.musicStep++;
 
@@ -871,15 +723,15 @@ export class SoundEngine {
       lp.frequency.exponentialRampToValueAtTime(180, t + 1.5);
 
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(0.06, t + 0.14);
+      g.gain.linearRampToValueAtTime(0.055, t + 0.14);
       g.gain.exponentialRampToValueAtTime(0.0008, t + 1.6);
 
       osc.connect(lp);
       harm.connect(lp);
       lp.connect(g);
-      g.connect(this.dryBus);
-      g.connect(this.reverbBus);
+      g.connect(this.buses.musicBus);
 
+      disconnectNodesOnEnd(osc, [osc, harm, lp, g]);
       osc.start(t);
       harm.start(t);
       osc.stop(t + 1.65);
@@ -895,6 +747,7 @@ export class SoundEngine {
     if (this.droneOsc1) {
       try {
         this.droneOsc1.stop();
+        this.droneOsc1.disconnect();
       } catch {
         // already stopped
       }
@@ -903,28 +756,43 @@ export class SoundEngine {
     if (this.droneOsc2) {
       try {
         this.droneOsc2.stop();
+        this.droneOsc2.disconnect();
       } catch {
         // already stopped
       }
       this.droneOsc2 = null;
     }
-    this.droneGain = null;
+    if (this.droneFilter) {
+      try {
+        this.droneFilter.disconnect();
+      } catch {
+        // ignore
+      }
+      this.droneFilter = null;
+    }
+    if (this.droneGain) {
+      try {
+        this.droneGain.disconnect();
+      } catch {
+        // ignore
+      }
+      this.droneGain = null;
+    }
   }
 
   public stopMusic(): void {
     this.stopProceduralMusic();
     this.bossMusicActive = false;
+    this.musicDucked = false;
+    if (this.duckRestoreTimer !== null) {
+      window.clearTimeout(this.duckRestoreTimer);
+      this.duckRestoreTimer = null;
+    }
     this.cancelBossFade();
     if (this.bossAudio) {
       this.bossAudio.pause();
       this.bossAudio.currentTime = 0;
       this.bossAudio.volume = 0;
-    }
-    if (this.musicHowl) {
-      this.musicHowl.stop();
-    }
-    if (this.bossMusicHowl) {
-      this.bossMusicHowl.stop();
     }
   }
 
@@ -1739,43 +1607,36 @@ export class SoundEngine {
     this.noiseBurst(t, 0.14, 'lowpass', 720, 140, 1.1, 0.26, true);
   }
 
-  /** Baja temporalmente la música de fondo para dar impacto cinematográfico a las Ultimates */
+  /** Baja temporalmente la música de fondo (incluida boss1.mp3) para dar impacto cinematográfico a las Ultimates */
   private duckMusic(durationMs = 2600, floorFactor = 0.16): void {
-    const targetVol = this.musicVolume * floorFactor;
-    if (this.musicHowl && this.musicHowl.playing() && !this.bossMusicActive) {
-      this.musicHowl.fade(this.musicHowl.volume(), targetVol, 220);
-      window.setTimeout(() => {
-        if (this.musicHowl && this.musicHowl.playing() && !this.bossMusicActive) {
-          this.musicHowl.fade(this.musicHowl.volume(), this.musicVolume, 900);
+    this.musicDucked = true;
+    if (this.duckRestoreTimer !== null) {
+      window.clearTimeout(this.duckRestoreTimer);
+      this.duckRestoreTimer = null;
+    }
+    if (this.bossAudio && !this.bossAudio.paused && this.bossMusicActive) {
+      const bossTarget = Math.min(1, this.musicVolume * 1.12 * floorFactor);
+      this.fadeBossVolume(bossTarget, 220);
+      this.duckRestoreTimer = window.setTimeout(() => {
+        this.duckRestoreTimer = null;
+        this.musicDucked = false;
+        if (this.bossAudio && !this.bossAudio.paused && this.bossMusicActive) {
+          const restoreScale = this.bossDialogueDuck ? 0.24 : 1.12;
+          this.fadeBossVolume(Math.min(1, this.musicVolume * restoreScale), 900);
         }
       }, durationMs);
-    }
-    if (this.bossMusicHowl && this.bossMusicHowl.playing() && this.bossMusicActive) {
-      const bossVol = Math.min(1, this.musicVolume * 1.1);
-      this.bossMusicHowl.fade(this.bossMusicHowl.volume(), bossVol * floorFactor, 220);
-      window.setTimeout(() => {
-        if (this.bossMusicHowl && this.bossMusicHowl.playing() && this.bossMusicActive) {
-          this.bossMusicHowl.fade(this.bossMusicHowl.volume(), bossVol, 900);
-        }
+    } else {
+      this.duckRestoreTimer = window.setTimeout(() => {
+        this.duckRestoreTimer = null;
+        this.musicDucked = false;
       }, durationMs);
     }
-    if (this.droneGain && this.ctx) {
+    if (this.droneGain && this.ctx && !this.bossMusicActive) {
       const now = this.ctx.currentTime;
       this.droneGain.gain.cancelScheduledValues(now);
-      this.droneGain.gain.setTargetAtTime(0.012 * this.musicVolume, now, 0.08);
-      this.droneGain.gain.setTargetAtTime(0.075 * this.musicVolume, now + durationMs / 1000, 0.35);
+      this.droneGain.gain.setTargetAtTime(0.012, now, 0.08);
+      this.droneGain.gain.setTargetAtTime(0.075, now + durationMs / 1000, 0.35);
     }
-  }
-
-  /** Curva de saturación suave para que los subgraves (26–55 Hz) retumben tanto en auriculares como en parlantes */
-  private createSaturationCurve(drive = 2.6): Float32Array<ArrayBuffer> {
-    const samples = 512;
-    const curve = new Float32Array(new ArrayBuffer(samples * 4));
-    for (let i = 0; i < samples; i++) {
-      const x = (i * 2) / samples - 1;
-      curve[i] = Math.tanh(x * drive);
-    }
-    return curve;
   }
 
   /** Subgrave cinematográfico con saturación armónica controlada (bass drop / braam) */
@@ -1789,6 +1650,7 @@ export class SoundEngine {
     withReverb = true
   ): void {
     if (!this.ctx || !this.dryBus || !this.reverbBus) return;
+    if (!this.claimVoiceSlot()) return;
     const oscSub = this.ctx.createOscillator();
     const oscHarm = this.ctx.createOscillator();
     const shaper = this.ctx.createWaveShaper();
@@ -1804,7 +1666,7 @@ export class SoundEngine {
     oscHarm.frequency.setValueAtTime(startFreq * 1.5, startTime);
     oscHarm.frequency.exponentialRampToValueAtTime(Math.max(24, endFreq * 2.0), startTime + duration * 0.75);
 
-    shaper.curve = this.createSaturationCurve(drive);
+    shaper.curve = getSaturationCurve(drive);
     shaper.oversample = '2x';
 
     lp.type = 'lowpass';
@@ -1828,6 +1690,7 @@ export class SoundEngine {
     g.connect(this.dryBus);
     if (withReverb) g.connect(this.reverbBus);
 
+    disconnectNodesOnEnd(oscSub, [oscSub, oscHarm, harmGain, shaper, lp, g], () => this.releaseVoiceSlot());
     oscSub.start(startTime);
     oscHarm.start(startTime);
     oscSub.stop(startTime + duration + 0.04);
@@ -1836,7 +1699,8 @@ export class SoundEngine {
 
   /** Braam cinematográfico de metales oscuros (acorde grave saturado con barrido de filtro) */
   private darkBraam(startTime: number, freqs: number[], duration: number, volume: number): void {
-    if (!this.ctx || !this.dryBus || !this.reverbBus) return;
+    if (!this.ctx || !this.dryBus || !this.reverbBus || freqs.length === 0) return;
+    if (!this.claimVoiceSlot()) return;
     const lp = this.ctx.createBiquadFilter();
     lp.type = 'lowpass';
     lp.Q.value = 2.4;
@@ -1844,7 +1708,7 @@ export class SoundEngine {
     lp.frequency.exponentialRampToValueAtTime(160, startTime + duration);
 
     const shaper = this.ctx.createWaveShaper();
-    shaper.curve = this.createSaturationCurve(2.2);
+    shaper.curve = getSaturationCurve(2.2);
 
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(0.001, startTime);
@@ -1856,20 +1720,27 @@ export class SoundEngine {
     g.connect(this.dryBus);
     g.connect(this.reverbBus);
 
-    freqs.forEach((f) => {
-      if (!this.ctx) return;
+    const nodes: AudioNode[] = [shaper, lp, g];
+    let firstOsc: OscillatorNode | null = null;
+    for (let i = 0; i < freqs.length; i++) {
+      const f = freqs[i];
       const osc = this.ctx.createOscillator();
       osc.type = 'sawtooth';
       osc.frequency.setValueAtTime(f, startTime);
       osc.frequency.exponentialRampToValueAtTime(Math.max(20, f * 0.94), startTime + duration);
       osc.connect(shaper);
+      nodes.push(osc);
+      if (!firstOsc) firstOsc = osc;
       osc.start(startTime);
       osc.stop(startTime + duration + 0.04);
-    });
+    }
+    if (firstOsc) {
+      disconnectNodesOnEnd(firstOsc, nodes, () => this.releaseVoiceSlot());
+    }
   }
 
   private playVoiceBufferNow(buf: AudioBuffer): void {
-    if (!this.ctx || this.muted || this.sfxVolume <= 0.001) return;
+    if (!this.ctx || !this.buses || this.muted || this.sfxVolume <= 0.001) return;
     if (this.activeVoiceSource) {
       try {
         this.activeVoiceSource.stop();
@@ -1881,22 +1752,20 @@ export class SoundEngine {
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
 
-    // Salida seca directa + 22% reverb de catedral para presencia cinematográfica dentro del templo
-    const dryGain = this.ctx.createGain();
-    dryGain.gain.value = Math.min(1.15, 0.96 * this.sfxVolume);
-    src.connect(dryGain);
-    dryGain.connect(this.ctx.destination);
-
+    // Salida seca en `voiceBus` (pasa por `muteGain`, inmune a `sfxDuckGain`) + 24% reverb sin doble escalado
+    src.connect(this.buses.voiceBus);
+    const nodes: AudioNode[] = [src];
     if (this.reverbBus) {
       const wetGain = this.ctx.createGain();
-      wetGain.gain.value = Math.min(0.45, 0.24 * this.sfxVolume);
+      wetGain.gain.value = 0.24;
       src.connect(wetGain);
       wetGain.connect(this.reverbBus);
+      nodes.push(wetGain);
     }
 
-    src.onended = () => {
+    disconnectNodesOnEnd(src, nodes, () => {
       if (this.activeVoiceSource === src) this.activeVoiceSource = null;
-    };
+    });
     this.activeVoiceSource = src;
     src.start(0);
   }
@@ -1933,67 +1802,63 @@ export class SoundEngine {
       }
       this.activeVoiceSource = null;
     }
-    if (this.bossAudio && this.bossMusicActive && !this.bossAudio.paused) {
+    if (this.bossAudio && this.bossMusicActive && !this.bossAudio.paused && !this.musicDucked) {
       this.fadeBossVolume(Math.min(1, this.musicVolume * 1.12), 900);
     }
   }
 
   private playUltimateVoice(charId: CharacterId): boolean {
-    if (charId === 'tsuki') return false;
+    if (!ULTIMATE_VOICE_URLS[charId]) return false;
     if (this.muted || this.sfxVolume <= 0.001) return false;
     if (!this.ctx) this.unlock();
     if (!this.ctx) return false;
     if (this.ctx.state === 'suspended') {
-      void this.ctx.resume();
+      void this.ctx.resume().catch(() => {});
     }
     const cached = this.ultVoiceBuffers.get(charId);
     if (cached) {
       this.playVoiceBufferNow(cached);
       return true;
     }
-    // Si todavía no había terminado de decodificar, esperar la carga y dispararlo al instante (con fallback HTMLAudioElement)
     void this.loadUltimateVoiceBuffer(charId).then((buf) => {
-      if (buf) {
+      if (buf && !this.disposed) {
         this.playVoiceBufferNow(buf);
-      } else if (charId === 'jayce' && !this.muted && this.sfxVolume > 0.001) {
-        const a = new Audio('/audio/sfx/jayce_excelsior.MP3?v=8');
-        a.volume = Math.min(1, this.sfxVolume);
-        void a.play().catch(() => {});
       }
     });
     return true;
   }
 
   /** Sonido cinematográfico especial al iniciar la Ultimate (carga / ascensión del Perihelio) */
-  public playUltimateCharge(charId: CharacterId): void {
-    if (!this.canPlay('ult_charge', 400)) return;
+  public playUltimateCharge(charId: CharacterId, detonateAtSec?: number): void {
+    if (this.muted) return;
     if (!this.ctx) this.unlock();
     if (!this.ctx) return;
     if (this.ctx.state === 'suspended') {
-      void this.ctx.resume();
+      void this.ctx.resume().catch(() => {});
     }
+    if (!this.canPlay('ult_charge', 400)) return;
     this.duckMusic(charId === 'lyra' ? 5400 : 4800, 0.09);
 
     // Línea de voz limpia del personaje (Vaelen / Lyra / Kael / Jayce)
     const hasVoice = this.playUltimateVoice(charId);
 
-    // Si existe un archivo específico del héroe en /audio/sfx/ult_<heroe>_charge.(mp3|ogg|wav), priorizarlo
-    if (this.playCustomSfx(`ult_${charId}_charge`, hasVoice ? 0.35 : 0.82, 0.01, true)) return;
     if (!hasVoice) {
       this.playCustomSfx('ult_charge', 0.38, 0.02, true);
     }
 
     const t = this.ctx.currentTime;
-    // Truco de "micro-silencio / vacío" de 110ms justo antes del impacto para multiplicar el golpe del Bass Drop
+    // Truco de "micro-silencio / vacío" de 110ms en `sfxDuckGain` (nunca toca `muteGain` ni `sfxBus`)
     const detAt =
-      charId === 'lyra' ? 2.25 : charId === 'vaelen' ? 1.95 : charId === 'tsuki' || charId === 'jayce' ? 1.65 : 1.85;
-    if (this.masterGain && !this.muted) {
-      const baseMaster = 0.42 * this.sfxVolume;
+      detonateAtSec ??
+      (charId === 'lyra' ? 2.25 : charId === 'vaelen' ? 1.95 : charId === 'tsuki' || charId === 'jayce' ? 1.65 : 1.85);
+    if (this.buses && this.sfxVolume > 0.001) {
+      const duckGain = this.buses.sfxDuckGain.gain;
       const vacStart = t + Math.max(0.4, detAt - 0.13);
-      this.masterGain.gain.setValueAtTime(baseMaster, vacStart);
-      this.masterGain.gain.exponentialRampToValueAtTime(0.025, vacStart + 0.04);
-      this.masterGain.gain.setValueAtTime(0.025, t + detAt - 0.015);
-      this.masterGain.gain.linearRampToValueAtTime(baseMaster, t + detAt + 0.01);
+      duckGain.cancelScheduledValues(t);
+      duckGain.setValueAtTime(1.0, vacStart);
+      duckGain.exponentialRampToValueAtTime(0.06, vacStart + 0.04);
+      duckGain.setValueAtTime(0.06, t + detAt - 0.015);
+      duckGain.linearRampToValueAtTime(1.0, t + detAt + 0.01);
     }
 
     const bed = hasVoice ? 0.34 : 0.92;
@@ -2242,6 +2107,7 @@ export class SoundEngine {
     withReverb: boolean
   ): void {
     if (!this.ctx || !this.dryBus || !this.reverbBus) return;
+    if (!this.claimVoiceSlot()) return;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     osc.type = type;
@@ -2256,31 +2122,34 @@ export class SoundEngine {
     g.connect(this.dryBus);
     if (withReverb) g.connect(this.reverbBus);
 
+    disconnectNodesOnEnd(osc, [osc, g], () => this.releaseVoiceSlot());
     osc.start(startTime);
     osc.stop(startTime + duration + 0.02);
   }
 
   private bellTone(startTime: number, freq: number, duration: number, volume: number): void {
     if (!this.ctx || !this.dryBus || !this.reverbBus) return;
-    // Fundamental + parcial metálico (2.76x típico de campana)
-    [
-      { mult: 1.0, vol: volume, dur: duration },
-      { mult: 2.756, vol: volume * 0.32, dur: duration * 0.55 },
-    ].forEach((p) => {
-      if (!this.ctx || !this.dryBus || !this.reverbBus) return;
+    const partials: Array<[number, number, number]> = [
+      [1.0, volume, duration],
+      [2.756, volume * 0.32, duration * 0.55],
+    ];
+    for (let i = 0; i < partials.length; i++) {
+      if (!this.claimVoiceSlot()) break;
+      const [mult, vol, dur] = partials[i];
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq * p.mult, startTime);
+      osc.frequency.setValueAtTime(freq * mult, startTime);
       g.gain.setValueAtTime(0.0005, startTime);
-      g.gain.linearRampToValueAtTime(p.vol, startTime + 0.006);
-      g.gain.exponentialRampToValueAtTime(0.0005, startTime + p.dur);
+      g.gain.linearRampToValueAtTime(vol, startTime + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0005, startTime + dur);
       osc.connect(g);
       g.connect(this.dryBus);
       g.connect(this.reverbBus);
+      disconnectNodesOnEnd(osc, [osc, g], () => this.releaseVoiceSlot());
       osc.start(startTime);
-      osc.stop(startTime + p.dur + 0.02);
-    });
+      osc.stop(startTime + dur + 0.02);
+    }
   }
 
   /** Barrido aerodinámico natural (sube y baja la frecuencia del filtro como aire cortado) */
@@ -2293,6 +2162,7 @@ export class SoundEngine {
     volume: number
   ): void {
     if (!this.ctx || !this.dryBus || !this.reverbBus || !this.noiseBuffer) return;
+    if (!this.claimVoiceSlot()) return;
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
 
@@ -2313,6 +2183,7 @@ export class SoundEngine {
     g.connect(this.dryBus);
     g.connect(this.reverbBus);
 
+    disconnectNodesOnEnd(src, [src, filter, g], () => this.releaseVoiceSlot());
     src.start(startTime, Math.random() * 0.8, duration + 0.03);
   }
 
@@ -2477,6 +2348,7 @@ export class SoundEngine {
     withReverb: boolean
   ): void {
     if (!this.ctx || !this.dryBus || !this.reverbBus || !this.noiseBuffer) return;
+    if (!this.claimVoiceSlot()) return;
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
 
@@ -2496,10 +2368,15 @@ export class SoundEngine {
     g.connect(this.dryBus);
     if (withReverb) g.connect(this.reverbBus);
 
+    disconnectNodesOnEnd(src, [src, filter, g], () => this.releaseVoiceSlot());
     src.start(startTime, Math.random() * 0.8, duration + 0.02);
   }
 
   public dispose(): void {
+    this.disposed = true;
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.onVisibilityChangeBound);
+    }
     this.stopMusic();
     this.cancelMenuFade();
     this.cancelBossFade();
@@ -2527,20 +2404,18 @@ export class SoundEngine {
       this.activeVoiceSource = null;
     }
     this.ultVoiceBuffers.clear();
-    if (this.musicHowl) {
-      this.musicHowl.unload();
-      this.musicHowl = null;
-    }
-    if (this.bossMusicHowl) {
-      this.bossMusicHowl.unload();
-      this.bossMusicHowl = null;
-    }
+    this.ultVoiceLoading.clear();
+    this.layerBuffers.clear();
+    this.layerLastIdx.clear();
+    this.lastPlayed.clear();
     this.sfxHowls.forEach((h) => h.unload());
     this.sfxHowls.clear();
+    this.activeVoiceCount = 0;
     if (this.ctx) {
+      this.ctx.onstatechange = null;
       void this.ctx.close();
       this.ctx = null;
-      this.masterGain = null;
+      this.buses = null;
       this.dryBus = null;
       this.reverbBus = null;
       this.noiseBuffer = null;

@@ -761,6 +761,9 @@ float bayer4x4(vec2 p) {
   };
 
   const dispose = () => {
+    root.traverse((obj) => {
+      if (obj instanceof THREE.InstancedMesh) obj.dispose();
+    });
     for (const g of geos) g.dispose();
     for (const m of mats) m.dispose();
     for (const t of texs) t.dispose();

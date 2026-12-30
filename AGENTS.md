@@ -21,3 +21,4 @@ Activa los skills en `.agents/skills/` según corresponda:
 - `solsticio-skins-qa`: al integrar nuevas skins, modelos `.glb` opcionales o ejecutar pruebas visuales.
 - `solsticio-sound-combat-craft`: al diseñar, ajustar o debatir sound design (SFX), capas de audio, timing/hitstop de ataques o integrar samples de `refs/sfx_library/`.
 - `solsticio-before-after-evidence`: obligatorio ante cualquier cambio visual notorio (VFX, shaders, 3D, iluminación, UI) para capturar Antes/Después, generar una sola imagen comparativa lado a lado y guardarla en `docs/devlog/screenshots/`.
+- `solsticio-engineering-qa`: obligatorio al auditar calidad de software, refactorizar módulos, integrar nuevos sistemas/héroes o antes de abrir una PR (modularidad, capas, Cero-GC, WebGL disposal, audio y bundle).

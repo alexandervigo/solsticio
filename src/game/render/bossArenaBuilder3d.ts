@@ -804,6 +804,9 @@ export function buildChaoticBossArena(
   };
 
   const dispose = () => {
+    root.traverse((obj) => {
+      if (obj instanceof THREE.InstancedMesh) obj.dispose();
+    });
     for (const g of geos) g.dispose();
     for (const m of mats) m.dispose();
   };

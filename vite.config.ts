@@ -5,6 +5,16 @@ export default defineConfig({
     sourcemap: false,
     target: 'es2022',
     assetsInlineLimit: 4096,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/three/examples/')) return 'three-addons';
+          if (id.includes('node_modules/three/')) return 'three-core';
+          if (id.includes('node_modules/howler/')) return 'howler';
+          return undefined;
+        },
+      },
+    },
   },
   server: {
     port: 5173,
@@ -15,7 +25,6 @@ export default defineConfig({
         '**/docs/**',
         '**/refs/**',
         /(^|[\\/])docs([\\/]|$)/,
-        '**/refs/**',
         /(^|[\\/])refs([\\/]|$)/,
         '**/*.crdownload',
         '**/*.tmp',

@@ -30,9 +30,11 @@ export const CATHEDRAL_BAY_OBSTACLES: readonly CathedralObstacle3D[] = [
   { kind: 'pew', x: 5.6, z: 7.6, halfW: 1.5, halfD: 0.36, rotY: -0.05 },
 ];
 
+const collisionOut = { x: 0, y: 0 };
+
 /**
  * Resuelve colisiones círculo-vs-AABB con los bancos y columnas de la catedral
- * devolviendo la posición corregida con deslizamiento suave.
+ * devolviendo un contenedor reutilizable (0 GC por frame) con deslizamiento suave.
  */
 export function resolveCathedralCollisions(
   wx: number,
@@ -46,7 +48,8 @@ export function resolveCathedralCollisions(
   const bayX = Math.round(x / CATHEDRAL_BAY_PX) * CATHEDRAL_BAY_PX;
   const bayY = Math.round(y / CATHEDRAL_BAY_PX) * CATHEDRAL_BAY_PX;
 
-  for (const obs of CATHEDRAL_BAY_OBSTACLES) {
+  for (let i = 0; i < CATHEDRAL_BAY_OBSTACLES.length; i++) {
+    const obs = CATHEDRAL_BAY_OBSTACLES[i];
     if (!includePews && obs.kind === 'pew') continue;
 
     const cx = bayX + obs.x * CATHEDRAL_PX_PER_UNIT;
@@ -81,5 +84,7 @@ export function resolveCathedralCollisions(
     }
   }
 
-  return { x, y };
+  collisionOut.x = x;
+  collisionOut.y = y;
+  return collisionOut;
 }

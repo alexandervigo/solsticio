@@ -5336,7 +5336,7 @@ body {
   left: 50%;
   top: 10vh;
   transform: translateX(-50%) translateY(-14px);
-  z-index: calc(var(--z-modal) + 1);
+  z-index: calc(var(--z-overlay) + 1);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -5366,7 +5366,7 @@ body {
   left: 50%;
   bottom: clamp(24px, 7.5vh, 64px);
   transform: translateX(-50%);
-  z-index: calc(var(--z-modal) + 2);
+  z-index: calc(var(--z-overlay) + 2);
   width: min(90vw, 780px);
   padding: 14px 28px 16px;
   text-align: center;
@@ -5433,7 +5433,7 @@ body {
   position: fixed;
   right: max(18px, env(safe-area-inset-right, 0px));
   bottom: max(16px, env(safe-area-inset-bottom, 0px));
-  z-index: calc(var(--z-modal) + 3);
+  z-index: calc(var(--z-overlay) + 3);
   display: inline-flex;
   align-items: center;
   gap: 7px;

@@ -42,7 +42,7 @@ function handleEnemyDeath(
   if (world.gems.length < 260) {
     world.gems.push({ x: e.x, y: e.y, value: e.xpValue, tier: gemTier, magnetized: false });
   } else {
-    world.gems[0].value += e.xpValue;
+    world.gems[world.gems.length - 1].value += e.xpValue;
   }
 
   if (e.kind === 'miniboss') {
@@ -354,13 +354,16 @@ export function updateEnemies(
   const py = world.player.y;
 
   for (let i = world.enemies.length - 1; i >= 0; i--) {
+    if (i >= world.enemies.length) break;
     const e = world.enemies[i];
     if (e.hitFlash > 0) e.hitFlash -= dt;
 
     if (e.hp <= 0) {
       handleEnemyDeath(world, combat, e, ritualHooks);
-      world.enemies.splice(i, 1);
-      if (world.paused) return;
+      if (world.paused || world.victoryCinematic?.active) return;
+      if (i < world.enemies.length && world.enemies[i] === e) {
+        world.enemies.splice(i, 1);
+      }
       continue;
     }
 

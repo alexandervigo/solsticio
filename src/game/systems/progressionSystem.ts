@@ -4,6 +4,10 @@ import type { WorldState } from '../core/worldState';
 import { getPassiveText, getWeaponText, t } from '../i18n';
 import type { PassiveId, UpgradeChoice, WeaponId } from '../types';
 
+export function computeXpNext(level: number): number {
+  return Math.round(8 + level * 6 + Math.pow(level, 1.38) * 1.4);
+}
+
 export function rollUpgradeChoices(world: WorldState): UpgradeChoice[] {
   const pool: UpgradeChoice[] = [];
 
@@ -83,9 +87,15 @@ export function rollUpgradeChoices(world: WorldState): UpgradeChoice[] {
     });
   }
 
-  // Priorizar evoluciones y mezclar el resto
+  // Priorizar evoluciones y mezclar el resto con Fisher-Yates uniforme
   const evolutions = pool.filter((c) => c.kind === 'evolution');
-  const rest = pool.filter((c) => c.kind !== 'evolution').sort(() => Math.random() - 0.5);
+  const rest = pool.filter((c) => c.kind !== 'evolution');
+  for (let i = rest.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = rest[i];
+    rest[i] = rest[j];
+    rest[j] = tmp;
+  }
   const picked = [...evolutions, ...rest].slice(0, 3);
 
   let hasFeatured = false;

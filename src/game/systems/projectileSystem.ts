@@ -25,7 +25,10 @@ export function updateProjectiles(world: WorldState, dt: number, combat: CombatC
     }
 
     if (proj.fromEnemy) {
-      if (Math.hypot(proj.x - p.x, proj.y - p.y) < proj.radius + 13) {
+      const pdx = proj.x - p.x;
+      const pdy = proj.y - p.y;
+      const hitR = proj.radius + 13;
+      if (pdx * pdx + pdy * pdy < hitR * hitR) {
         damagePlayer(world, combat, proj.damage);
         world.projectiles.splice(i, 1);
         if (world.paused) return;
@@ -40,9 +43,13 @@ export function updateProjectiles(world: WorldState, dt: number, combat: CombatC
     }
 
     let removed = false;
-    for (const e of world.enemies) {
+    for (let j = 0; j < world.enemies.length; j++) {
+      const e = world.enemies[j];
       if (proj.hitIds.has(e.id)) continue;
-      if (Math.hypot(proj.x - e.x, proj.y - e.y) <= proj.radius + e.radius) {
+      const edx = proj.x - e.x;
+      const edy = proj.y - e.y;
+      const hitR = proj.radius + e.radius;
+      if (edx * edx + edy * edy <= hitR * hitR) {
         proj.hitIds.add(e.id);
         damageEnemy(world, combat, e, proj.damage, proj.vx, proj.vy, 90, proj.sourceId);
         proj.pierce -= 1;
@@ -80,6 +87,9 @@ export function updateThrownFlasks(world: WorldState, dt: number, combat: Combat
         maxLife: 0.28,
         color: '#E63C3E',
       });
+      if (world.fireZones.length >= 32) {
+        world.fireZones.shift();
+      }
       world.fireZones.push({
         x: fl.targetX,
         y: fl.targetY,
@@ -157,6 +167,25 @@ export function updateFireZones(world: WorldState, dt: number, combat: CombatCon
 export function updateEffects(world: WorldState, dt: number): void {
   const px = world.player.x;
   const py = world.player.y;
+
+  if (world.shockwaves.length > 36) {
+    world.shockwaves.splice(0, world.shockwaves.length - 36);
+  }
+  if (world.fireZones.length > 36) {
+    world.fireZones.splice(0, world.fireZones.length - 36);
+  }
+  if (world.particles.length > 96) {
+    world.particles.splice(0, world.particles.length - 96);
+  }
+  if (world.floatingTexts.length > 48) {
+    world.floatingTexts.splice(0, world.floatingTexts.length - 48);
+  }
+  if (world.groundScars.length > 40) {
+    world.groundScars.splice(0, world.groundScars.length - 40);
+  }
+  if (world.crowFeathers.length > 48) {
+    world.crowFeathers.splice(0, world.crowFeathers.length - 48);
+  }
 
   for (let i = world.slashes.length - 1; i >= 0; i--) {
     const s = world.slashes[i];

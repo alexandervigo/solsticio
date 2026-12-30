@@ -52,12 +52,41 @@ import {
   createVaelenWindMaterial,
 } from './vaelenVfx3d';
 
+const RITUAL_PILLAR_COLORS = { green: 0x34d399, purple: 0xa855f7, red: 0xe11d48 } as const;
+
+const colorHexCache = new Map<string, number>();
+function parseHexColor(color: string, fallback = 0xffffff): number {
+  const cached = colorHexCache.get(color);
+  if (cached !== undefined) return cached;
+  let hex = fallback;
+  if (color.length === 7 && color.charCodeAt(0) === 35) {
+    const parsed = parseInt(color.slice(1), 16);
+    if (Number.isFinite(parsed)) hex = parsed;
+  } else if (color.length === 4 && color.charCodeAt(0) === 35) {
+    const r = color[1];
+    const g = color[2];
+    const b = color[3];
+    const parsed = parseInt(r + r + g + g + b + b, 16);
+    if (Number.isFinite(parsed)) hex = parsed;
+  }
+  colorHexCache.set(color, hex);
+  return hex;
+}
+
+function createSharedCrowFeatherGeometry(): THREE.ShapeGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.22, 0);
+  shape.quadraticCurveTo(0, 0.065, 0.24, 0);
+  shape.quadraticCurveTo(0, -0.055, -0.22, 0);
+  return new THREE.ShapeGeometry(shape, 8);
+}
+
 /**
  * Gestiona todos los pools de VFX, proyectiles, gemas, pickups y braseros 3D.
  * Incluye limpieza completa de geometrías y materiales en `dispose()`.
  */
 export class VfxPools3D {
-  private readonly scene: THREE.Scene;
+  private readonly scene: THREE.Object3D;
   private readonly materials: SharedMaterials;
   private readonly glowTex: THREE.CanvasTexture;
   private readonly alchemySealTex: THREE.CanvasTexture;
@@ -169,6 +198,17 @@ export class VfxPools3D {
   // Geometrías verticales exactas del corte descendente de Tsuki (cuerpo 5-step + viento vertical)
   private readonly tsukiVertSlashGeo = createTsukiVerticalSlashGeometry(1.08, 36, 6);
   private readonly tsukiVertWindGeo = createTsukiVerticalSlashGeometry(1.52, 32, 5);
+  private readonly boltUnitCylGeo = new THREE.CylinderGeometry(0.82, 1.0, 1.0, 6);
+  private readonly ashFlameOuterGeo = new THREE.ConeGeometry(0.18, 0.52, 7);
+  private readonly ashFlameBulbGeo = new THREE.SphereGeometry(0.16, 10, 8);
+  private readonly ashFlameCoreGeo = new THREE.ConeGeometry(0.095, 0.34, 6);
+  private readonly oniRingAGeo = new THREE.RingGeometry(0.56, 0.68, 16, 1, 0, Math.PI * 0.78);
+  private readonly oniRingBGeo = new THREE.RingGeometry(0.56, 0.68, 16, 1, Math.PI, Math.PI * 0.78);
+  private readonly oniCrossGeo = new THREE.PlaneGeometry(1.45, 0.08);
+  private readonly voidCutLineGeo = new THREE.PlaneGeometry(1.75, 0.14);
+  private readonly scarDarkGeo = new THREE.PlaneGeometry(1, 0.22);
+  private readonly scarGlintGeo = new THREE.PlaneGeometry(1, 0.12);
+  private readonly crowFeatherGeo = createSharedCrowFeatherGeometry();
 
   private readonly crystalHeartMat = new THREE.MeshStandardMaterial({
     color: 0xff2b4a,
@@ -184,7 +224,7 @@ export class VfxPools3D {
     emissive: 0xb87614,
     emissiveIntensity: 0.42,
     roughness: 0.18,
-    metalness: 0.88,
+    metalness: 0.74,
     flatShading: true,
   });
 
@@ -275,7 +315,7 @@ export class VfxPools3D {
   private readonly jaycePulseWaves: RenderState3D['shockwaves'] = [];
 
   constructor(
-    scene: THREE.Scene,
+    scene: THREE.Object3D,
     materials: SharedMaterials,
     glowTex: THREE.CanvasTexture,
     alchemySealTex: THREE.CanvasTexture
@@ -2045,19 +2085,22 @@ export class VfxPools3D {
   }
 
   private syncRitualPillars(state: RenderState3D): void {
-    const colorMap = { green: 0x34d399, purple: 0xa855f7, red: 0xe11d48 } as const;
+    while (this.ritualPillarPool.length < state.ritualPillars.length) {
+      this.ritualPillarPool.push(this.createRitualPillarGroup());
+    }
+    for (let i = state.ritualPillars.length; i < this.ritualPillarPool.length; i++) {
+      this.ritualPillarPool[i].visible = false;
+    }
 
-    this.syncPool(this.ritualPillarPool, state.ritualPillars.length, () =>
-      this.createRitualPillarGroup()
-    );
-
-    state.ritualPillars.forEach((rp, i) => {
+    for (let i = 0; i < state.ritualPillars.length; i++) {
+      const rp = state.ritualPillars[i];
       const grp = this.ritualPillarPool[i];
+      grp.visible = true;
       const wx = rp.x * WORLD_SCALE;
       const wz = rp.y * WORLD_SCALE;
       grp.position.set(wx, 0, wz);
 
-      const hex = colorMap[rp.id];
+      const hex = RITUAL_PILLAR_COLORS[rp.id];
       const ud = grp.userData;
       const t = state.elapsed;
       const r = rp.radius * WORLD_SCALE;
@@ -2104,7 +2147,7 @@ export class VfxPools3D {
       } else {
         tether.visible = false;
       }
-    });
+    }
   }
 
   private buildBossPortalGroup(): THREE.Group {
@@ -2888,12 +2931,14 @@ export class VfxPools3D {
       if (len < 0.001) return;
       const mid = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
       const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
-      const core = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(rCore * 0.8, rCore, len, 5)), coreMat);
+      const core = new THREE.Mesh(this.boltUnitCylGeo, coreMat);
       core.position.copy(mid);
       core.quaternion.copy(quat);
-      const glow = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(rGlow * 0.85, rGlow, len * 1.02, 6)), glowMat);
+      core.scale.set(rCore, len, rCore);
+      const glow = new THREE.Mesh(this.boltUnitCylGeo, glowMat);
       glow.position.copy(mid);
       glow.quaternion.copy(quat);
+      glow.scale.set(rGlow, len * 1.02, rGlow);
       grp.add(glow, core);
     };
 
@@ -3571,11 +3616,11 @@ export class VfxPools3D {
           depthWrite: false,
         })
       );
-      const outerCone = new THREE.Mesh(this.trackGeo(new THREE.ConeGeometry(0.18, 0.52, 7)), outerMat);
+      const outerCone = new THREE.Mesh(this.ashFlameOuterGeo, outerMat);
       outerCone.position.y = 0.24;
-      const baseBulb = new THREE.Mesh(this.trackGeo(new THREE.SphereGeometry(0.16, 10, 8)), outerMat);
+      const baseBulb = new THREE.Mesh(this.ashFlameBulbGeo, outerMat);
       baseBulb.position.y = 0.08;
-      const innerCore = new THREE.Mesh(this.trackGeo(new THREE.ConeGeometry(0.095, 0.34, 6)), coreMat);
+      const innerCore = new THREE.Mesh(this.ashFlameCoreGeo, coreMat);
       innerCore.position.y = 0.18;
       const halo = new THREE.Sprite(
         this.trackMat(
@@ -3635,17 +3680,11 @@ export class VfxPools3D {
           depthWrite: false,
         })
       );
-      const ringA = new THREE.Mesh(
-        this.trackGeo(new THREE.RingGeometry(0.56, 0.68, 16, 1, 0, Math.PI * 0.78)),
-        mat
-      );
+      const ringA = new THREE.Mesh(this.oniRingAGeo, mat);
       ringA.rotation.x = -Math.PI * 0.5;
-      const ringB = new THREE.Mesh(
-        this.trackGeo(new THREE.RingGeometry(0.56, 0.68, 16, 1, Math.PI, Math.PI * 0.78)),
-        mat
-      );
+      const ringB = new THREE.Mesh(this.oniRingBGeo, mat);
       ringB.rotation.x = -Math.PI * 0.5;
-      const cross = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(1.45, 0.08)), mat);
+      const cross = new THREE.Mesh(this.oniCrossGeo, mat);
       cross.rotation.x = -Math.PI * 0.5;
       grp.add(ringA, ringB, cross);
       this.scene.add(grp);
@@ -3695,12 +3734,11 @@ export class VfxPools3D {
           depthWrite: false,
         })
       );
-      const lineGeo = this.trackGeo(new THREE.PlaneGeometry(1.75, 0.14));
-      const t1 = new THREE.Mesh(lineGeo, threadMat);
+      const t1 = new THREE.Mesh(this.voidCutLineGeo, threadMat);
       t1.rotation.z = 0.62;
-      const t2 = new THREE.Mesh(lineGeo, auraMat);
+      const t2 = new THREE.Mesh(this.voidCutLineGeo, auraMat);
       t2.rotation.z = -0.62;
-      const t3 = new THREE.Mesh(lineGeo, threadMat);
+      const t3 = new THREE.Mesh(this.voidCutLineGeo, threadMat);
       t3.rotation.z = 0.08;
       t3.scale.set(1.15, 0.75, 1);
       grp.add(t1, t2, t3);
@@ -3746,16 +3784,17 @@ export class VfxPools3D {
       this.scene.add(m);
       return m;
     });
-    state.dashStreaks.forEach((st, i) => {
+    for (let i = 0; i < state.dashStreaks.length; i++) {
+      const st = state.dashStreaks[i];
       const m = this.dashStreakPool[i];
       m.position.set(st.x * WORLD_SCALE, 0.85, st.y * WORLD_SCALE);
       m.rotation.z = -st.angle;
       const len3d = st.length * WORLD_SCALE;
       m.scale.set(len3d, Math.max(0.25, st.alpha * 1.3), 1);
       const mat = m.material as THREE.MeshBasicMaterial;
-      mat.color.set(st.color);
+      mat.color.setHex(parseHexColor(st.color, 0xf0c878));
       mat.opacity = Math.max(0, st.alpha * 0.92);
-    });
+    }
   }
 
   /** Cicatrices finas de tinta/plata quemadas sobre las losas tras Dash-Slash o Estocada de Luna Fría */
@@ -3782,9 +3821,9 @@ export class VfxPools3D {
           side: THREE.DoubleSide,
         })
       );
-      const darkLine = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(1, 0.22)), darkMat);
+      const darkLine = new THREE.Mesh(this.scarDarkGeo, darkMat);
       darkLine.rotation.x = -Math.PI * 0.5;
-      const glintLine = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(1, 0.12)), glintMat);
+      const glintLine = new THREE.Mesh(this.scarGlintGeo, glintMat);
       glintLine.rotation.x = -Math.PI * 0.5;
       glintLine.position.y = 0.01;
       grp.add(darkLine, glintLine);
@@ -3793,7 +3832,8 @@ export class VfxPools3D {
       return grp;
     });
 
-    state.groundScars.forEach((sc, i) => {
+    for (let i = 0; i < state.groundScars.length; i++) {
+      const sc = state.groundScars[i];
       const grp = this.groundScarPool[i];
       grp.position.set(sc.x * WORLD_SCALE, 0.045, sc.y * WORLD_SCALE);
       grp.rotation.y = -sc.angle;
@@ -3802,19 +3842,14 @@ export class VfxPools3D {
       const darkMat = grp.userData.darkMat as THREE.MeshBasicMaterial;
       const glintMat = grp.userData.glintMat as THREE.MeshBasicMaterial;
       darkMat.opacity = sc.alpha * 0.68;
-      glintMat.color.set(sc.color);
+      glintMat.color.setHex(parseHexColor(sc.color, 0xdce4f2));
       glintMat.opacity = sc.alpha * 0.72;
-    });
+    }
   }
 
   /** Plumas negras esculpidas desprendiéndose de Tsuki al esquivar o esprintar */
   private syncCrowFeathers(state: RenderState3D): void {
     this.syncPool(this.crowFeatherPool, state.crowFeathers.length, () => {
-      const shape = new THREE.Shape();
-      shape.moveTo(-0.22, 0);
-      shape.quadraticCurveTo(0, 0.065, 0.24, 0);
-      shape.quadraticCurveTo(0, -0.055, -0.22, 0);
-      const geo = this.trackGeo(new THREE.ShapeGeometry(shape, 8));
       const mat = this.trackMat(
         new THREE.MeshBasicMaterial({
           color: 0x151826,
@@ -3824,17 +3859,18 @@ export class VfxPools3D {
           depthWrite: false,
         })
       );
-      const mesh = new THREE.Mesh(geo, mat);
+      const mesh = new THREE.Mesh(this.crowFeatherGeo, mat);
       this.scene.add(mesh);
       return mesh;
     });
 
-    state.crowFeathers.forEach((f, i) => {
+    for (let i = 0; i < state.crowFeathers.length; i++) {
+      const f = state.crowFeathers[i];
       const mesh = this.crowFeatherPool[i];
       mesh.position.set(f.x * WORLD_SCALE, f.height, f.y * WORLD_SCALE);
       mesh.rotation.set(Math.sin(f.rot * 0.7) * 0.8 + 0.5, f.rot, Math.cos(f.rot) * 0.6);
       (mesh.material as THREE.MeshBasicMaterial).opacity = f.alpha * 0.88;
-    });
+    }
   }
 
   private buildLanternWispGroup(): THREE.Group {
@@ -4070,7 +4106,7 @@ export class VfxPools3D {
       this.instDummy.scale.set(s, s, s);
       this.instDummy.updateMatrix();
       this.sparkIM.setMatrixAt(i, this.instDummy.matrix);
-      this.instColor.set(pt.color).multiplyScalar(Math.max(0.1, pt.alpha));
+      this.instColor.setHex(parseHexColor(pt.color, 0xffd28a)).multiplyScalar(Math.max(0.1, pt.alpha));
       this.sparkIM.setColorAt(i, this.instColor);
     }
     if (maxSparks > 0) {
@@ -4141,6 +4177,17 @@ export class VfxPools3D {
       this.orbTrailArcGeo,
       this.tsukiVertSlashGeo,
       this.tsukiVertWindGeo,
+      this.boltUnitCylGeo,
+      this.ashFlameOuterGeo,
+      this.ashFlameBulbGeo,
+      this.ashFlameCoreGeo,
+      this.oniRingAGeo,
+      this.oniRingBGeo,
+      this.oniCrossGeo,
+      this.voidCutLineGeo,
+      this.scarDarkGeo,
+      this.scarGlintGeo,
+      this.crowFeatherGeo,
     ];
     for (const g of geometries) g.dispose();
     for (const g of this.ownedGeometries) g.dispose();
@@ -4154,6 +4201,17 @@ export class VfxPools3D {
 
     this.crystalHeartMat.dispose();
     this.gothicCoinMat.dispose();
+    this.enemyEvilCoreMat.dispose();
+    this.enemyEvilFireCoreMat.dispose();
+    this.gemShardIM.dispose();
+    this.gemRingIM.dispose();
+    this.gemGlowIM.dispose();
+    this.sparkIM.dispose();
+    this.bossPortalGroup.traverse((obj) => {
+      if (obj instanceof THREE.InstancedMesh) obj.dispose();
+    });
+    this.fxLight.dispose();
+    this.portalLight.dispose();
     for (const m of this.ownedMaterials) m.dispose();
     this.ownedMaterials.length = 0;
   }
