@@ -14,24 +14,30 @@ Options -Indexes
   AddType image/webp .webp
   AddType font/woff2 .woff2
   AddType audio/mpeg .mp3
+  AddType audio/ogg .ogg
+  AddType audio/wav .wav
+  AddType application/manifest+json .webmanifest
   AddType model/gltf-binary .glb
   AddType model/gltf+json .gltf
 </IfModule>
 
 # Compresión Gzip
 <IfModule mod_deflate.c>
-  AddOutputFilterByType DEFLATE text/html text/plain text/css application/javascript application/json image/svg+xml
+  AddOutputFilterByType DEFLATE text/html text/plain text/css application/javascript application/json application/manifest+json image/svg+xml model/gltf-binary audio/wav
 </IfModule>
 
-# Caché inteligente: assets versionados y media larga; index.html siempre fresco
+# Caché inteligente: assets versionados y media larga; index.html y manifiestos siempre frescos
 <IfModule mod_expires.c>
   ExpiresActive On
   ExpiresByType text/html "access plus 0 seconds"
+  ExpiresByType application/json "access plus 0 seconds"
   ExpiresByType text/css "access plus 1 year"
   ExpiresByType application/javascript "access plus 1 year"
   ExpiresByType image/webp "access plus 6 months"
   ExpiresByType font/woff2 "access plus 1 year"
   ExpiresByType audio/mpeg "access plus 6 months"
+  ExpiresByType audio/ogg "access plus 6 months"
+  ExpiresByType audio/wav "access plus 6 months"
   ExpiresByType model/gltf-binary "access plus 6 months"
 </IfModule>
 
@@ -48,7 +54,7 @@ Options -Indexes
   Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
   Header always set Cross-Origin-Opener-Policy "same-origin"
   Header always set Cross-Origin-Resource-Policy "same-origin"
-  <FilesMatch "^index\.html$">
+  <FilesMatch "^(index\.html|manifest\.json)$">
     Header set Cache-Control "no-cache, no-store, must-revalidate"
   </FilesMatch>
 </IfModule>
@@ -62,6 +68,6 @@ ServerSignature Off
 </IfModule>
 
 # Bloquear archivos que nunca deben ser públicos (secretos, backups, código fuente, mapas)
-<FilesMatch "(?i)\.(env|map|zip|bak|old|orig|log|sql|ini|pem|key|ts|mjs|lock|yml|yaml)$|^(package(-lock)?\.json|README\.md|DESIGN_BRIEF\.md|AGENTS\.md)$">
+<FilesMatch "(?i)\.(env|map|zip|bak|old|orig|log|sql|ini|pem|key|ts|mjs|lock|yml|yaml)$|^(package(-lock)?\.json|README\.(md|txt)|DESIGN_BRIEF\.md|AGENTS\.md)$">
   Require all denied
 </FilesMatch>

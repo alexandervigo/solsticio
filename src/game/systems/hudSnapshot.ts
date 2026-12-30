@@ -1,7 +1,7 @@
-import { PASSIVES, ULTIMATE_NAMES, WEAPONS } from '../catalog';
+import { PASSIVES, WEAPONS } from '../catalog';
 import { PLAYER_TIMINGS, type WorldState } from '../core/worldState';
-import type { ScreenProjector } from '../render/renderer2d';
-import type { HudSnapshot } from '../types';
+import { getBossName, getPassiveText, getUltimateText, getWeaponText } from '../i18n';
+import type { HudSnapshot, ScreenProjector } from '../types';
 
 export function buildHudSnapshot(
   world: WorldState,
@@ -20,7 +20,7 @@ export function buildHudSnapshot(
     dodgeReady: Math.max(0, Math.min(1, 1 - p.dodgeCooldown / PLAYER_TIMINGS.dodgeCooldownMax)),
     ultCharge: Math.round(p.ultCharge),
     ultActive: p.ultTimer > 0,
-    ultName: ULTIMATE_NAMES[p.characterId].name,
+    ultName: getUltimateText(p.characterId).name,
     xp: p.xp,
     xpNext: p.xpNext,
     level: p.level,
@@ -33,13 +33,14 @@ export function buildHudSnapshot(
     weapons: Array.from(world.weaponLevels.entries()).map(([id, level]) => {
       const evolved = world.evolvedWeapons.has(id);
       const def = WEAPONS[id];
+      const wText = getWeaponText(id);
       const maxCd = id === 'orbs' ? 0 : (world.weaponCooldownMax.get(id) ?? 0);
       const remCd = id === 'orbs' ? 0 : Math.max(0, world.weaponTimers.get(id) ?? 0);
       const cdRatio = maxCd > 0.05 ? Math.max(0, Math.min(1, remCd / maxCd)) : 0;
       return {
         id,
         icon: evolved ? def.evolvedIcon ?? def.icon : def.icon,
-        name: evolved ? def.evolvedName ?? def.name : def.name,
+        name: evolved ? wText.evolvedName ?? wText.name : wText.name,
         level,
         maxLevel: def.maxLevel,
         evolved,
@@ -49,7 +50,7 @@ export function buildHudSnapshot(
     passives: Array.from(world.passiveLevels.entries()).map(([id, level]) => ({
       id,
       icon: PASSIVES[id].icon,
-      name: PASSIVES[id].name,
+      name: getPassiveText(id).name,
       level,
       maxLevel: PASSIVES[id].maxLevel,
     })),
@@ -127,9 +128,10 @@ export function buildHudSnapshot(
         : { x: w * 0.5 + dx, y: h * 0.5 + dy };
       const offscreen =
         projected.x < 36 || projected.x > w - 36 || projected.y < 36 || projected.y > h - 36;
+      const bossKind = boss.kind === 'miniboss' ? 'miniboss' : 'boss';
       return {
-        kind: boss.kind === 'miniboss' ? 'miniboss' : 'boss',
-        name: boss.name ?? 'Jefe',
+        kind: bossKind,
+        name: getBossName(bossKind),
         hp: Math.max(0, boss.hp),
         maxHp: boss.maxHp,
         dx,

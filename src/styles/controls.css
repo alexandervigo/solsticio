@@ -1,0 +1,301 @@
+/* ==========================================================================
+   Botones Solemnes (mínimo 44x44 táctil)
+   ========================================================================== */
+.ds-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: var(--space-2) var(--space-6);
+  background: rgba(17, 17, 21, 0.82);
+  color: var(--color-text);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-sharp);
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    transform var(--duration-press) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ds-btn:hover:not(:disabled) {
+    background: linear-gradient(
+      90deg,
+      rgba(200, 155, 84, 0.04) 0%,
+      rgba(200, 155, 84, 0.16) 50%,
+      rgba(200, 155, 84, 0.04) 100%
+    );
+    border-color: var(--color-hairline-strong);
+    color: var(--color-accent-hover);
+  }
+}
+
+.ds-btn:active:not(:disabled) {
+  transform: scale(0.97);
+  background: rgba(200, 155, 84, 0.2);
+}
+
+.ds-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.ds-btn--primary {
+  min-height: 48px;
+  padding: var(--space-3) var(--space-10);
+  background: linear-gradient(
+    180deg,
+    rgba(200, 155, 84, 0.22) 0%,
+    rgba(200, 155, 84, 0.08) 100%
+  );
+  border: 1px solid var(--color-accent);
+  color: var(--color-text);
+  box-shadow: inset 0 0 0 1px rgba(200, 155, 84, 0.2), var(--shadow-subtle);
+}
+
+.ds-btn--primary:hover:not(:disabled) {
+  background: linear-gradient(
+    180deg,
+    rgba(228, 184, 110, 0.3) 0%,
+    rgba(200, 155, 84, 0.14) 100%
+  );
+  border-color: var(--color-accent-hover);
+  color: #fff8ec;
+}
+
+.ds-btn--quiet {
+  background: transparent;
+  border-color: transparent;
+  color: var(--color-text-muted);
+  padding: var(--space-2) var(--space-3);
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+}
+
+.ds-btn--quiet:hover:not(:disabled) {
+  background: rgba(200, 155, 84, 0.08);
+  border-color: var(--color-hairline);
+  color: var(--color-text);
+}
+
+.ds-btn--icon {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  background: rgba(10, 10, 12, 0.68);
+  border-color: var(--color-border-iron);
+  color: var(--color-text-muted);
+}
+
+.ds-btn--icon:hover:not(:disabled) {
+  color: var(--color-accent-hover);
+  border-color: var(--color-hairline-strong);
+}
+
+
+/* ==========================================================================
+   Anuncios Ceremoniales (Toast estilo DS3)
+   ========================================================================== */
+.toast {
+  position: fixed;
+  top: 108px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: calc(var(--z-modal) + 40);
+  pointer-events: none;
+  max-width: calc(100vw - 24px);
+  padding: var(--space-2) var(--space-6);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(10, 10, 12, 0.92) 15%,
+    rgba(10, 10, 12, 0.92) 85%,
+    transparent 100%
+  );
+  border-top: 1px solid var(--color-hairline);
+  border-bottom: 1px solid var(--color-hairline);
+  color: var(--color-accent-hover);
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  text-align: center;
+  white-space: normal;
+}
+
+.toast[hidden] {
+  display: none;
+}
+
+
+/* ==========================================================================
+   Controles de Volumen (Música y Efectos SFX) — Menú Principal & Pausa
+   ========================================================================== */
+.audio-menu-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.audio-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  width: 248px;
+  padding: 14px 16px;
+  background: linear-gradient(180deg, rgba(18, 19, 25, 0.98) 0%, rgba(10, 10, 14, 0.98) 100%);
+  border: 1px solid var(--color-accent);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.92), 0 0 18px rgba(200, 155, 84, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pause-audio-box {
+  margin: 0 0 var(--space-4);
+  padding: 12px 16px;
+  background: rgba(10, 10, 14, 0.72);
+  border: 1px solid rgba(230, 222, 200, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+}
+
+.audio-slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.audio-slider-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--font-display);
+  font-size: 0.68rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #d6cec0;
+}
+
+.audio-slider-label strong {
+  color: var(--color-accent-hover);
+}
+
+.ds-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  background: rgba(230, 222, 200, 0.16);
+  border: 1px solid rgba(200, 155, 84, 0.32);
+  outline: none;
+  cursor: pointer;
+}
+
+.ds-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  background: #f6d38b;
+  border: 1px solid #0e0e12;
+  transform: rotate(45deg);
+  cursor: pointer;
+  box-shadow: 0 0 8px rgba(246, 211, 139, 0.55);
+}
+
+.ds-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  background: #f6d38b;
+  border: 1px solid #0e0e12;
+  border-radius: 0;
+  transform: rotate(45deg);
+  cursor: pointer;
+}
+
+.quality-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(230, 222, 200, 0.12);
+}
+
+.quality-hint {
+  font-size: 0.6rem;
+  letter-spacing: 0.08em;
+  color: var(--color-accent-hover);
+}
+
+.quality-seg {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+
+.quality-seg--two {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.quality-seg__btn {
+  padding: 6px 4px;
+  background: rgba(16, 17, 23, 0.9);
+  border: 1px solid rgba(230, 222, 200, 0.2);
+  color: #b7b1a6;
+  font-family: var(--font-display);
+  font-size: 0.64rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 150ms var(--ease-out), border-color 150ms var(--ease-out), color 150ms var(--ease-out);
+}
+
+.quality-seg__btn:hover {
+  border-color: rgba(246, 211, 139, 0.55);
+  color: #f0e8d8;
+}
+
+.quality-seg__btn[aria-pressed='true'] {
+  background: linear-gradient(180deg, rgba(200, 155, 84, 0.28) 0%, rgba(154, 114, 52, 0.22) 100%);
+  border-color: #f6d38b;
+  color: #fff6dc;
+  box-shadow: 0 0 10px rgba(246, 211, 139, 0.24);
+}
+
+
+/* ==========================================================================
+   2. BOTÓN DE PANTALLA COMPLETA (PC + MÓVIL)
+   ========================================================================== */
+.ds-btn--fs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ds-btn--fs[aria-pressed='true'],
+#btn-hud-fullscreen[aria-pressed='true'] {
+  border-color: rgba(200, 155, 84, 0.55);
+  color: #f0d290;
+}
+
+@media (max-width: 640px) {
+  .ds-btn--fs span {
+    display: none;
+  }
+}

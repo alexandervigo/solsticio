@@ -1,5 +1,6 @@
 import type { SoundEngine } from '../audio';
 import type { WorldState } from '../core/worldState';
+import { t } from '../i18n';
 import { computeXpNext } from './progressionSystem';
 import { getPickupRadius } from './stats';
 
@@ -69,7 +70,7 @@ export function updateGemsAndPickups(world: WorldState, dt: number, hooks: Picku
         });
       } else if (pk.kind === 'magnet') {
         for (const g of world.gems) g.magnetized = true;
-        hooks.onToast('IMÁN DE ALMAS ACTIVADO');
+        hooks.onToast(t('toast_magnet'));
       } else if (pk.kind === 'gold') {
         const greedMult = 1 + world.saveSnapshot.metaLevels.greed * 0.2;
         const gain = Math.round(pk.value * greedMult);
@@ -77,7 +78,7 @@ export function updateGemsAndPickups(world: WorldState, dt: number, hooks: Picku
         world.floatingTexts.push({
           x: p.x,
           y: p.y - 22,
-          text: `+${gain} ORO`,
+          text: t('floating_gold', { gain }),
           color: '#FBBF24',
           life: 0.9,
           maxLife: 0.9,

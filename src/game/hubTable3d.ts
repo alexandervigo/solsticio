@@ -4,7 +4,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { createCathedralEnvironment } from './models3d';
+import { createCathedralEnvironment } from './render/materials3d';
 import {
   createCandleFlameMaterial,
   createEmberDustMaterial,
@@ -22,7 +22,7 @@ import {
   type PbrTextureSet,
 } from './render/pbrTextures3d';
 import { createGlowTexture, createGothicCoinGeometry } from './render/proceduralAssets3d';
-import { isWebGLHardwareSupported } from './renderer3d';
+import { isWebGLHardwareSupported } from './perf';
 import type { CharacterId, GraphicsSettings } from './types';
 import { createGraphicsPreset } from './storage';
 

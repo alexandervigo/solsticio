@@ -39,11 +39,13 @@ import {
   createVortexAccretionMaterial,
 } from './proceduralAssets3d';
 import { WORLD_SCALE, type RenderState3D } from './types';
+import { createAlchemicalPoolMaterial } from './vfx/kaelVfx3d';
+import { createOrbArcTrailMaterial } from './vfx/lyraVfx3d';
 import {
-  createAlchemicalPoolMaterial,
-  createOrbArcTrailMaterial,
   createTsukiVerticalSlashGeometry,
   createTsukiVerticalSlashMaterial,
+} from './vfx/tsukiVfx3d';
+import {
   createVaelenLightStreaksGeometry,
   createVaelenLightStreaksMaterial,
   createVaelenSlashArcGeometry,

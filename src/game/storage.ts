@@ -1,8 +1,8 @@
 import { DEFAULT_SKIN_IDS, getSkinDef } from './catalog';
+import { createGraphicsPreset, resolveGraphicsPreset } from './core/graphicsPresets';
 import { detectDeviceQuality } from './perf';
 import type {
   CharacterId,
-  GraphicsPresetId,
   GraphicsQuality,
   GraphicsSettings,
   Language,
@@ -10,61 +10,9 @@ import type {
   SaveData,
 } from './types';
 
+export { createGraphicsPreset, resolveGraphicsPreset };
+
 const STORAGE_KEY = 'solsticio_ceniza_save_v1';
-
-export function createGraphicsPreset(quality: GraphicsQuality): GraphicsSettings {
-  if (quality === 'low') {
-    return {
-      preset: 'low',
-      baseTier: 'low',
-      shadows: false,
-      bloom: false,
-      colorGrading: false,
-      volumetricFog: false,
-      highDensityMesh: false,
-      motionBlur: false,
-    };
-  }
-  if (quality === 'medium') {
-    return {
-      preset: 'medium',
-      baseTier: 'medium',
-      shadows: true,
-      bloom: true,
-      colorGrading: true,
-      volumetricFog: false,
-      highDensityMesh: true,
-      motionBlur: false,
-    };
-  }
-  return {
-    preset: 'high',
-    baseTier: 'high',
-    shadows: true,
-    bloom: true,
-    colorGrading: true,
-    volumetricFog: true,
-    highDensityMesh: true,
-    motionBlur: false,
-  };
-}
-
-export function resolveGraphicsPreset(s: GraphicsSettings): GraphicsPresetId {
-  for (const q of ['low', 'medium', 'high'] as const) {
-    const p = createGraphicsPreset(q);
-    if (
-      s.shadows === p.shadows &&
-      s.bloom === p.bloom &&
-      s.colorGrading === p.colorGrading &&
-      s.volumetricFog === p.volumetricFog &&
-      s.highDensityMesh === p.highDensityMesh &&
-      s.motionBlur === p.motionBlur
-    ) {
-      return q;
-    }
-  }
-  return 'custom';
-}
 
 const DEFAULT_SAVE: SaveData = {
   gold: 0,

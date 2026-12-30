@@ -1,5 +1,5 @@
 import { CHARACTER_MAP, DEFAULT_SKIN_IDS, getSkinDef } from '../catalog';
-import { createGraphicsPreset } from '../storage';
+import { createGraphicsPreset } from './graphicsPresets';
 import type { CharacterId, PassiveId, PerformanceTier, SaveData, WeaponId } from '../types';
 import type {
   AlchemySeal,

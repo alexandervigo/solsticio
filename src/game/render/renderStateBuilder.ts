@@ -1,6 +1,6 @@
 import { DEFAULT_SKIN_IDS, getSkinDef } from '../catalog';
+import { getAreaMult } from '../core/stats';
 import { getUltimateTimings, PLAYER_TIMINGS, type WorldState } from '../core/worldState';
-import { getAreaMult } from '../systems/stats';
 import type { RenderState3D } from './types';
 
 /**

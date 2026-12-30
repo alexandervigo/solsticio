@@ -1,6 +1,7 @@
 import type { SoundEngine } from '../audio';
 import type { Enemy, EnemyKind } from '../core/entities';
 import type { WorldState } from '../core/worldState';
+import { getBossName, t, type I18nKey } from '../i18n';
 
 interface EnemySpec {
   r: number;
@@ -22,11 +23,11 @@ const ENEMY_BASE_SPECS: Record<EnemyKind, EnemySpec> = {
   boss: { r: 58, hp: 7200, spd: 78, dmg: 28, xp: 80, gold: 75, name: 'Arconte del Solsticio' },
 };
 
-const WAVE_TOASTS: Record<number, string> = {
-  2: 'OLEADA II — LOS ACÓLITOS DESPIERTAN',
-  3: 'OLEADA III — MONJES ESQUELETO Y GÓLEMS',
-  4: 'OLEADA IV — LEGIÓN DE CENIZA',
-  5: 'EL ECLIPSE SE CIERRA...',
+const WAVE_TOAST_KEYS: Record<number, I18nKey> = {
+  2: 'wave_2',
+  3: 'wave_3',
+  4: 'wave_4',
+  5: 'wave_5',
 };
 
 export interface WaveDirectorHooks {
@@ -64,7 +65,7 @@ export function spawnEnemy(
     goldValue: s.gold,
     hitFlash: 0,
     shootTimer: kind === 'boss' ? 2.4 : 3.0,
-    name: s.name,
+    name: kind === 'boss' || kind === 'miniboss' ? getBossName(kind) : s.name,
   };
   world.enemies.push(enemy);
   return enemy;
@@ -84,8 +85,8 @@ export function updateWaveDirector(
 
   if (waveIdx > d.waveAnnounced && waveIdx <= 6) {
     d.waveAnnounced = waveIdx;
-    const msg = WAVE_TOASTS[waveIdx];
-    if (msg) hooks.onToast(msg);
+    const key = WAVE_TOAST_KEYS[waveIdx];
+    if (key) hooks.onToast(t(key));
   }
 
   // Mini-jefe cada ~110 segundos
@@ -93,7 +94,7 @@ export function updateWaveDirector(
     d.nextMiniBossTime += 110;
     spawnEnemy(world, 'miniboss', minutes);
     hooks.sound.playBossHorn();
-    hooks.onToast('¡ARCHIMAGO OSARIO APARECE!');
+    hooks.onToast(t('toast_miniboss'));
   }
 
   // Jefe final a los 5:00 (300s) si aún no se invocó vía los 3 pilares
@@ -102,7 +103,7 @@ export function updateWaveDirector(
     spawnEnemy(world, 'boss', minutes);
     hooks.sound.playBossHorn();
     hooks.sound.setBossMusic(true);
-    hooks.onToast('JEFE FINAL: ARCONTE DEL SOLSTICIO');
+    hooks.onToast(t('toast_boss_spawn'));
   }
 
   // Altares interactivos en el mapa (riesgo / recompensa) cada ~75s
@@ -118,7 +119,7 @@ export function updateWaveDirector(
       progress: 0,
       duration: 4.0,
     });
-    hooks.onToast('✦ UN ALTAR DE CENIZA HA DESPERTADO ✦');
+    hooks.onToast(t('toast_altar_spawn'));
   }
 
   // Oleada regular

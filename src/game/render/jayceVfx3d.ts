@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLSL_NOISE_CHUNK as GLSL_NOISE_HELPERS } from './shaders/glslNoise';
 
 /**
  * Shaders GLSL HDR + Geometrías 3D Esculpidas para el remake total de VFX de Jayce.
@@ -6,36 +7,6 @@ import * as THREE from 'three';
  * que activa UnrealBloomPass selectivo, chispas de bronce ateniense y geometría volumétrica 3D.
  * Cero alocaciones por frame: todos los materiales actualizan uniforms in-place.
  */
-
-const GLSL_NOISE_HELPERS = /* glsl */ `
-float hash21(vec2 p) {
-  p = fract(p * vec2(127.1, 311.7));
-  p += dot(p, p + 34.53);
-  return fract(p.x * p.y);
-}
-
-float vnoise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(
-    mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
-    mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
-    u.y
-  );
-}
-
-float fbm(vec2 p) {
-  float v = 0.0;
-  float a = 0.5;
-  for (int i = 0; i < 3; i++) {
-    v += a * vnoise(p);
-    p = p * 2.07 + vec2(13.1, 7.7);
-    a *= 0.5;
-  }
-  return v;
-}
-`;
 
 /**
  * Geometría de cinta 3D curva y combada (cambered crescent ribbon) para el Arco Creciente Voltaico (Combo 2).
@@ -399,78 +370,6 @@ export function createJayceSlashMaterial(): THREE.ShaderMaterial {
 }
 
 /**
- * Shader GLSL HDR para el Cono Supersónico de Estocada Voltaica (Combo 0 & Dash Thrust).
- * Combina Fresnel 3D + ondas de choque supersónicas desplazándose hacia la punta + venas eléctricas.
- */
-export function createJayceThrustMaterial(): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
-    uniforms: {
-      uTime: { value: 0 },
-      uProgress: { value: 0 },
-      uAlpha: { value: 1 },
-      uEvolved: { value: 0 },
-      uColorOuter: { value: new THREE.Color(0x2563eb) },
-      uColorCore: { value: new THREE.Color(0xf0faff) },
-      uColorGold: { value: new THREE.Color(0xf6d38b) },
-    },
-    vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      varying vec3 vNormal;
-      varying vec3 vViewDir;
-      void main() {
-        vUv = uv;
-        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-        vNormal = normalize(normalMatrix * normal);
-        vViewDir = normalize(-mvPos.xyz);
-        gl_Position = projectionMatrix * mvPos;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform float uTime;
-      uniform float uProgress;
-      uniform float uAlpha;
-      uniform float uEvolved;
-      uniform vec3 uColorOuter;
-      uniform vec3 uColorCore;
-      uniform vec3 uColorGold;
-      varying vec2 vUv;
-      varying vec3 vNormal;
-      varying vec3 vViewDir;
-
-      ${GLSL_NOISE_HELPERS}
-
-      void main() {
-        // vUv.y = 0 (cola) .. 1 (punta de la lanza)
-        float along = vUv.y;
-        float fresnel = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewDir))), 1.7);
-
-        // Estrías de energía supersónica fluyendo hacia la punta
-        float streak = fbm(vec2(vUv.x * 8.0, along * 6.0 - uTime * 18.0));
-        // Anillos de compresión Mach viajando a lo largo del cono
-        float machWaves = pow(0.5 + 0.5 * sin(along * 22.0 - uTime * 28.0), 4.0) * smoothstep(0.1, 0.9, along);
-
-        // Punta incandescente HDR + caída limpia en la cola
-        float tipHot = smoothstep(0.55, 0.98, along) * 1.45;
-        float tailFade = smoothstep(0.0, 0.25, along);
-        float tipFade = 1.0 - smoothstep(0.95, 1.0, along);
-
-        float energy = (fresnel * 1.15 + streak * 0.72 + machWaves * 0.65 + tipHot) * tailFade * tipFade;
-        vec3 col = mix(uColorOuter, uColorCore, clamp(tipHot * 0.6 + fresnel * 0.45 + machWaves * 0.3, 0.0, 1.0));
-        col += uColorGold * (machWaves * 0.45 * (0.5 + uEvolved));
-
-        float a = clamp(energy * uAlpha, 0.0, 1.0);
-        if (a < 0.015) discard;
-        gl_FragColor = vec4(col * (1.2 + tipHot * 0.8) * uAlpha, a);
-      }
-    `,
-  });
-}
-
-/**
  * Shader GLSL HDR con Vertex Displacement para Arcos de Relámpago Encadenados 3D (Estocada en Cadena / Ascensión).
  * Desplaza los vértices de la cinta cruzada en tiempo discreto (24 Hz) para generar rayos quebrados reales en 3D.
  */
@@ -665,7 +564,7 @@ export function createJayceStormDomeMaterial(): THREE.ShaderMaterial {
 
         // Venas de relámpago recorriendo la superficie de la cúpula
         float n = fbm(vec2(ang * 4.5 + uTime * 2.4, elev * 6.0 - uTime * 3.8));
-        float bolt = smoothstep(0.47, 0.50, abs(n - 0.5)) * 0.0 + exp(-abs(n - 0.5) * 28.0);
+        float bolt = exp(-abs(n - 0.5) * 28.0);
         float horizonBand = exp(-elev * 5.0) * 0.9;
 
         vec3 col = uColorOuter * (fresnel * 1.05 + horizonBand * 0.65)
