@@ -7,7 +7,14 @@ import '@fontsource/eb-garamond/500.css';
 import '@fontsource/eb-garamond/600.css';
 
 import './styles/tokens.css';
-import './styles/components.css';
+import './styles/base.css';
+import './styles/controls.css';
+import './styles/title.css';
+import './styles/hub.css';
+import './styles/hud.css';
+import './styles/overlays.css';
+import './styles/cinematics.css';
+import './styles/mobile.css';
 import { mountApp } from './ui/app';
 
 const root = document.getElementById('app');

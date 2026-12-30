@@ -271,6 +271,26 @@ const UI_STRINGS = {
     toast_portal: '✦ PORTAL EN LLAMAS ABIERTO — CRUZA PARA ENFRENTAR AL JEFE ✦',
     toast_evo: 'EVOLUCIÓN: {name}',
     toast_max: '★ {name} AL NIVEL MÁXIMO ★',
+    toast_endless: 'MODO INFINITO ACTIVADO',
+    toast_webgl_unavailable: 'WebGL no está disponible en este navegador.',
+    toast_upgrade_saved: 'MEJORA GUARDADA · PULSA [TAB] O EL BOTÓN SUPERIOR PARA ABRIRLA',
+    toast_level_queued: '✦ SUBIDA DE NIVEL ACUMULADA ({total}) · [TAB] PARA ABRIR ✦',
+    toast_magnet: 'IMÁN DE ALMAS ACTIVADO',
+    floating_gold: '+{gain} ORO',
+    wave_2: 'OLEADA II — LOS ACÓLITOS DESPIERTAN',
+    wave_3: 'OLEADA III — MONJES ESQUELETO Y GÓLEMS',
+    wave_4: 'OLEADA IV — LEGIÓN DE CENIZA',
+    wave_5: 'EL ECLIPSE SE CIERRA...',
+    toast_miniboss: '¡ARCHIMAGO OSARIO APARECE!',
+    toast_boss_spawn: 'JEFE FINAL: ARCONTE DEL SOLSTICIO',
+    toast_altar_spawn: '✦ UN ALTAR DE CENIZA HA DESPERTADO ✦',
+    skip_to_game: 'Saltar al juego',
+    studio_enemy_wisp: 'Sombra',
+    studio_enemy_acolyte: 'Acólito',
+    studio_enemy_golem: 'Gólem',
+    studio_enemy_cultist: 'Cultista',
+    studio_enemy_miniboss: 'Campeón',
+    studio_enemy_boss: 'Arconte Jefe',
   },
   en: {
     // Title screen
@@ -516,6 +536,26 @@ const UI_STRINGS = {
     toast_portal: '✦ BURNING PORTAL OPEN — STEP THROUGH TO FACE THE BOSS ✦',
     toast_evo: 'EVOLUTION: {name}',
     toast_max: '★ {name} AT MAX LEVEL ★',
+    toast_endless: 'ENDLESS MODE ACTIVATED',
+    toast_webgl_unavailable: 'WebGL is not available in this browser.',
+    toast_upgrade_saved: 'UPGRADE SAVED · PRESS [TAB] OR THE TOP BUTTON TO OPEN',
+    toast_level_queued: '✦ LEVEL UP QUEUED ({total}) · [TAB] TO OPEN ✦',
+    toast_magnet: 'SOUL MAGNET ACTIVATED',
+    floating_gold: '+{gain} GOLD',
+    wave_2: 'WAVE II — THE ACOLYTES AWAKEN',
+    wave_3: 'WAVE III — SKELETON MONKS & GOLEMS',
+    wave_4: 'WAVE IV — ASHEN LEGION',
+    wave_5: 'THE ECLIPSE CLOSES IN...',
+    toast_miniboss: 'OSSUARY ARCHMAGE APPEARS!',
+    toast_boss_spawn: 'FINAL BOSS: ARCHON OF THE SOLSTICE',
+    toast_altar_spawn: '✦ AN ALTAR OF ASH HAS AWAKENED ✦',
+    skip_to_game: 'Skip to game',
+    studio_enemy_wisp: 'Shadow',
+    studio_enemy_acolyte: 'Acolyte',
+    studio_enemy_golem: 'Golem',
+    studio_enemy_cultist: 'Cultist',
+    studio_enemy_miniboss: 'Champion',
+    studio_enemy_boss: 'Archon Boss',
   },
 } as const;
 
@@ -877,7 +917,14 @@ export const BOSS_INTRO_TEXTS_EN: string[] = [
   '“You may still turn back... or bear the weight of meddling in an order far beyond you.”',
 ];
 
-/** Applies all static data-i18n / data-i18n-html / data-i18n-title attributes inside `root`. */
+export function getBossName(kind: 'miniboss' | 'boss'): string {
+  if (kind === 'boss') {
+    return currentLang === 'en' ? 'Archon of the Solstice' : 'Arconte del Solsticio';
+  }
+  return currentLang === 'en' ? 'Ossuary Archmage' : 'Archimago Osario';
+}
+
+/** Applies all static data-i18n / data-i18n-html / data-i18n-title / data-i18n-aria attributes inside `root`. */
 export function applyStaticTranslations(root: HTMLElement): void {
   root.querySelectorAll('[data-i18n]').forEach((el) => {
     const key = el.getAttribute('data-i18n') as I18nKey | null;
@@ -895,6 +942,12 @@ export function applyStaticTranslations(root: HTMLElement): void {
     const key = el.getAttribute('data-i18n-title') as I18nKey | null;
     if (key && key in UI_STRINGS.es) {
       el.title = t(key);
+    }
+  });
+  root.querySelectorAll<HTMLElement>('[data-i18n-aria]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-aria') as I18nKey | null;
+    if (key && key in UI_STRINGS.es) {
+      el.setAttribute('aria-label', t(key));
     }
   });
 }

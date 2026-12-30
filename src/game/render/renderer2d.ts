@@ -1,5 +1,6 @@
 import { CHARACTER_MAP, getSkinDef } from '../catalog';
 import type { MouseAimState, TouchJoystickState } from '../core/input';
+import { getAreaMult } from '../core/stats';
 import { PLAYER_TIMINGS, type WorldState } from '../core/worldState';
 import {
   SpriteAtlas,
@@ -7,10 +8,9 @@ import {
   type IllustratedKey,
   type PropKey,
 } from '../sprites';
-import { getAreaMult } from '../systems/stats';
-import type { PerformanceTier } from '../types';
+import type { PerformanceTier, ScreenProjector } from '../types';
 
-export type ScreenProjector = (wx2d: number, wy2d: number, height3d?: number) => { x: number; y: number };
+export type { ScreenProjector };
 
 /**
  * Renderizador Canvas 2D (fallback completo sin GPU + capa overlay de textos flotantes

@@ -261,3 +261,9 @@ export interface RunSummary {
   isNewRecord: boolean;
   damageBreakdown: DamageBreakdownEntry[];
 }
+
+export type ScreenProjector = (
+  wx2d: number,
+  wy2d: number,
+  height3d?: number
+) => { x: number; y: number };

@@ -2,7 +2,7 @@ import { renderIcon } from './icons';
 
 export function buildAppShellHtml(): string {
   return `
-    <main id="main-stage" class="app-shell" aria-label="Arena de Solsticio de Ceniza">
+    <main id="main-stage" class="app-shell" tabindex="-1" aria-label="Arena de Solsticio de Ceniza">
       <canvas id="game-canvas" class="game-canvas" aria-label="Lienzo interactivo del videojuego"></canvas>
 
       <!-- HUD minimalista estilo Dark Souls III -->
@@ -225,12 +225,12 @@ export function buildAppShellHtml(): string {
         <div class="studio-group">
           <span class="studio-group__label" data-i18n="studio_enemies_lbl">Invocar Enemigos y Jefes</span>
           <div class="studio-grid">
-            <button type="button" class="studio-chip" data-dbg-enemy="wisp">Sombra</button>
-            <button type="button" class="studio-chip" data-dbg-enemy="acolyte">Acólito</button>
-            <button type="button" class="studio-chip" data-dbg-enemy="golem">Gólem</button>
-            <button type="button" class="studio-chip" data-dbg-enemy="cultist">Cultista</button>
-            <button type="button" class="studio-chip" data-dbg-enemy="miniboss">Campeón</button>
-            <button type="button" class="studio-chip" data-dbg-enemy="boss">Arconte Jefe</button>
+            <button type="button" class="studio-chip" data-dbg-enemy="wisp" data-i18n="studio_enemy_wisp">Sombra</button>
+            <button type="button" class="studio-chip" data-dbg-enemy="acolyte" data-i18n="studio_enemy_acolyte">Acólito</button>
+            <button type="button" class="studio-chip" data-dbg-enemy="golem" data-i18n="studio_enemy_golem">Gólem</button>
+            <button type="button" class="studio-chip" data-dbg-enemy="cultist" data-i18n="studio_enemy_cultist">Cultista</button>
+            <button type="button" class="studio-chip" data-dbg-enemy="miniboss" data-i18n="studio_enemy_miniboss">Campeón</button>
+            <button type="button" class="studio-chip" data-dbg-enemy="boss" data-i18n="studio_enemy_boss">Arconte Jefe</button>
           </div>
         </div>
 

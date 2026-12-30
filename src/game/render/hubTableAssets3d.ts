@@ -1,84 +1,14 @@
 import * as THREE from 'three';
+import {
+  heightToNormalTextureRect as heightToNormal,
+  scalarToRoughnessTextureRect as scalarToRoughness,
+} from './pbrTextures3d';
 
 export interface TablePbrSet {
   map: THREE.CanvasTexture;
   normalMap: THREE.DataTexture;
   roughnessMap: THREE.DataTexture;
   dispose: () => void;
-}
-
-/** Convierte un mapa de altura en float [0..1] a un Normal Map tangent-space con filtro Sobel */
-function heightToNormal(
-  height: Float32Array,
-  w: number,
-  h: number,
-  strength: number,
-  repeatX = 1,
-  repeatY = 1
-): THREE.DataTexture {
-  const data = new Uint8Array(w * h * 4);
-  const sample = (x: number, y: number) => {
-    const wx = ((x % w) + w) % w;
-    const wy = ((y % h) + h) % h;
-    return height[wy * w + wx];
-  };
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const tl = sample(x - 1, y - 1);
-      const t = sample(x, y - 1);
-      const tr = sample(x + 1, y - 1);
-      const l = sample(x - 1, y);
-      const r = sample(x + 1, y);
-      const bl = sample(x - 1, y + 1);
-      const b = sample(x, y + 1);
-      const br = sample(x + 1, y + 1);
-      const dx = (tr + 2 * r + br - (tl + 2 * l + bl)) * strength;
-      const dy = (bl + 2 * b + br - (tl + 2 * t + tr)) * strength;
-      const dz = 1.0;
-      const inv = 1 / Math.hypot(dx, dy, dz);
-      const idx = (y * w + x) * 4;
-      data[idx] = Math.round((-dx * inv * 0.5 + 0.5) * 255);
-      data[idx + 1] = Math.round((dy * inv * 0.5 + 0.5) * 255);
-      data[idx + 2] = Math.round((dz * inv * 0.5 + 0.5) * 255);
-      data[idx + 3] = 255;
-    }
-  }
-  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(repeatX, repeatY);
-  tex.generateMipmaps = true;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-function scalarToRoughness(
-  rough: Float32Array,
-  w: number,
-  h: number,
-  repeatX = 1,
-  repeatY = 1
-): THREE.DataTexture {
-  const data = new Uint8Array(w * h * 4);
-  for (let i = 0; i < w * h; i++) {
-    const v = Math.max(0, Math.min(255, Math.round(rough[i] * 255)));
-    const idx = i * 4;
-    data[idx] = v;
-    data[idx + 1] = v;
-    data[idx + 2] = v;
-    data[idx + 3] = 255;
-  }
-  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(repeatX, repeatY);
-  tex.generateMipmaps = true;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.needsUpdate = true;
-  return tex;
 }
 
 /** Roble medieval PBR multicapa: vetas orgánicas, nudos, juntas biseladas, normalMap y roughnessMap */

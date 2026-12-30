@@ -144,23 +144,33 @@ export type HeartFillState = 'full' | 'half' | 'empty';
 /** Corazón gótico facetado (Relicario de Sangre) con estados lleno, medio y vacío */
 export function renderGothicHeart(state: HeartFillState, idx: number): string {
   const clipId = `gh-clip-${idx}`;
+  const gradId = `gh-crimson-${idx}`;
   const path = 'M12 21.4L4.2 13.1 3.1 8.1 6.7 4.2 10.6 5.4 12 7.4 13.4 5.4 17.3 4.2 20.9 8.1 19.8 13.1 12 21.4Z';
+  const gradDef =
+    state !== 'empty'
+      ? `<linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#D94B4E"/><stop offset="55%" stop-color="#9A2328"/><stop offset="100%" stop-color="#571016"/></linearGradient>`
+      : '';
+  const defsBlock =
+    state === 'half'
+      ? `<defs>${gradDef}<clipPath id="${clipId}"><rect x="0" y="0" width="12" height="24"/></clipPath></defs>`
+      : gradDef
+        ? `<defs>${gradDef}</defs>`
+        : '';
   const innerFill =
     state === 'full'
-      ? `<path d="${path}" fill="url(#gh-crimson)" />
+      ? `<path d="${path}" fill="url(#${gradId})" />
          <path d="M6.8 6.4L9.7 7.4 8.2 11.4 5.6 9.1Z" fill="rgba(255,224,208,0.34)" />
          <path d="M12 8.5L15.4 6.2 17.6 8.5 12 18.2Z" fill="rgba(28,6,10,0.28)" />`
       : state === 'half'
-        ? `<defs><clipPath id="${clipId}"><rect x="0" y="0" width="12" height="24"/></clipPath></defs>
-           <path d="${path}" fill="rgba(16,14,18,0.86)" />
-           <path d="${path}" fill="url(#gh-crimson)" clip-path="url(#${clipId})" />
+        ? `<path d="${path}" fill="rgba(16,14,18,0.86)" />
+           <path d="${path}" fill="url(#${gradId})" clip-path="url(#${clipId})" />
            <path d="M6.8 6.4L9.7 7.4 8.2 11.4 5.6 9.1Z" fill="rgba(255,224,208,0.3)" clip-path="url(#${clipId})" />
            <path d="M12 7.2V20.6" stroke="#C89B54" stroke-width="1.1" opacity="0.9"/>`
         : `<path d="${path}" fill="rgba(14,13,17,0.78)" />
            <path d="M9.6 10.2l2.3 2.8-1.4 2.6" stroke="rgba(156,148,136,0.36)" stroke-width="1.1" fill="none"/>`;
 
   return `<svg class="hud-heart__svg" width="21" height="21" viewBox="0 0 24 24" aria-hidden="true">
-    ${idx === 0 ? `<defs><linearGradient id="gh-crimson" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#D94B4E"/><stop offset="55%" stop-color="#9A2328"/><stop offset="100%" stop-color="#571016"/></linearGradient></defs>` : ''}
+    ${defsBlock}
     ${innerFill}
     <path d="${path}" fill="none" stroke="${state === 'empty' ? 'rgba(130,122,112,0.42)' : '#C89B54'}" stroke-width="1.35" stroke-linejoin="miter"/>
   </svg>`;

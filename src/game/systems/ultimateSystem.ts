@@ -1,5 +1,5 @@
-import { ULTIMATE_NAMES } from '../catalog';
 import { getUltimateTimings, type WorldState } from '../core/worldState';
+import { getUltimateText } from '../i18n';
 import type { CharacterId } from '../types';
 import {
   damageArea,
@@ -44,7 +44,7 @@ export function triggerPlayerUltimate(
   p.ultAnchorAngle = Math.atan2(p.facingY, p.facingX);
   p.invulnTimer = Math.max(p.invulnTimer, timings.duration + 0.6);
   combat.sound.playUltimateCharge(p.characterId, timings.detonateAt);
-  const meta = ULTIMATE_NAMES[p.characterId];
+  const meta = getUltimateText(p.characterId);
   hooks.onUltimate?.(p.characterId, meta.callout, meta.subtitle);
   return true;
 }

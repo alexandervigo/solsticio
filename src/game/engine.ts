@@ -1,5 +1,6 @@
 import type { SoundEngine } from './audio';
-import { CHARACTER_MAP, ULTIMATE_NAMES, WEAPONS } from './catalog';
+import { CHARACTER_MAP, WEAPONS } from './catalog';
+import { getUltimateText, getWeaponText, t } from './i18n';
 import type { EnemyKind } from './core/entities';
 import { InputController } from './core/input';
 import {
@@ -12,7 +13,7 @@ import {
 } from './core/worldState';
 import { Renderer2D } from './render/renderer2d';
 import { RenderStateBuilder } from './render/renderStateBuilder';
-import type { Renderer3D } from './renderer3d';
+import type { Renderer3D } from './render/renderer3d';
 import type { CombatContext } from './systems/combatSystem';
 import {
   enterBossZone,
@@ -212,11 +213,14 @@ export class GameEngine {
     if (this.renderer3dPromise) return this.renderer3dPromise;
     this.renderer3dPromise = (async () => {
       try {
-        const mod = await import('./renderer3d');
+        const [mod, webglMod] = await Promise.all([
+          import('./render/renderer3d'),
+          import('./render/webglSupport'),
+        ]);
         if (this.disposed) return;
-        if (!mod.isWebGLHardwareSupported()) {
+        if (!webglMod.isWebGLHardwareSupported()) {
           this.webglAvailable = false;
-          this.callbacks.onToast('WebGL no está disponible en este navegador.');
+          this.callbacks.onToast(t('toast_webgl_unavailable'));
           return;
         }
         this.webglAvailable = true;
@@ -224,7 +228,7 @@ export class GameEngine {
         if (parent && !this.renderer3d && !this.disposed) {
           this.renderer3d = new mod.Renderer3D(parent);
           // Si es una GPU de bajo rendimiento/software, usar calidad 'low' en 3D (sin caer jamás al modo 2D)
-          const effectiveSettings = mod.isLowPowerWebGL()
+          const effectiveSettings = webglMod.isLowPowerWebGL()
             ? createGraphicsPreset('low')
             : this.graphicsSettings;
           this.renderer3d.setGraphicsSettings(effectiveSettings);
@@ -345,7 +349,7 @@ export class GameEngine {
     this.world.paused = false;
     this.lastFrameTime = performance.now();
     this.scheduleLoop();
-    this.callbacks.onToast('MODO INFINITO ACTIVADO');
+    this.callbacks.onToast(t('toast_endless'));
   }
 
   // Facade delegada al DebugSandbox (compatibilidad pública preservada)
@@ -559,7 +563,7 @@ export class GameEngine {
     this.lastFrameTime = performance.now();
     this.scheduleLoop();
     this.emitHud();
-    this.callbacks.onToast('MEJORA GUARDADA · PULSA [TAB] O EL BOTÓN SUPERIOR PARA ABRIRLA');
+    this.callbacks.onToast(t('toast_upgrade_saved'));
   }
 
   public hasDeferredUpgrade(): boolean {
@@ -744,7 +748,7 @@ export class GameEngine {
           // No interrumpir si falla el audio
         }
         const total = 1 + this.pendingUpgrades.length;
-        this.callbacks.onToast(`✦ SUBIDA DE NIVEL ACUMULADA (${total}) · [TAB] PARA ABRIR ✦`);
+        this.callbacks.onToast(t('toast_level_queued', { total }));
         this.emitHud();
       }
       return;
@@ -829,17 +833,18 @@ export class GameEngine {
           const cId = id.replace('ult_', '') as CharacterId;
           return {
             id,
-            name: `Ultimate · ${ULTIMATE_NAMES[cId]?.name ?? 'Solsticio'}`,
+            name: `Ultimate · ${getUltimateText(cId)?.name ?? 'Solsticio'}`,
             icon: cId,
             damage: Math.round(damage),
             share: Math.round((damage / totalDmg) * 100),
           };
         }
         const def = WEAPONS[id as WeaponId];
+        const wText = def ? getWeaponText(id as WeaponId) : null;
         const evolved = this.world.evolvedWeapons.has(id as WeaponId);
         return {
           id,
-          name: def ? (evolved ? def.evolvedName ?? def.name : def.name) : id,
+          name: wText ? (evolved ? wText.evolvedName ?? wText.name : wText.name) : id,
           icon: def ? (evolved ? def.evolvedIcon ?? def.icon : def.icon) : 'eclipse',
           damage: Math.round(damage),
           share: Math.round((damage / totalDmg) * 100),
