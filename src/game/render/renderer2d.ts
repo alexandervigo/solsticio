@@ -19,8 +19,15 @@ export type ScreenProjector = (wx2d: number, wy2d: number, height3d?: number) =>
 export class Renderer2D {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
-  private readonly sprites = new SpriteAtlas();
+  private sprites: SpriteAtlas | null = null;
   private floorPattern: CanvasPattern | null = null;
+
+  private getSprites(): SpriteAtlas {
+    if (!this.sprites) {
+      this.sprites = new SpriteAtlas();
+    }
+    return this.sprites;
+  }
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -608,7 +615,7 @@ export class Renderer2D {
     flash: boolean,
     alpha: number
   ): void {
-    const entry = this.sprites.getIllustrated(key);
+    const entry = this.getSprites().getIllustrated(key);
     if (!entry.loaded) return;
     const src = flash && entry.flash ? entry.flash : entry.img;
     this.ctx.save();
@@ -628,7 +635,7 @@ export class Renderer2D {
     frameTick: number,
     flash: boolean
   ): void {
-    const prop = this.sprites.getProp(key);
+    const prop = this.getSprites().getProp(key);
     const list = flash ? prop.flashFrames : prop.frames;
     const img = list[Math.abs(frameTick) % list.length];
     const dw = prop.width * scale;

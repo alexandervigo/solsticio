@@ -8,6 +8,18 @@ import type { GraphicsQuality, PerformanceTier } from './types';
 
 const STAGE_KEY = 'solsticio_perf_stage_v1';
 
+export function isWebGLHardwareSupported(): boolean {
+  try {
+    const probe = document.createElement('canvas');
+    const gl = probe.getContext('webgl2') || probe.getContext('webgl');
+    if (!gl) return false;
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function isCoarsePointer(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
 }
@@ -15,8 +27,11 @@ export function isCoarsePointer(): boolean {
 function gpuRendererName(): string {
   try {
     const gl = document.createElement('canvas').getContext('webgl');
-    const dbg = gl?.getExtension('WEBGL_debug_renderer_info');
-    return dbg && gl ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : '';
+    if (!gl) return '';
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : '';
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return name;
   } catch {
     return '';
   }
@@ -60,9 +75,9 @@ export function getStageParams(stage: number): PerfStageParams {
   return STAGES[Math.max(0, Math.min(MAX_PERF_STAGE, stage))];
 }
 
-const LOW_FPS = 45;
-const WARMUP_SECONDS = 2.5;
-const WINDOWS_TO_DROP = 1;
+const LOW_FPS = 38;
+const WARMUP_SECONDS = 3.0;
+const WINDOWS_TO_DROP = 2;
 
 export class PerfGovernor {
   public stage = 0;
@@ -72,7 +87,8 @@ export class PerfGovernor {
   public begin(): number {
     let saved = 0;
     try {
-      saved = Number(window.localStorage.getItem(STAGE_KEY)) || 0;
+      const parsed = Number(window.localStorage.getItem(STAGE_KEY));
+      saved = Number.isFinite(parsed) ? parsed : 0;
     } catch {
       saved = 0;
     }

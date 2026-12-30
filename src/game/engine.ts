@@ -2,7 +2,14 @@ import type { SoundEngine } from './audio';
 import { CHARACTER_MAP, ULTIMATE_NAMES, WEAPONS } from './catalog';
 import type { EnemyKind } from './core/entities';
 import { InputController } from './core/input';
-import { createWorldState, getUltimateTimings, resetWorldForRun, type WorldState } from './core/worldState';
+import {
+  clearCombatVfxAndHazards,
+  createWorldState,
+  getUltimateTimings,
+  resetPlayerCombatState,
+  resetWorldForRun,
+  type WorldState,
+} from './core/worldState';
 import { Renderer2D } from './render/renderer2d';
 import { RenderStateBuilder } from './render/renderStateBuilder';
 import type { Renderer3D } from './renderer3d';
@@ -25,7 +32,7 @@ import {
   updatePlayerMovement,
   updatePlayerTimersAndRegen,
 } from './systems/playerSystem';
-import { applyUpgradeChoice, rollUpgradeChoices } from './systems/progressionSystem';
+import { applyUpgradeChoice, computeXpNext, rollUpgradeChoices } from './systems/progressionSystem';
 import {
   updateEffects,
   updateFireZones,
@@ -91,6 +98,7 @@ export class GameEngine {
   private renderer3d: Renderer3D | null = null;
   private renderer3dPromise: Promise<void> | null = null;
   private webglAvailable: boolean | null = null;
+  private disposed = false;
   private graphicsSettings: GraphicsSettings = createGraphicsPreset('high');
   private rafId: number | null = null;
   private lastFrameTime = 0;
@@ -104,6 +112,8 @@ export class GameEngine {
   private pendingUpgrades: Array<'level' | 'chest'> = [];
 
   private readonly onResizeBound: () => void;
+  private readonly loopBound: (now: number) => void;
+  private readonly projectorBound: (x: number, y: number, h?: number) => { x: number; y: number };
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -139,7 +149,11 @@ export class GameEngine {
     };
 
     this.input = new InputController(canvas, {
-      isActive: () => this.world.running && !this.world.paused,
+      isActive: () =>
+        this.world.running &&
+        !this.world.paused &&
+        !this.world.bossIntro?.active &&
+        !this.world.victoryCinematic?.active,
       isRunning: () => this.world.running,
       onPauseRequest: () => this.callbacks.onPauseRequest(),
       onDodgeRequest: (dx, dy) => triggerPlayerDodge(this.world, this.sound, dx, dy),
@@ -152,11 +166,14 @@ export class GameEngine {
       onToast: (msg) => this.callbacks.onToast(msg),
       onOpenLevelUp: () => this.triggerUpgradeModal('level'),
       onOpenChest: () => this.triggerUpgradeModal('chest'),
-      onTriggerDeath: () => this.finishRun(false),
-      onTriggerVictory: () => this.finishRun(true),
+      onTriggerDeath: () => this.finishRun(false, true),
+      onTriggerVictory: () => this.finishRun(true, true),
     });
 
     this.onResizeBound = () => this.resize();
+    this.loopBound = (now: number) => this.loop(now);
+    this.projectorBound = (x: number, y: number, h?: number) =>
+      this.renderer3d!.projectToScreen(x, y, h);
     window.addEventListener('resize', this.onResizeBound);
     window.addEventListener('orientationchange', this.onResizeBound);
     window.visualViewport?.addEventListener('resize', this.onResizeBound);
@@ -191,11 +208,12 @@ export class GameEngine {
   }
 
   private ensureRenderer3D(): Promise<void> {
-    if (this.renderer3d || this.webglAvailable === false) return Promise.resolve();
+    if (this.disposed || this.renderer3d || this.webglAvailable === false) return Promise.resolve();
     if (this.renderer3dPromise) return this.renderer3dPromise;
     this.renderer3dPromise = (async () => {
       try {
         const mod = await import('./renderer3d');
+        if (this.disposed) return;
         if (!mod.isWebGLHardwareSupported()) {
           this.webglAvailable = false;
           this.callbacks.onToast('WebGL no está disponible en este navegador.');
@@ -203,7 +221,7 @@ export class GameEngine {
         }
         this.webglAvailable = true;
         const parent = this.canvas.parentElement;
-        if (parent && !this.renderer3d) {
+        if (parent && !this.renderer3d && !this.disposed) {
           this.renderer3d = new mod.Renderer3D(parent);
           // Si es una GPU de bajo rendimiento/software, usar calidad 'low' en 3D (sin caer jamás al modo 2D)
           const effectiveSettings = mod.isLowPowerWebGL()
@@ -217,6 +235,9 @@ export class GameEngine {
           );
           this.renderer3d.setVisible(this.world.running);
           this.applyPerfStage();
+          if (this.world.running && this.world.paused) {
+            this.render();
+          }
         }
       } catch {
         this.webglAvailable = false;
@@ -243,6 +264,7 @@ export class GameEngine {
     const h = Math.max(320, Math.floor(vv ? vv.height : window.innerHeight));
     this.world.viewportWidth = w;
     this.world.viewportHeight = h;
+    this.input.invalidateRect();
 
     this.renderer2d.resize(w, h, this.world.tier);
     if (this.renderer3d) {
@@ -250,6 +272,8 @@ export class GameEngine {
     }
     if (!this.world.running) {
       this.renderAttractBackdrop();
+    } else if (this.world.paused) {
+      this.render();
     }
   }
 
@@ -272,16 +296,21 @@ export class GameEngine {
     this.lastFrameTime = performance.now();
 
     this.sound.unlock();
+    this.sound.stopBossIntroVoice();
     this.sound.setBossMusic(false);
     this.sound.startMusic();
     void this.ensureRenderer3D();
     if (this.renderer3d) {
+      this.renderer3d.reset(0, 0);
       this.renderer3d.setVisible(true);
     }
     this.emitHud();
+    this.scheduleLoop();
+  }
 
+  private scheduleLoop(): void {
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
-    this.rafId = requestAnimationFrame((t) => this.loop(t));
+    this.rafId = requestAnimationFrame(this.loopBound);
   }
 
   public setPaused(paused: boolean): void {
@@ -289,8 +318,16 @@ export class GameEngine {
     this.sound.setPaused(paused);
     if (paused) {
       this.input.clear();
+      if (this.rafId !== null) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+      if (this.world.running) {
+        this.render();
+      }
     } else if (this.world.running) {
       this.lastFrameTime = performance.now();
+      this.scheduleLoop();
     }
   }
 
@@ -307,6 +344,7 @@ export class GameEngine {
     this.world.endlessMode = true;
     this.world.paused = false;
     this.lastFrameTime = performance.now();
+    this.scheduleLoop();
     this.callbacks.onToast('MODO INFINITO ACTIVADO');
   }
 
@@ -444,6 +482,10 @@ export class GameEngine {
     return skipBossIntro(this.world, this.combatContext, this.ritualHooks);
   }
 
+  public isVictoryCinematicActive(): boolean {
+    return Boolean(this.world.victoryCinematic?.active);
+  }
+
   public stopRun(): void {
     this.world.running = false;
     this.world.paused = false;
@@ -452,6 +494,8 @@ export class GameEngine {
     this.deferredUpgrade = null;
     this.pendingUpgrades.length = 0;
     this.input.clear();
+    const stage = this.canvas.parentElement;
+    if (stage) stage.dataset.combatCursor = 'visible';
     this.sound.stopBossIntroVoice();
     this.sound.stopMusic();
     if (this.renderer3d) {
@@ -488,13 +532,14 @@ export class GameEngine {
     if (p.xp >= p.xpNext) {
       p.xp -= p.xpNext;
       p.level++;
-      p.xpNext = Math.round(8 + p.level * 6 + Math.pow(p.level, 1.38) * 1.4);
+      p.xpNext = computeXpNext(p.level);
       this.triggerUpgradeModal('level');
       return;
     }
 
     this.world.paused = false;
     this.lastFrameTime = performance.now();
+    this.scheduleLoop();
     this.emitHud();
   }
 
@@ -503,8 +548,16 @@ export class GameEngine {
     this.deferredUpgrade = this.activeUpgrade;
     this.activeUpgrade = null;
     this.upgradeModalOpen = false;
+    const p = this.world.player;
+    while (p.xp >= p.xpNext) {
+      p.xp -= p.xpNext;
+      p.level++;
+      p.xpNext = computeXpNext(p.level);
+      this.pendingUpgrades.push('level');
+    }
     this.world.paused = false;
     this.lastFrameTime = performance.now();
+    this.scheduleLoop();
     this.emitHud();
     this.callbacks.onToast('MEJORA GUARDADA · PULSA [TAB] O EL BOTÓN SUPERIOR PARA ABRIRLA');
   }
@@ -519,25 +572,27 @@ export class GameEngine {
     this.deferredUpgrade = null;
     this.activeUpgrade = saved;
     this.upgradeModalOpen = true;
-    this.world.paused = true;
-    this.input.clear();
+    this.setPaused(true);
     this.emitHud();
     this.callbacks.onLevelUp(saved.choices, saved.reason);
     return true;
   }
 
   private loop(now: number): void {
-    if (!this.world.running) return;
-    this.rafId = requestAnimationFrame((t) => this.loop(t));
+    if (!this.world.running || this.world.paused) {
+      this.rafId = null;
+      return;
+    }
+    this.rafId = requestAnimationFrame(this.loopBound);
 
-    // En pantallas de 90/120 Hz limitar a ~60 fps sin jamás descartar frames en paneles de 60 Hz (16.67ms)
-    if (this.coarseDevice && now - this.lastFrameTime < 11.5) return;
+    // En pantallas de 120 Hz limitar a ~60 fps sin cortar paneles de 90 Hz (11.11ms) ni 60 Hz (16.67ms)
+    if (this.coarseDevice && now - this.lastFrameTime < 10.2) return;
 
     const rawDt = (now - this.lastFrameTime) / 1000;
     this.lastFrameTime = now;
-    const dt = Math.min(rawDt, 0.05);
+    const dt = Math.max(0, Math.min(rawDt, 0.05));
 
-    if (!this.world.paused && rawDt > 0 && rawDt < 0.25) {
+    if (rawDt > 0.001 && rawDt < 0.25) {
       this.fpsSamples.push(1 / rawDt);
       if (this.fpsSamples.length >= 45) {
         const avg = this.fpsSamples.reduce((a, b) => a + b, 0) / this.fpsSamples.length;
@@ -549,9 +604,7 @@ export class GameEngine {
       }
     }
 
-    if (!this.world.paused) {
-      this.update(dt);
-    }
+    this.update(dt);
     this.render();
   }
 
@@ -662,14 +715,14 @@ export class GameEngine {
     if (this.world.paused) return;
 
     updateEnemies(this.world, worldDt, this.combatContext, this.ritualHooks);
-    if (this.world.paused) return;
+    if (this.world.paused || this.world.victoryCinematic?.active) return;
 
     updateGemsAndPickups(this.world, worldDt, {
       sound: this.sound,
       onToast: (msg) => this.callbacks.onToast(msg),
       onTriggerUpgrade: (reason) => this.triggerUpgradeModal(reason),
     });
-    if (this.world.paused) return;
+    if (this.world.paused || this.world.victoryCinematic?.active) return;
 
     updateEffects(this.world, dt);
 
@@ -697,8 +750,7 @@ export class GameEngine {
       return;
     }
     this.upgradeModalOpen = true;
-    this.world.paused = true;
-    this.input.clear();
+    this.setPaused(true);
     if (reason === 'level') {
       const p = this.world.player;
       this.world.shockwaves.push({
@@ -722,8 +774,8 @@ export class GameEngine {
     this.callbacks.onLevelUp(choices, reason);
   }
 
-  private finishRun(victory: boolean): void {
-    if (this.world.paused || this.world.victoryCinematic?.active) return;
+  private finishRun(victory: boolean, force = false): void {
+    if (!force && (this.world.paused || this.world.victoryCinematic?.active)) return;
     this.upgradeModalOpen = false;
     this.activeUpgrade = null;
     this.deferredUpgrade = null;
@@ -735,24 +787,18 @@ export class GameEngine {
     if (victory) {
       // Iniciar cinemática de victoria: el Arconte queda tendido detrás del héroe y la cámara gira al plano heroico
       const p = this.world.player;
-      p.isMoving = false;
+      resetPlayerCombatState(p);
       p.facingX = 0.16;
       p.facingY = 0.98;
-      p.dodgeTimer = 0;
-      p.attackAnimTimer = 0;
-      p.spinAnimTimer = 0;
-      p.ultTimer = 0;
 
-      // Limpiar enemigos menores y proyectiles para dejar el cuadro limpio con el Arconte caído
+      // Limpiar enemigos menores, proyectiles y hazards para dejar el cuadro limpio con el Arconte caído
+      clearCombatVfxAndHazards(this.world);
       this.world.enemies.length = 0;
-      this.world.projectiles.length = 0;
-      this.world.telegraphs.length = 0;
-      this.world.slashes.length = 0;
-      this.world.beams.length = 0;
 
       // Posicionar al Arconte tendido detrás-derecha del héroe (encuadre garantizado en cámara 3/4)
       const bossX = p.x + 84;
       const bossY = p.y - 165;
+      this.world.paused = false;
       this.world.victoryCinematic = {
         active: true,
         elapsed: 0,
@@ -762,17 +808,20 @@ export class GameEngine {
         bossAngle: -0.35,
         summaryShown: false,
       };
+      this.scheduleLoop();
       this.callbacks.onVictoryCinematicStart?.();
       return;
     }
 
-    this.world.paused = true;
+    this.setPaused(true);
     this.emitRunSummary(false);
   }
 
   private emitRunSummary(victory: boolean): void {
     const char = CHARACTER_MAP[this.world.player.characterId];
     const isNewRecord = this.world.elapsed > this.world.saveSnapshot.bestTime;
+    const goldDelta = Math.max(0, this.world.runGold - this.world.bankedRunGold);
+    this.world.bankedRunGold = this.world.runGold;
     const totalDmg = Array.from(this.world.weaponDamage.values()).reduce((a, b) => a + b, 0) || 1;
     const damageBreakdown = Array.from(this.world.weaponDamage.entries())
       .map(([id, damage]) => {
@@ -804,7 +853,7 @@ export class GameEngine {
       elapsed: this.world.elapsed,
       kills: this.world.kills,
       level: this.world.player.level,
-      goldEarned: this.world.runGold,
+      goldEarned: goldDelta,
       characterName: char.name,
       isNewRecord,
       damageBreakdown,
@@ -812,9 +861,7 @@ export class GameEngine {
   }
 
   private emitHud(): void {
-    const projector = this.renderer3d
-      ? (x: number, y: number, h?: number) => this.renderer3d!.projectToScreen(x, y, h)
-      : undefined;
+    const projector = this.renderer3d ? this.projectorBound : undefined;
     const deferredCount = this.deferredUpgrade ? 1 + this.pendingUpgrades.length : 0;
     this.callbacks.onHudUpdate(buildHudSnapshot(this.world, projector, deferredCount));
   }
@@ -846,7 +893,7 @@ export class GameEngine {
       this.renderer2d.renderOverlay(
         this.world,
         touch,
-        (x, y, h) => this.renderer3d!.projectToScreen(x, y, h),
+        this.projectorBound,
         true,
         mouse,
         touchAim
@@ -860,6 +907,7 @@ export class GameEngine {
   }
 
   public dispose(): void {
+    this.disposed = true;
     this.stopRun();
     this.input.dispose();
     if (this.renderer3d) {

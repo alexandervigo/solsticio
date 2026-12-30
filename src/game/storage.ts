@@ -101,7 +101,11 @@ export function loadSave(): SaveData {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return firstRunSave();
-    const parsed = JSON.parse(raw) as Partial<SaveData>;
+    const rawParsed: unknown = JSON.parse(raw);
+    if (!rawParsed || typeof rawParsed !== 'object' || Array.isArray(rawParsed)) {
+      return firstRunSave();
+    }
+    const parsed = rawParsed as Partial<SaveData>;
     const meta: Record<MetaUpgradeId, number> = {
       vitality: clampInt(parsed.metaLevels?.vitality, 0, 5),
       might: clampInt(parsed.metaLevels?.might, 0, 5),
@@ -119,10 +123,10 @@ export function loadSave(): SaveData {
     const baseQuality = parseGraphicsQuality(parsed.graphicsQuality);
     const graphicsSettings = parseGraphicsSettings(parsed.graphicsSettings, baseQuality);
     return {
-      gold: Math.max(0, Math.floor(Number(parsed.gold) || 0)),
-      bestTime: Math.max(0, Number(parsed.bestTime) || 0),
-      bestKills: Math.max(0, Math.floor(Number(parsed.bestKills) || 0)),
-      victories: Math.max(0, Math.floor(Number(parsed.victories) || 0)),
+      gold: safeNonNegInt(parsed.gold),
+      bestTime: safeNonNegFloat(parsed.bestTime),
+      bestKills: safeNonNegInt(parsed.bestKills),
+      victories: safeNonNegInt(parsed.victories),
       metaLevels: meta,
       selectedSkins,
       muted: Boolean(parsed.muted),
@@ -135,7 +139,7 @@ export function loadSave(): SaveData {
       language: parseLanguage(parsed.language),
     };
   } catch {
-    return structuredClone(DEFAULT_SAVE);
+    return firstRunSave();
   }
 }
 
@@ -147,9 +151,22 @@ export function persistSave(data: SaveData): void {
   }
 }
 
+function safeNonNegInt(val: unknown): number {
+  const n = Number(val);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.floor(n);
+}
+
+function safeNonNegFloat(val: unknown): number {
+  const n = Number(val);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return n;
+}
+
 function clampInt(val: unknown, min: number, max: number): number {
-  const n = Math.floor(Number(val) || 0);
-  return Math.max(min, Math.min(max, n));
+  const n = Number(val);
+  if (!Number.isFinite(n)) return min;
+  return Math.max(min, Math.min(max, Math.floor(n)));
 }
 
 function clampFloat(val: unknown, min: number, max: number, fallback: number): number {

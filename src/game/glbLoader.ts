@@ -546,6 +546,23 @@ function mapExternalSkeleton(
   };
 }
 
+const glbBufferCache = new Map<string, Promise<ArrayBuffer>>();
+
+function fetchGlbBuffer(url: string): Promise<ArrayBuffer> {
+  let pending = glbBufferCache.get(url);
+  if (!pending) {
+    pending = fetch(url).then((res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
+      return res.arrayBuffer();
+    });
+    pending.catch(() => {
+      glbBufferCache.delete(url);
+    });
+    glbBufferCache.set(url, pending);
+  }
+  return pending;
+}
+
 /**
  * Hook opcional y no bloqueante para cargar modelos 3D externos (.glb)
  * declarados en `public/models/manifest.json` (esculpidos PBR + auto-rig).
@@ -564,9 +581,12 @@ export async function tryLoadExternalHeroRig(
   if (!url) return null;
 
   try {
-    const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
+    const [{ GLTFLoader }, rawBuf] = await Promise.all([
+      import('three/examples/jsm/loaders/GLTFLoader.js'),
+      fetchGlbBuffer(url),
+    ]);
     const loader = new GLTFLoader();
-    const gltf = await loader.loadAsync(url);
+    const gltf = await loader.parseAsync(rawBuf.slice(0), '');
 
     const comY = 0.96;
     const root = new THREE.Group();
@@ -596,7 +616,9 @@ export async function tryLoadExternalHeroRig(
     model.position.set(-center.x, -scaledBox.min.y, -center.z);
     body.add(model);
 
-    // Calibrar PBR del GLB para lectura nítida en la catedral oscura (regla AGENTS.md: metalness <= 0.75, roughness >= 0.35)
+    // Calibrar PBR del GLB y registrar SOLO las texturas propias del GLB antes de adjuntar armas procedurales
+    // (evita que dispose() destruya texturas compartidas de SharedMaterials clonadas en la lanza de Jayce)
+    const glbOwnedTextures = new Set<THREE.Texture>();
     model.traverse((obj) => {
       if (obj instanceof THREE.SkinnedMesh) {
         // Evitar que el frustum culling estático oculte al héroe cuando los huesos se mueven en dash/ataque
@@ -614,24 +636,29 @@ export async function tryLoadExternalHeroRig(
             if (m.map) {
               m.map.colorSpace = THREE.SRGBColorSpace;
               m.map.anisotropy = 8;
+              glbOwnedTextures.add(m.map);
             }
             if (m.normalMap) {
               m.normalMap.colorSpace = THREE.NoColorSpace;
               m.normalMap.anisotropy = 8;
               m.normalScale.set(1.2, 1.2);
+              glbOwnedTextures.add(m.normalMap);
             }
             if (m.roughnessMap) {
               m.roughnessMap.colorSpace = THREE.NoColorSpace;
               m.roughnessMap.anisotropy = 8;
+              glbOwnedTextures.add(m.roughnessMap);
             }
             if (m.metalnessMap) {
               m.metalnessMap.colorSpace = THREE.NoColorSpace;
               m.metalnessMap.anisotropy = 8;
+              glbOwnedTextures.add(m.metalnessMap);
             }
             if (m.emissiveMap) {
               m.emissiveMap.colorSpace = THREE.SRGBColorSpace;
               m.emissiveMap.anisotropy = 8;
               m.emissiveIntensity = 1.35;
+              glbOwnedTextures.add(m.emissiveMap);
             }
             m.needsUpdate = true;
           }
@@ -689,23 +716,27 @@ export async function tryLoadExternalHeroRig(
 
     const dispose = () => {
       mixer?.stopAllAction();
+      const disposedMats = new Set<THREE.Material>();
       root.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
           obj.geometry.dispose();
           const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
           for (const m of mats) {
-            if (m instanceof THREE.MeshStandardMaterial) {
-              m.map?.dispose();
-              m.normalMap?.dispose();
-              m.roughnessMap?.dispose();
-              m.metalnessMap?.dispose();
-              m.emissiveMap?.dispose();
-            }
+            if (disposedMats.has(m)) continue;
+            disposedMats.add(m);
             m.dispose();
           }
         }
       });
-      for (const m of extraOwnedMaterials) m.dispose();
+      for (const m of extraOwnedMaterials) {
+        if (disposedMats.has(m)) continue;
+        disposedMats.add(m);
+        m.dispose();
+      }
+      for (const tex of glbOwnedTextures) {
+        tex.dispose();
+      }
+      glbOwnedTextures.clear();
     };
 
     return {

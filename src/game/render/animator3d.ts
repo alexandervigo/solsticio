@@ -1120,6 +1120,34 @@ function lockVaelenHandsToScythe(rig: Rig3D, gripAX: number, gripBX: number | nu
  * - Ataque en 3 tiempos reales de lanza: (0) Estocada profunda con desplazamiento de lanza,
  *   (1) Giro de lanza 720° en la mano, (2) Swing horizontal amplio de 180°.
  */
+function animateJayceCapeCloth(
+  rig: Rig3D,
+  time: number,
+  windSpeed: number,
+  waveAmp: number,
+  trailLift: number,
+  swayBias = 0
+): void {
+  if (!rig.capeGeo || !rig.capeBasePos) return;
+  const pos = rig.capeGeo.getAttribute('position') as THREE.BufferAttribute;
+  const base = rig.capeBasePos;
+  const count = pos.count;
+  for (let i = 0; i < count; i++) {
+    const i3 = i * 3;
+    const bx = base[i3];
+    const by = base[i3 + 1];
+    const bz = base[i3 + 2];
+    const t = Math.max(0, Math.min(1, -by / 1.32));
+    const tt = t * t;
+    const ripple =
+      Math.sin(time * windSpeed - t * 5.8 + bx * 5.2) * waveAmp * tt +
+      Math.cos(time * (windSpeed * 1.45) - t * 9.0 - bx * 7.5) * (waveAmp * 0.35) * tt;
+    const sway = Math.sin(time * (windSpeed * 0.55) - t * 3.1) * (waveAmp * 0.55) * tt + swayBias * tt;
+    pos.setXYZ(i, bx + sway, by + trailLift * 0.28 * tt, bz - trailLift * tt + ripple);
+  }
+  pos.needsUpdate = true;
+}
+
 function animateJayceRig(
   rig: Rig3D,
   motionRoot: THREE.Object3D,
@@ -1148,28 +1176,6 @@ function animateJayceRig(
   if (rig.spearSlide) {
     rig.spearSlide.position.set(0, 0, 0);
   }
-
-  // Ondulación dinámica de tela en la capa (0 GC por frame)
-  const animateCapeCloth = (windSpeed: number, waveAmp: number, trailLift: number, swayBias = 0) => {
-    if (!rig.capeGeo || !rig.capeBasePos) return;
-    const pos = rig.capeGeo.getAttribute('position') as THREE.BufferAttribute;
-    const base = rig.capeBasePos;
-    const count = pos.count;
-    for (let i = 0; i < count; i++) {
-      const i3 = i * 3;
-      const bx = base[i3];
-      const by = base[i3 + 1];
-      const bz = base[i3 + 2];
-      const t = Math.max(0, Math.min(1, -by / 1.32));
-      const tt = t * t;
-      const ripple =
-        Math.sin(time * windSpeed - t * 5.8 + bx * 5.2) * waveAmp * tt +
-        Math.cos(time * (windSpeed * 1.45) - t * 9.0 - bx * 7.5) * (waveAmp * 0.35) * tt;
-      const sway = Math.sin(time * (windSpeed * 0.55) - t * 3.1) * (waveAmp * 0.55) * tt + swayBias * tt;
-      pos.setXYZ(i, bx + sway, by + trailLift * 0.28 * tt, bz - trailLift * tt + ripple);
-    }
-    pos.needsUpdate = true;
-  };
 
   // Pulso eléctrico reactivo en ojos y micro-rayos irregulares parpadeando por extremidades
   if (rig.eyeGlowMat) {
@@ -1232,7 +1238,7 @@ function animateJayceRig(
     if (rig.leftLeg) rig.leftLeg.rotation.x = 0.25 * hold;
     if (rig.rightLeg) rig.rightLeg.rotation.x = -0.22 * hold;
     if (rig.cape) rig.cape.rotation.x = 0.45 * hold;
-    animateCapeCloth(18, 0.16, 0.38 * hold);
+    animateJayceCapeCloth(rig, time, 18, 0.16, 0.38 * hold);
     return;
   }
 
@@ -1276,7 +1282,7 @@ function animateJayceRig(
     if (rig.rightLeg) rig.rightLeg.rotation.x = -0.06 * flight;
     if (rig.rightShin) rig.rightShin.rotation.x = 0.32 * flight;
     if (rig.cape) rig.cape.rotation.x = 0.18 * flight;
-    animateCapeCloth(26, 0.15, 0.55 * flight);
+    animateJayceCapeCloth(rig, time, 26, 0.15, 0.55 * flight);
     return;
   }
 
@@ -1481,7 +1487,7 @@ function animateJayceRig(
     }
   }
 
-  animateCapeCloth(capeWind, capeAmp, capeTrail, capeSway);
+  animateJayceCapeCloth(rig, time, capeWind, capeAmp, capeTrail, capeSway);
 }
 
 export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
@@ -1561,9 +1567,10 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
               ? actions.run
               : actions.idle;
       if (desired && !desired.isRunning()) {
-        Object.values(actions).forEach((a) => {
-          if (a && a !== desired && a.isRunning()) a.fadeOut(0.1);
-        });
+        if (actions.idle && actions.idle !== desired && actions.idle.isRunning()) actions.idle.fadeOut(0.1);
+        if (actions.run && actions.run !== desired && actions.run.isRunning()) actions.run.fadeOut(0.1);
+        if (actions.roll && actions.roll !== desired && actions.roll.isRunning()) actions.roll.fadeOut(0.1);
+        if (actions.attack && actions.attack !== desired && actions.attack.isRunning()) actions.attack.fadeOut(0.1);
         desired.reset().fadeIn(0.08).play();
       }
     }
@@ -2437,11 +2444,6 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
     } else {
       motionRoot.position.y = baseY + Math.sin(time * 2.5) * 0.025;
       if (rig.cape) rig.cape.rotation.x = 0.1 + Math.sin(time * 2.1) * 0.04;
-    }
-    if (rig.weaponPivot && rig.torso) {
-      rig.weaponPivot.position.set(-0.42, 0.14, 0.1);
-      rig.weaponPivot.rotation.set(0.12, -1.35, 0.24);
-      lockVaelenHandsToScythe(rig, 0.05, null);
     }
   }
 

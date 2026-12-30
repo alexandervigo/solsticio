@@ -1,5 +1,9 @@
 import type { RitualPillarColor } from '../core/entities';
-import type { WorldState } from '../core/worldState';
+import {
+  clearCombatVfxAndHazards,
+  resetPlayerCombatState,
+  type WorldState,
+} from '../core/worldState';
 import { BOSS_INTRO_TEXTS_EN, isEn, t } from '../i18n';
 import { spawnParticles, triggerShake, type CombatContext } from './combatSystem';
 import { spawnEnemy } from './waveDirector';
@@ -161,17 +165,14 @@ export function enterBossZone(
   const centerX = world.bossPortal ? world.bossPortal.x : p.x;
   const centerY = world.bossPortal ? world.bossPortal.y : p.y - 120;
 
-  // Limpiar arena previa (incluyendo gemas de XP, pickups y altares) para un duelo puro contra el Jefe Final
+  // Limpiar arena previa (incluyendo gemas de XP, pickups, altares y efectos/habilidades activas) para un duelo puro contra el Jefe Final
+  clearCombatVfxAndHazards(world);
   world.enemies.length = 0;
-  world.projectiles.length = 0;
-  world.telegraphs.length = 0;
-  world.fireZones.length = 0;
   world.gems.length = 0;
   world.pickups.length = 0;
   world.altars.length = 0;
   world.particles.length = 0;
   world.floatingTexts.length = 0;
-  world.shockwaves.length = 0;
   world.ritualPillars.length = 0;
   world.bossPortal = null;
   world.director.bossSpawned = true;
@@ -184,15 +185,11 @@ export function enterBossZone(
   };
 
   // Posicionar al héroe estático al sur mirando al norte hacia el trono del Arconte
+  resetPlayerCombatState(p);
   p.x = centerX;
   p.y = centerY + 195;
-  p.vx = 0;
-  p.vy = 0;
   p.facingX = 0;
   p.facingY = -1;
-  p.attackAnimTimer = 0;
-  p.spinAnimTimer = 0;
-  p.dodgeTimer = 0;
   p.invulnTimer = Math.max(p.invulnTimer, 5.4);
 
   // El Arconte comienza sentado en el Trono de Obsidiana (norte de la arena)

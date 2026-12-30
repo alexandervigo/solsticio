@@ -388,13 +388,24 @@ export const DEFAULT_SKIN_IDS: Record<CharacterId, string> = {
   jayce: HERO_SKINS.jayce[0].id,
 };
 
+const SKIN_LOOKUP: Record<CharacterId, Map<string, SkinDef>> = {
+  vaelen: new Map(HERO_SKINS.vaelen.map((s) => [s.id, s])),
+  lyra: new Map(HERO_SKINS.lyra.map((s) => [s.id, s])),
+  kael: new Map(HERO_SKINS.kael.map((s) => [s.id, s])),
+  tsuki: new Map(HERO_SKINS.tsuki.map((s) => [s.id, s])),
+  jayce: new Map(HERO_SKINS.jayce.map((s) => [s.id, s])),
+};
+
 export function getHeroSkins(id: CharacterId): SkinDef[] {
   return HERO_SKINS[id];
 }
 
 export function getSkinDef(charId: CharacterId, skinId?: string): SkinDef {
-  const list = HERO_SKINS[charId];
-  return list.find((s) => s.id === skinId) ?? list[0];
+  if (skinId) {
+    const found = SKIN_LOOKUP[charId].get(skinId);
+    if (found) return found;
+  }
+  return HERO_SKINS[charId][0];
 }
 
 export const WEAPONS: Record<WeaponId, WeaponDef> = {

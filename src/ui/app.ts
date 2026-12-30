@@ -157,6 +157,32 @@ export function mountApp(root: HTMLElement): () => void {
     }
   }
 
+  function resetCinematicOverlays(): void {
+    if (ultBannerTimer !== null) {
+      window.clearTimeout(ultBannerTimer);
+      ultBannerTimer = null;
+    }
+    if (ultImpactTimer !== null) {
+      window.clearTimeout(ultImpactTimer);
+      ultImpactTimer = null;
+    }
+    if (bossBannerHideTimer !== null) {
+      window.clearTimeout(bossBannerHideTimer);
+      bossBannerHideTimer = null;
+    }
+    if (bossDialogueSwapTimer !== null) {
+      window.clearTimeout(bossDialogueSwapTimer);
+      bossDialogueSwapTimer = null;
+    }
+    ultLetterbox.dataset.open = 'false';
+    ultBanner.dataset.open = 'false';
+    ultImpactFrame.dataset.active = 'false';
+    bossIntroBanner.dataset.open = 'false';
+    bossIntroDialogue.dataset.open = 'false';
+    btnBossIntroSkip.hidden = true;
+    setBossDialogueText(null);
+  }
+
   const engine = new GameEngine(canvas, sound, {
     onHudUpdate: (snap) => handleHudUpdate(snap),
     onLevelUp: (choices, reason) => openLevelUp(choices, reason),
@@ -264,14 +290,10 @@ export function mountApp(root: HTMLElement): () => void {
       sound.playPickupSpecial();
       startView.render(save);
     },
-    onPlay: () => startRun(false),
+    onPlay: () => startRun(false, false),
     onStartStudio: () => {
       if (!selectedChar) selectedChar = 'vaelen';
-      startRun(true);
-      engine.setGodMode(true);
-      studioView.syncGodButton(true);
-      studioView.toggle(true, lastHudSnap);
-      showToast(t('toast_studio'));
+      startRun(true, true);
     },
     onToggleMute: () => toggleMute(),
     onTabClick: () => {
@@ -743,11 +765,12 @@ export function mountApp(root: HTMLElement): () => void {
     }
   });
 
-  function startRun(skipTutorial = false): void {
+  function startRun(skipTutorial = false, studioMode = false): void {
     const heroId: CharacterId = selectedChar ?? 'vaelen';
     selectedChar = heroId;
     const token = ++loadingRunToken;
     closeLoadingScreen();
+    resetCinematicOverlays();
 
     activeModal = 'loading';
     startView.setVisible(false);
@@ -755,6 +778,7 @@ export function mountApp(root: HTMLElement): () => void {
     pauseView.close();
     tutorialView.close();
     levelUpView.closeImmediate();
+    studioView.toggle(false);
     hudView.setCharacter(heroId);
     syncUltimatePortrait(heroId);
     hudView.setVisible(false);
@@ -769,6 +793,12 @@ export function mountApp(root: HTMLElement): () => void {
     loadingScreen.dataset.open = 'true';
 
     engine.startRun(heroId, save);
+    if (studioMode) {
+      engine.setGodMode(true);
+      studioView.syncGodButton(true);
+    } else {
+      studioView.syncGodButton(false);
+    }
     engine.setPaused(true);
 
     const enterCombat = () => {
@@ -782,6 +812,10 @@ export function mountApp(root: HTMLElement): () => void {
       } else {
         activeModal = 'none';
         engine.setPaused(false);
+        if (studioMode) {
+          studioView.toggle(true, lastHudSnap);
+          showToast(t('toast_studio'));
+        }
       }
     };
 
@@ -814,7 +848,16 @@ export function mountApp(root: HTMLElement): () => void {
 
   function togglePause(): void {
     if (!engine.isRunning()) return;
-    if (activeModal === 'loading' || activeModal === 'levelup' || activeModal === 'gameover' || activeModal === 'tutorial') return;
+    if (
+      activeModal === 'loading' ||
+      activeModal === 'levelup' ||
+      activeModal === 'gameover' ||
+      activeModal === 'tutorial' ||
+      engine.isBossIntroActive() ||
+      engine.isVictoryCinematicActive()
+    ) {
+      return;
+    }
 
     if (pauseResumeTimer !== null) {
       window.clearTimeout(pauseResumeTimer);
@@ -856,6 +899,7 @@ export function mountApp(root: HTMLElement): () => void {
   function returnToMenu(): void {
     loadingRunToken++;
     closeLoadingScreen();
+    resetCinematicOverlays();
     engine.stopRun();
     engine.setGodMode(false);
     studioView.syncGodButton(false);

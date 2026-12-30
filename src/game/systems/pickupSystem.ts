@@ -1,5 +1,6 @@
 import type { SoundEngine } from '../audio';
 import type { WorldState } from '../core/worldState';
+import { computeXpNext } from './progressionSystem';
 import { getPickupRadius } from './stats';
 
 export interface PickupHooks {
@@ -19,20 +20,22 @@ export function updateGemsAndPickups(world: WorldState, dt: number, hooks: Picku
     const dist = Math.hypot(dx, dy);
 
     if (dist < pickupR) g.magnetized = true;
+    let postDist = dist;
     if (g.magnetized && dist > 1) {
-      const pullSpeed = 480;
-      g.x += (dx / dist) * pullSpeed * dt;
-      g.y += (dy / dist) * pullSpeed * dt;
+      const pullStep = Math.min(dist, 480 * dt);
+      g.x += (dx / dist) * pullStep;
+      g.y += (dy / dist) * pullStep;
+      postDist = dist - pullStep;
     }
 
-    if (dist < 18) {
+    if (postDist < 18) {
       p.xp += g.value;
       world.gems.splice(i, 1);
       hooks.sound.playGem();
       if (p.xp >= p.xpNext) {
         p.xp -= p.xpNext;
         p.level++;
-        p.xpNext = Math.round(8 + p.level * 6 + Math.pow(p.level, 1.38) * 1.4);
+        p.xpNext = computeXpNext(p.level);
         hooks.onTriggerUpgrade('level');
         return;
       }
@@ -42,7 +45,14 @@ export function updateGemsAndPickups(world: WorldState, dt: number, hooks: Picku
   for (let i = world.pickups.length - 1; i >= 0; i--) {
     const pk = world.pickups[i];
     pk.bob += dt * 4;
-    if (Math.hypot(p.x - pk.x, p.y - pk.y) < 30) {
+    const pdx = p.x - pk.x;
+    const pdy = p.y - pk.y;
+    const pDistSq = pdx * pdx + pdy * pdy;
+    if (pk.kind !== 'chest' && pDistSq > 2200 * 2200) {
+      world.pickups.splice(i, 1);
+      continue;
+    }
+    if (pDistSq < 30 * 30) {
       world.pickups.splice(i, 1);
       hooks.sound.playPickupSpecial();
 

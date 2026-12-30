@@ -1,6 +1,7 @@
 import { CHARACTER_MAP, CHARACTERS, META_UPGRADES, WEAPONS, getMetaCost } from '../../game/catalog';
 import { getGfxPinLabel, getHeroTitle, getMetaText, getWeaponText, t } from '../../game/i18n';
-import { HubTable3D, type HubTableZone } from '../../game/hubTable3d';
+import type { HubTable3D, HubTableZone } from '../../game/hubTable3d';
+import { isWebGLHardwareSupported } from '../../game/perf';
 import type {
   CharacterId,
   GraphicsSettings,
@@ -61,7 +62,15 @@ export class StartView {
   private readonly disclaimerEl: HTMLElement;
   private readonly btnMute: HTMLButtonElement;
   private readonly callbacks: StartViewCallbacks;
-  private readonly hubTable3d: HubTable3D | null = null;
+  private readonly tableHost: HTMLElement | null;
+  private readonly webglSupported: boolean;
+  private hubTable3d: HubTable3D | null = null;
+  private hubTableLoading = false;
+  private hubVisible = false;
+  private disposed = false;
+  private pendingGraphicsSettings: GraphicsSettings | null = null;
+  private pendingHeroAccent: CharacterId | null = null;
+  private focusCarouselRafId: number | null = null;
 
   private activeTab: HubTab = 'table';
   private carouselIndex = 0;
@@ -108,29 +117,10 @@ export class StartView {
     this.disclaimerEl = root.querySelector<HTMLElement>('#start-play-disclaimer')!;
     this.btnMute = root.querySelector<HTMLButtonElement>('#btn-start-mute')!;
 
-    // Entorno 3D interactivo de la Mesa de Planeación Medieval (con fallback Tier 0 sin WebGL)
-    const tableHost = root.querySelector<HTMLElement>('#hub-table-3d-host');
-    if (tableHost && HubTable3D.isSupported()) {
-      try {
-        this.hubTable3d = new HubTable3D(tableHost, {
-          onSelectZone: (zone) => {
-            this.callbacks.onTabClick();
-            this.setTab(zone, true);
-          },
-          onProjectAnchors: (pos) => {
-            this.applyPinProjection(this.pinExpedition, pos.expedition);
-            this.applyPinProjection(this.pinSanctuary, pos.sanctuary);
-            this.applyPinProjection(this.pinSettings, pos.settings);
-          },
-        });
-        this.panelTable.dataset.projected = 'true';
-      } catch {
-        this.hubTable3d = null;
-        this.panelTable.dataset.projected = 'false';
-      }
-    } else {
-      this.panelTable.dataset.projected = 'false';
-    }
+    // Entorno 3D interactivo de la Mesa de Planeación Medieval (carga diferida para mantener liviano el bundle inicial)
+    this.tableHost = root.querySelector<HTMLElement>('#hub-table-3d-host');
+    this.webglSupported = Boolean(this.tableHost) && isWebGLHardwareSupported();
+    this.panelTable.dataset.projected = this.webglSupported ? 'true' : 'false';
 
     this.tabTable.addEventListener('click', () => {
       this.callbacks.onTabClick();
@@ -318,23 +308,76 @@ export class StartView {
     }
   }
 
+  private ensureHubTable3D(): void {
+    if (this.disposed || this.hubTable3d || this.hubTableLoading || !this.webglSupported || !this.tableHost) {
+      return;
+    }
+    this.hubTableLoading = true;
+    void import('../../game/hubTable3d')
+      .then(({ HubTable3D }) => {
+        if (this.disposed || !this.tableHost) return;
+        try {
+          const table = new HubTable3D(this.tableHost, {
+            onSelectZone: (zone) => {
+              this.callbacks.onTabClick();
+              this.setTab(zone, true);
+            },
+            onProjectAnchors: (pos) => {
+              this.applyPinProjection(this.pinExpedition, pos.expedition);
+              this.applyPinProjection(this.pinSanctuary, pos.sanctuary);
+              this.applyPinProjection(this.pinSettings, pos.settings);
+            },
+          });
+          this.hubTable3d = table;
+          this.panelTable.dataset.projected = 'true';
+          if (this.pendingGraphicsSettings) {
+            table.setGraphicsSettings(this.pendingGraphicsSettings);
+          }
+          table.setHeroAccent(this.pendingHeroAccent);
+          table.setZone(this.activeTab);
+          table.setActive(this.hubVisible);
+        } catch {
+          this.hubTable3d = null;
+          this.panelTable.dataset.projected = 'false';
+        }
+      })
+      .catch(() => {
+        this.panelTable.dataset.projected = 'false';
+      })
+      .finally(() => {
+        this.hubTableLoading = false;
+      });
+  }
+
   private applyPinProjection(
     el: HTMLButtonElement,
     pos: { x: number; y: number; visible: boolean }
   ): void {
     if (!pos.visible) {
-      el.style.opacity = '0';
-      el.style.pointerEvents = 'none';
+      if (el.dataset.pinState !== 'hidden') {
+        el.dataset.pinState = 'hidden';
+        el.style.opacity = '0';
+        el.style.pointerEvents = 'none';
+      }
       return;
     }
+    const rx = Math.round(pos.x * 2) * 0.5;
+    const ry = Math.round(pos.y * 2) * 0.5;
+    const stateKey = `${rx},${ry}`;
+    if (el.dataset.pinState === stateKey) return;
+    el.dataset.pinState = stateKey;
     el.style.opacity = '';
     el.style.pointerEvents = '';
-    el.style.transform = `translate3d(${pos.x.toFixed(1)}px, ${pos.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
+    el.style.transform = `translate3d(${rx}px, ${ry}px, 0) translate(-50%, -100%)`;
   }
 
   public setVisible(visible: boolean, animateEnter = false): void {
+    this.hubVisible = visible;
     this.screenEl.classList.remove('start-stage--entering');
     this.screenEl.hidden = !visible;
+    if (visible) {
+      this.ensureHubTable3D();
+    }
     this.hubTable3d?.setActive(visible);
     if (visible) {
       this.hubTable3d?.setZone(this.activeTab);
@@ -351,6 +394,7 @@ export class StartView {
   private syncPlayButton(selected: CharacterId | null): void {
     const hasHero = selected !== null;
     this.screenEl.dataset.hasHero = hasHero ? 'true' : 'false';
+    this.pendingHeroAccent = selected;
     this.hubTable3d?.setHeroAccent(selected);
     this.btnPlay.disabled = !hasHero;
     this.btnPlay.textContent = t('btn_play');
@@ -379,11 +423,12 @@ export class StartView {
   }
 
   public syncGraphicsSettings(settings: GraphicsSettings): void {
+    this.pendingGraphicsSettings = { ...settings };
     this.hubTable3d?.setGraphicsSettings(settings);
   }
 
   public isHub3DSupported(): boolean {
-    return this.hubTable3d !== null;
+    return this.webglSupported;
   }
 
   public syncMuteButton(muted: boolean): void {
@@ -411,7 +456,9 @@ export class StartView {
     this.hubTable3d?.setZone(tab);
 
     if (tab === 'expedition') {
-      requestAnimationFrame(() => {
+      if (this.focusCarouselRafId !== null) cancelAnimationFrame(this.focusCarouselRafId);
+      this.focusCarouselRafId = requestAnimationFrame(() => {
+        this.focusCarouselRafId = null;
         this.focusCarouselIndex(this.carouselIndex, false, false);
       });
     }
@@ -609,10 +656,16 @@ export class StartView {
   }
 
   public dispose(): void {
+    this.disposed = true;
+    if (this.focusCarouselRafId !== null) {
+      cancelAnimationFrame(this.focusCarouselRafId);
+      this.focusCarouselRafId = null;
+    }
     window.removeEventListener('keydown', this.onKeyDownBound);
     window.removeEventListener('pointermove', this.onDragMoveBound);
     window.removeEventListener('pointerup', this.onDragEndBound);
     window.removeEventListener('pointercancel', this.onDragEndBound);
     this.hubTable3d?.dispose();
+    this.hubTable3d = null;
   }
 }

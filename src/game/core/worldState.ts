@@ -152,6 +152,7 @@ export interface WorldState {
   elapsed: number;
   kills: number;
   runGold: number;
+  bankedRunGold: number;
   shakeTime: number;
   shakeMag: number;
   hitStopTimer: number;
@@ -229,6 +230,7 @@ export function createWorldState(reducedMotion = false): WorldState {
     elapsed: 0,
     kills: 0,
     runGold: 0,
+    bankedRunGold: 0,
     shakeTime: 0,
     shakeMag: 0,
     hitStopTimer: 0,
@@ -326,6 +328,52 @@ export function createWorldState(reducedMotion = false): WorldState {
   };
 }
 
+export function resetPlayerCombatState(p: PlayerState): void {
+  p.vx = 0;
+  p.vy = 0;
+  p.isMoving = false;
+  p.attackAnimTimer = 0;
+  p.attackComboStep = 0;
+  p.attackAnimKind = 'normal';
+  p.spinAnimTimer = 0;
+  p.dodgeTimer = 0;
+  p.dodgeCooldown = 0;
+  p.dodgeTrailTick = 0;
+  p.dashSlashReadyTimer = 0;
+  p.perfectDodgeCooldown = 0;
+  p.guaranteedCritTimer = 0;
+  p.voidBladeTimer = 0;
+  p.stormOverloadTimer = 0;
+  p.voltBodyTimer = 0;
+  p.dashHitIds.clear();
+  p.featherTick = 0;
+  p.ultTimer = 0;
+  p.ultDetonated = false;
+  p.ultSecondaryDone = false;
+}
+
+export function clearCombatVfxAndHazards(world: WorldState): void {
+  world.projectiles.length = 0;
+  world.slashes.length = 0;
+  world.fireZones.length = 0;
+  world.telegraphs.length = 0;
+  world.thrownFlasks.length = 0;
+  world.shockwaves.length = 0;
+  world.bolts.length = 0;
+  world.beams.length = 0;
+  world.vortices.length = 0;
+  world.alchemySeals.length = 0;
+  world.shadowClones.length = 0;
+  world.heavenlyScythes.length = 0;
+  world.dashStreaks.length = 0;
+  world.groundScars.length = 0;
+  world.crowFeathers.length = 0;
+  world.hitStopTimer = 0;
+  world.hitStopCooldown = 0;
+  world.shakeTime = 0;
+  world.shakeMag = 0;
+}
+
 export function resetWorldForRun(
   world: WorldState,
   characterId: CharacterId,
@@ -334,16 +382,16 @@ export function resetWorldForRun(
   const char = CHARACTER_MAP[characterId];
   const maxHp = char.stats.maxHp + save.metaLevels.vitality * 15;
 
-  world.saveSnapshot = save;
+  world.saveSnapshot = structuredClone(save);
   world.elapsed = 0;
   world.kills = 0;
   world.runGold = 0;
-  world.shakeTime = 0;
-  world.shakeMag = 0;
-  world.hitStopTimer = 0;
-  world.hitStopCooldown = 0;
+  world.bankedRunGold = 0;
+  world.godMode = false;
   world.endlessMode = false;
   world.tier = 2;
+  world.currentFps = 60;
+  world.nextEnemyId = 1;
 
   world.player = {
     characterId,
@@ -400,28 +448,14 @@ export function resetWorldForRun(
   world.weaponLevels.set(char.startWeapon, 1);
   world.weaponTimers.set(char.startWeapon, 0.15);
 
+  clearCombatVfxAndHazards(world);
   world.enemies.length = 0;
-  world.projectiles.length = 0;
-  world.slashes.length = 0;
-  world.fireZones.length = 0;
-  world.telegraphs.length = 0;
   world.altars.length = 0;
   world.ritualPillars.length = 0;
   world.bossPortal = null;
   world.bossArena = null;
   world.bossIntro = null;
   world.victoryCinematic = null;
-  world.thrownFlasks.length = 0;
-  world.shockwaves.length = 0;
-  world.bolts.length = 0;
-  world.beams.length = 0;
-  world.vortices.length = 0;
-  world.alchemySeals.length = 0;
-  world.shadowClones.length = 0;
-  world.heavenlyScythes.length = 0;
-  world.dashStreaks.length = 0;
-  world.groundScars.length = 0;
-  world.crowFeathers.length = 0;
   world.gems.length = 0;
   world.pickups.length = 0;
   world.braziers.length = 0;
