@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { MotionCraftState } from './motionCraft3d';
 import {
   createAthenianClothPBR,
   createCarvedStonePBR,
@@ -94,6 +95,8 @@ export interface Rig3D {
     lanternSway: number;
     tasselSway: number;
   };
+  /** Estado biomecánico 0 GC (Inertialization, Overlapping Action, Additive Lean, Foot Lock, Active Ragdoll) */
+  motionCraft?: MotionCraftState;
   meshes: THREE.Mesh[];
   origMaterials: THREE.Material[];
   /** Hook opcional para rigs externos (.glb) con AnimationMixer */

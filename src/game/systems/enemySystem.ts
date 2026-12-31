@@ -182,7 +182,7 @@ function updateBossAI(
   }
 
   if (pattern === 'spiral_barrage') {
-    // Patrón 1: Corona del Solsticio (barrido giratorio lanzando orbes de Oro Solar y Blanco Lunar)
+    // Patrón 1: Salva Bélica del Solsticio (proyectiles oscuros forjados en hierro de obsidiana y brasa)
     const waves = phase2 ? 4 : 3;
     const count = phase2 ? 12 : 9;
     const baseAng = Math.atan2(dy, dx) + step * 0.34;
@@ -198,13 +198,14 @@ function updateBossAI(
         y: e.y,
         vx: Math.cos(a) * (phase2 ? 215 : 185),
         vy: Math.sin(a) * (phase2 ? 215 : 185),
-        radius: 8,
+        radius: 10,
         damage: 16,
         pierce: 1,
         life: 3.6,
         maxLife: 3.6,
-        color: step % 2 === 0 ? '#F6D38B' : '#F5F2EB',
+        color: step % 2 === 0 ? '#B91C1C' : '#C87D28',
         fromEnemy: true,
+        visual: 'boss_ordnance',
         hitIds: new Set(),
       });
     }

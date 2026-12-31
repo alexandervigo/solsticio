@@ -15,6 +15,7 @@ import {
   buildTaperedHorn,
   normalizePlanarUVs,
 } from './sculptPrimitives3d';
+import { attachGlbWeapon, attachModularHeroGlb } from './weaponGlb3d';
 
 /** Cráneo esquelético esculpido (hueso envejecido, pómulos, cuencas oscuras, ojos emisivos y mandíbula) */
 function buildSculptedSkull(
@@ -413,6 +414,8 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
     // --- 2. PIERNAS ESCULPIDAS (LOFTED ANATOMY + RODILLERAS DIAMANTE + ESCARPES ACAMPANADOS) ---
     const makeBossLeg = (side: number) => {
       const leg = makePivot(side * 0.27, 0.92, 0);
+      const legFallback = new THREE.Group();
+      leg.add(legFallback);
 
       // Muslera elíptica anatómica (buildLoftedAnatomy con AO)
       const thigh = buildLoftedAnatomy(
@@ -450,6 +453,8 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
       kneeRim.position.set(0, -0.45, 0.098);
 
       const shin = makePivot(0, -0.46, 0);
+      const shinFallback = new THREE.Group();
+      shin.add(shinFallback);
       // Greba esculpida con ensanchamiento de pantorrilla
       const greave = buildLoftedAnatomy(
         [
@@ -504,9 +509,10 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
       sabatonRim.position.set(0, -0.41, 0.16);
       sabatonRim.rotation.x = 0.32;
 
-      shin.add(greave, frontAnkleCrest, sabaton, sabatonRim);
-      leg.add(thigh, kneeGuard, kneeRim, shin);
-      return { leg, shin };
+      shinFallback.add(greave, frontAnkleCrest, sabaton, sabatonRim);
+      legFallback.add(thigh, kneeGuard, kneeRim);
+      leg.add(shin);
+      return { leg, shin, legFallback, shinFallback };
     };
     const leftLegRig = makeBossLeg(-1);
     const rightLegRig = makeBossLeg(1);
@@ -514,6 +520,8 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
 
     // --- 3. TORSO ANATÓMICO LOFTED + MEDALLÓN SOLAR 12 RAYOS + FALDÓN DIVIDIDO + TABARDO NEGRO-ORO ---
     const torso = makePivot(0, 0.92, 0);
+    const torsoFallback = new THREE.Group();
+    torso.add(torsoFallback);
     body.add(torso);
 
     // Coraza pectoral elíptica en V (buildLoftedAnatomy con AO)
@@ -530,7 +538,7 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
       22,
       armorIronAoMat
     );
-    torso.add(cuirass);
+    torsoFallback.add(cuirass);
 
     // Peto frontal esculpido en punta + Medallón Solar de 12 rayos en el pecho (centro visual del concept art)
     const breastplateShape = new THREE.Shape();
@@ -552,11 +560,11 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
     const breastplateRim = new THREE.Mesh(bpGeo, agedGoldMat);
     breastplateRim.scale.set(1.04, 1.03, 0.68);
     breastplateRim.position.set(0, 0.68, 0.368);
-    torso.add(breastplate, breastplateRim);
+    torsoFallback.add(breastplate, breastplateRim);
 
     const chestSun = buildSunburstMedallion(0.115, 12, 0.16);
     chestSun.position.set(0, 0.72, 0.465);
-    torso.add(chestSun);
+    torsoFallback.add(chestSun);
 
     // Cinturón blindado multipieza con hebilla dorada grabada
     const beltBand = buildLoftedAnatomy(
@@ -577,7 +585,7 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
     const beltBuckle = new THREE.Mesh(new THREE.OctahedronGeometry(0.095, 0), agedGoldMat);
     beltBuckle.scale.set(1.25, 0.82, 0.42);
     beltBuckle.position.set(0, 0.02, 0.34);
-    torso.add(beltBand, beltGoldTop, beltGoldBot, beltBuckle);
+    torsoFallback.add(beltBand, beltGoldTop, beltGoldBot, beltBuckle);
 
     // Faldón de batalla dividido (split pleated battle skirt) abriéndose al frente sobre los muslos
     for (const side of [-1, 1]) {
@@ -595,7 +603,7 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
         mat: cloakAoMat,
       });
       skirtPanel.position.y = -0.02;
-      torso.add(skirtPanel);
+      torsoFallback.add(skirtPanel);
 
       // Ribete dorado curvo en el borde del faldón
       const skirtTrim = new THREE.Mesh(
@@ -605,7 +613,7 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
       skirtTrim.rotation.x = Math.PI * 0.5;
       skirtTrim.rotation.z = side > 0 ? -Math.PI * 0.34 : Math.PI * 0.68;
       skirtTrim.position.y = -0.52;
-      torso.add(skirtTrim);
+      torsoFallback.add(skirtTrim);
     }
 
     // Tabardo frontal estrecho NEGRO-ORO con emblema solar en miniatura y punta en V (idéntico al concept art)
@@ -634,17 +642,19 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
     const miniSun = buildSunburstMedallion(0.036, 8, 0.055);
     miniSun.position.set(0, -0.44, 0.39);
     miniSun.rotation.x = -0.08;
-    torso.add(frontTabard, tabardBorder, miniSun);
+    torsoFallback.add(frontTabard, tabardBorder, miniSun);
 
     // --- 4. CAPA MONUMENTAL DESGARRADA DE LANA OBSIDIANA CON VERTEX AO ---
     const cape = makePivot(0, 0.98, -0.32);
+    const capeFallback = new THREE.Group();
     const capeOuter = buildOrganicCapeAO({
       widthTop: 1.15,
       widthBot: 2.08,
       length: 1.88,
       mat: cloakAoMat,
     });
-    cape.add(capeOuter);
+    capeFallback.add(capeOuter);
+    cape.add(capeFallback);
     torso.add(cape);
 
     // --- 5. HOMBRERAS-ALA GÓTICAS ALTAS (High Upturned Wing Pauldrons del Concept Art) ---
@@ -696,11 +706,13 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
       bellTrim.position.set(side * 0.16, -0.16, 0);
 
       pauldronGrp.add(wingPlate, wingRim, lowerBell, bellTrim);
-      torso.add(pauldronGrp);
+      torsoFallback.add(pauldronGrp);
     }
 
     // --- 6. YELMO GÓTICO CON CORONA DE 4 CUERNOS (2 interiores altos + 2 exteriores curvos) ---
     const head = makePivot(0, 1.14, 0.05);
+    const headFallback = new THREE.Group();
+    head.add(headFallback);
 
     const helm = buildLoftedAnatomy(
       [
@@ -727,7 +739,7 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
     visorSlit.rotation.z = Math.PI * 0.26;
     visorSlit.position.set(0, 0.03, 0.045);
 
-    head.add(helm, nasalCrest, browArc, visorSlit);
+    headFallback.add(helm, nasalCrest, browArc, visorSlit);
 
     // 4 CUERNOS DE LA CORONA (2 agujas internas altas + 2 cuernos externos abiertos, fieles al concept art)
     for (const side of [-1, 1]) {
@@ -753,7 +765,7 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
         0.042,
         agedGoldMat
       );
-      head.add(innerHorn, outerHorn);
+      headFallback.add(innerHorn, outerHorn);
     }
     torso.add(head);
 
@@ -767,6 +779,7 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
 
     // --- 7. BRAZO DERECHO + GRAN HACHA SOLAR DE HOJA ÚNICA CON RAYOS DORADOS (Fiel al Concept Art) ---
     const rightArm = makePivot(0.72, 0.72, 0.04);
+    const armRFallback = new THREE.Group();
     const rUpper = buildLoftedAnatomy(
       [
         { y: 0.02, rx: 0.135, rz: 0.14, ao: 0.72 },
@@ -778,7 +791,10 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
     );
     const rElbow = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 1), agedGoldMat);
     rElbow.position.set(0.03, -0.52, -0.03);
+    armRFallback.add(rUpper, rElbow);
+    rightArm.add(armRFallback);
     const rightForearm = makePivot(0, -0.54, 0);
+    const forearmRFallback = new THREE.Group();
     const rGauntlet = buildLoftedAnatomy(
       [
         { y: 0.02, rx: 0.13, rz: 0.135, ao: 0.82 },
@@ -793,9 +809,11 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
     rCuff.position.y = -0.44;
     const rFist = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 1), armorIronMat);
     rFist.position.set(0, -0.5, 0.04);
+    forearmRFallback.add(rGauntlet, rCuff, rFist);
 
-    // GRAN HACHA SOLAR DE HOJA ÚNICA (Single-bladed Monumental Sunburst Great-Axe)
+    // GRAN HACHA SOLAR DE HOJA ÚNICA (Blender CLI GLB con fallback procedural instantáneo)
     const weaponPivot = makePivot(0, -0.48, 0.1);
+    const axeFallback = new THREE.Group();
     const axeShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.052, 2.86, 12), armorIronMat);
     axeShaft.position.y = 0.66;
 
@@ -804,7 +822,7 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
       const collar = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.018, 8, 14), agedGoldMat);
       collar.rotation.x = Math.PI * 0.5;
       collar.position.y = gy;
-      weaponPivot.add(collar);
+      axeFallback.add(collar);
     }
     const axePommel = new THREE.Mesh(new THREE.OctahedronGeometry(0.095, 0), agedGoldMat);
     axePommel.scale.set(0.95, 1.55, 0.95);
@@ -869,7 +887,7 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
     const halfSunHub = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.115, 16), agedGoldMat);
     halfSunHub.rotation.x = Math.PI * 0.5;
     halfSunHub.position.set(0.08, 1.56, 0);
-    weaponPivot.add(halfSunHub);
+    axeFallback.add(halfSunHub);
 
     const sunRayGeo = new THREE.ConeGeometry(0.036, 0.68, 4);
     for (let i = 0; i < 9; i++) {
@@ -882,17 +900,19 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
         ray.scale.set(1, isCenter ? 1.24 : 0.96, 0.52);
         ray.position.set(0.08 + Math.cos(ang) * dist, 1.56 + Math.sin(ang) * dist, zSide * 0.044);
         ray.rotation.z = ang - Math.PI * 0.5;
-        weaponPivot.add(ray);
+        axeFallback.add(ray);
       }
     }
 
-    weaponPivot.add(axeShaft, axePommel, axeTopSpike, axeBladeBody, axeCuttingEdge, grooveArc);
-    rightForearm.add(rGauntlet, rCuff, rFist, weaponPivot);
-    rightArm.add(rUpper, rElbow, rightForearm);
+    axeFallback.add(axeShaft, axePommel, axeTopSpike, axeBladeBody, axeCuttingEdge, grooveArc);
+    weaponPivot.add(axeFallback);
+    rightForearm.add(forearmRFallback, weaponPivot);
+    rightArm.add(rightForearm);
     torso.add(rightArm);
 
     // --- 8. BRAZO IZQUIERDO + BRAZAL GÓTICO ESCULPIDO EN DIAMANTE (fiel al concept art) ---
     const leftArm = makePivot(-0.72, 0.72, 0.04);
+    const armLFallback = new THREE.Group();
     const lUpper = buildLoftedAnatomy(
       [
         { y: 0.02, rx: 0.135, rz: 0.14, ao: 0.72 },
@@ -904,7 +924,10 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
     );
     const lElbow = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 1), agedGoldMat);
     lElbow.position.set(-0.03, -0.52, -0.03);
+    armLFallback.add(lUpper, lElbow);
+    leftArm.add(armLFallback);
     const leftForearm = makePivot(0, -0.54, 0);
+    const forearmLFallback = new THREE.Group();
     const lGauntlet = buildLoftedAnatomy(
       [
         { y: 0.02, rx: 0.13, rz: 0.135, ao: 0.82 },
@@ -946,13 +969,14 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
     lFist.scale.set(0.95, 1.15, 1.05);
     lFist.position.set(0, -0.52, 0.02);
 
-    leftForearm.add(lGauntlet, lVambracePlate, lVambraceRim, lCuff, lFist);
-    leftArm.add(lUpper, lElbow, leftForearm);
+    forearmLFallback.add(lGauntlet, lVambracePlate, lVambraceRim, lCuff, lFist);
+    leftForearm.add(forearmLFallback);
+    leftArm.add(leftForearm);
     torso.add(leftArm);
 
     root.scale.setScalar(2.25);
 
-    return finalizeRig(
+    const bossRig = finalizeRig(
       root,
       body,
       {
@@ -972,6 +996,25 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
       },
       ownedMats
     );
+    attachGlbWeapon('/models/archon_solar_axe.glb', weaponPivot, axeFallback, bossRig);
+    attachModularHeroGlb(
+      '/models/archon_boss.glb',
+      {
+        Archon_Torso: { pivot: torso, fallback: torsoFallback },
+        Archon_Head: { pivot: head, fallback: headFallback },
+        Archon_Cape: { pivot: cape, fallback: capeFallback },
+        Archon_ArmL: { pivot: leftArm, fallback: armLFallback },
+        Archon_ForearmL: { pivot: leftForearm, fallback: forearmLFallback },
+        Archon_ArmR: { pivot: rightArm, fallback: armRFallback },
+        Archon_ForearmR: { pivot: rightForearm, fallback: forearmRFallback },
+        Archon_LegL: { pivot: leftLegRig.leg, fallback: leftLegRig.legFallback },
+        Archon_ShinL: { pivot: leftLegRig.shin, fallback: leftLegRig.shinFallback },
+        Archon_LegR: { pivot: rightLegRig.leg, fallback: rightLegRig.legFallback },
+        Archon_ShinR: { pivot: rightLegRig.shin, fallback: rightLegRig.shinFallback },
+      },
+      bossRig
+    );
+    return bossRig;
   }
 
   const root = new THREE.Group();
@@ -979,8 +1022,12 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
   root.add(body);
 
   if (kind === 'wisp' || kind === 'wraith') {
-    const robeMat = kind === 'wraith' ? m.ashCloth : m.obsidian;
-    const eyeMat = kind === 'wraith' ? m.jadeGlow : m.crimsonGlow;
+    // Espectro de Hollín/Brasa (wisp) y Espectro de Ceniza/Jade (wraith) — Blender CLI GLB + fallback procedural
+    const isWraith = kind === 'wraith';
+    const robeMat = isWraith ? m.ashCloth : m.obsidian;
+    const eyeMat = isWraith ? m.jadeGlow : m.crimsonGlow;
+
+    const bodyFallback = new THREE.Group();
     const torso = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.9, 6), robeMat);
     torso.position.y = 1.05;
     torso.rotation.x = Math.PI;
@@ -995,35 +1042,60 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
     eyeL.position.set(-0.06, 1.47, 0.22);
     const eyeR = eyeL.clone();
     eyeR.position.x = 0.06;
-    body.add(torso, shroud, cowl, voidFace, eyeL, eyeR);
+    bodyFallback.add(torso, shroud, cowl, voidFace, eyeL, eyeR);
 
     for (const side of [-1, 1]) {
       const sh = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.36, 4), robeMat);
       sh.position.set(side * 0.34, 1.38, 0);
       sh.rotation.z = -side * 1.1;
-      body.add(sh);
+      bodyFallback.add(sh);
     }
+    body.add(bodyFallback);
+
     const leftArm = makePivot(-0.34, 1.24, 0.06);
+    const armLFallback = new THREE.Group();
     const claw = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.46, 5), m.bone);
     claw.rotation.x = Math.PI * 0.45;
     claw.position.set(0, -0.08, 0.22);
-    leftArm.add(claw);
+    armLFallback.add(claw);
+    leftArm.add(armLFallback);
+
     const rightArm = makePivot(0.34, 1.24, 0.06);
-    rightArm.add(claw.clone());
+    const armRFallback = new THREE.Group();
+    armRFallback.add(claw.clone());
+    rightArm.add(armRFallback);
     body.add(leftArm, rightArm);
 
-    return finalizeRig(root, body, { leftArm, rightArm });
+    const spectralRig = finalizeRig(root, body, { leftArm, rightArm });
+    const prefix = isWraith ? 'Wraith' : 'Wisp';
+    attachModularHeroGlb(
+      isWraith ? '/models/wraith_enemy.glb' : '/models/wisp_enemy.glb',
+      {
+        [`${prefix}_Body`]: { pivot: body, fallback: bodyFallback },
+        [`${prefix}_ArmL`]: { pivot: leftArm, fallback: armLFallback },
+        [`${prefix}_ArmR`]: { pivot: rightArm, fallback: armRFallback },
+      },
+      spectralRig
+    );
+    return spectralRig;
   }
 
   if (kind === 'acolyte') {
+    // Acólito Fanático (Blender CLI GLB con fallback procedural instantáneo)
     const leftLeg = makePivot(-0.14, 0.66, 0);
+    const legLFallback = new THREE.Group();
     const ll = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.64, 8), m.obsidian);
     ll.position.y = -0.32;
-    leftLeg.add(ll);
+    legLFallback.add(ll);
+    leftLeg.add(legLFallback);
+
     const rightLeg = makePivot(0.14, 0.66, 0);
-    rightLeg.add(ll.clone());
+    const legRFallback = new THREE.Group();
+    legRFallback.add(ll.clone());
+    rightLeg.add(legRFallback);
     body.add(leftLeg, rightLeg);
 
+    const bodyFallback = new THREE.Group();
     const tunic = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 0.92, 8), m.obsidian);
     tunic.position.y = 0.94;
     const mantle = makeDrapedSheet(0.56, 0.62, 0.95, 0.16, 0.03, false, m.ashCloth);
@@ -1039,18 +1111,37 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
     eyeL.position.set(-0.045, 1.47, 0.25);
     const eyeR = eyeL.clone();
     eyeR.position.x = 0.045;
-    body.add(tunic, mantle, stole, hood, skull, eyeL, eyeR);
+    bodyFallback.add(tunic, mantle, stole, hood, skull, eyeL, eyeR);
+    body.add(bodyFallback);
+
+    const leftArm = makePivot(-0.32, 1.28, 0.04);
+    const armLFallback = new THREE.Group();
+    leftArm.add(armLFallback);
 
     const rightArm = makePivot(0.32, 1.28, 0.04);
+    const armRFallback = new THREE.Group();
     const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.045, 0.44, 6), m.ashCloth);
     arm.position.y = -0.22;
     const blade = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.48, 0.09), m.steelBright);
     blade.rotation.x = Math.PI * 0.42;
     blade.position.set(0, -0.44, 0.22);
-    rightArm.add(arm, blade);
-    body.add(rightArm);
+    armRFallback.add(arm, blade);
+    rightArm.add(armRFallback);
+    body.add(leftArm, rightArm);
 
-    return finalizeRig(root, body, { leftLeg, rightLeg, rightArm });
+    const acolyteRig = finalizeRig(root, body, { leftLeg, rightLeg, leftArm, rightArm });
+    attachModularHeroGlb(
+      '/models/acolyte_enemy.glb',
+      {
+        Acolyte_Body: { pivot: body, fallback: bodyFallback },
+        Acolyte_LegL: { pivot: leftLeg, fallback: legLFallback },
+        Acolyte_LegR: { pivot: rightLeg, fallback: legRFallback },
+        Acolyte_ArmL: { pivot: leftArm, fallback: armLFallback },
+        Acolyte_ArmR: { pivot: rightArm, fallback: armRFallback },
+      },
+      acolyteRig
+    );
+    return acolyteRig;
   }
 
   if (kind === 'cultist') {
@@ -1173,18 +1264,24 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
     return finalizeRig(root, body, { head, leftArm, rightArm }, ownedMats);
   }
 
-  // golem
+  // golem — Centinela de Ceniza y Obsidiana (Blender CLI GLB con fallback procedural instantáneo)
   root.scale.setScalar(1.38);
   const leftLeg = makePivot(-0.3, 0.82, 0);
+  const legLFallback = new THREE.Group();
   const ll = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.76, 0.3), m.slateStone);
   ll.position.y = -0.38;
   const lFoot = new THREE.Mesh(new THREE.DodecahedronGeometry(0.2, 0), m.obsidian);
   lFoot.position.set(0, -0.74, 0.06);
-  leftLeg.add(ll, lFoot);
+  legLFallback.add(ll, lFoot);
+  leftLeg.add(legLFallback);
+
   const rightLeg = makePivot(0.3, 0.82, 0);
-  rightLeg.add(ll.clone(), lFoot.clone());
+  const legRFallback = new THREE.Group();
+  legRFallback.add(ll.clone(), lFoot.clone());
+  rightLeg.add(legRFallback);
   body.add(leftLeg, rightLeg);
 
+  const bodyFallback = new THREE.Group();
   const torso = new THREE.Mesh(new THREE.DodecahedronGeometry(0.56, 0), m.slateStone);
   torso.position.y = 1.32;
   torso.scale.set(1.22, 1.05, 0.82);
@@ -1200,20 +1297,40 @@ export function buildEnemyRig(kind: EnemyKind, m: SharedMaterials): Rig3D {
   head.position.set(0, 1.86, 0.1);
   const eyeBar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.045, 0.08), m.goldGlow);
   eyeBar.position.set(0, 1.88, 0.28);
-  body.add(torso, slabL, slabR, runeCore, head, eyeBar);
+  bodyFallback.add(torso, slabL, slabR, runeCore, head, eyeBar);
+  body.add(bodyFallback);
 
   const makeStoneArm = (x: number) => {
     const arm = makePivot(x, 1.54, 0);
+    const armFallback = new THREE.Group();
     const upper = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.5, 0.24), m.slateStone);
     upper.position.y = -0.24;
     const fist = new THREE.Mesh(new THREE.DodecahedronGeometry(0.26, 0), m.slateStone);
     fist.position.y = -0.64;
-    arm.add(upper, fist);
-    return arm;
+    armFallback.add(upper, fist);
+    arm.add(armFallback);
+    return { arm, armFallback };
   };
-  const leftArm = makeStoneArm(-0.74);
-  const rightArm = makeStoneArm(0.74);
-  body.add(leftArm, rightArm);
+  const leftArmRig = makeStoneArm(-0.74);
+  const rightArmRig = makeStoneArm(0.74);
+  body.add(leftArmRig.arm, rightArmRig.arm);
 
-  return finalizeRig(root, body, { leftLeg, rightLeg, leftArm, rightArm });
+  const golemRig = finalizeRig(root, body, {
+    leftLeg,
+    rightLeg,
+    leftArm: leftArmRig.arm,
+    rightArm: rightArmRig.arm,
+  });
+  attachModularHeroGlb(
+    '/models/golem_enemy.glb',
+    {
+      Golem_Body: { pivot: body, fallback: bodyFallback },
+      Golem_LegL: { pivot: leftLeg, fallback: legLFallback },
+      Golem_LegR: { pivot: rightLeg, fallback: legRFallback },
+      Golem_ArmL: { pivot: leftArmRig.arm, fallback: leftArmRig.armFallback },
+      Golem_ArmR: { pivot: rightArmRig.arm, fallback: rightArmRig.armFallback },
+    },
+    golemRig
+  );
+  return golemRig;
 }

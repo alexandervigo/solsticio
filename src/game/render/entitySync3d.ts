@@ -7,6 +7,11 @@ import { animateRig } from './animator3d';
 import { buildEnemyRig } from './enemies3d';
 import { buildHeroRig } from './heroes3d';
 import { disposeRigGeometries, type Rig3D, type SharedMaterials } from './materials3d';
+import {
+  ensureMotionCraftState,
+  resetMotionCraftState,
+  updateWorldFootLock,
+} from './motionCraft3d';
 import { createContactShadowTexture } from './pbrTextures3d';
 import { WORLD_SCALE, type RenderState3D } from './types';
 
@@ -156,7 +161,7 @@ export class EntitySync3D {
     const pz = state.player.y * WORLD_SCALE;
 
     this.syncHero(state, px, pz, dt);
-    this.syncEnemies(state, px, pz, frustum);
+    this.syncEnemies(state, px, pz, dt, frustum);
     if (this.contactAoEnabled) {
       this.syncContactShadows(state, px, pz, frustum);
     }
@@ -279,6 +284,10 @@ export class EntitySync3D {
       voltBodyActive: inCinematic ? false : state.player.voltBodyActive,
       moveForwardDot: inCinematic ? 1 : state.player.moveForwardDot,
       moveRightDot: inCinematic ? 0 : state.player.moveRightDot,
+      speedRatio: inCinematic ? 0 : state.player.moveSpeedRatio,
+      targetDist: inCinematic ? 0 : state.player.targetDist,
+      hitDirLocalX: inCinematic ? 0 : state.player.hitDirLocalX,
+      hitDirLocalZ: inCinematic ? -1 : state.player.hitDirLocalZ,
       rootYaw: this.heroAngle,
       characterId: state.player.characterId,
       hitFlash: inCinematic ? false : state.player.hurtFlash,
@@ -323,7 +332,7 @@ export class EntitySync3D {
     }
   }
 
-  private syncEnemies(state: RenderState3D, px: number, pz: number, frustum?: THREE.Frustum): void {
+  private syncEnemies(state: RenderState3D, px: number, pz: number, dt: number, frustum?: THREE.Frustum): void {
     this.syncFallenBoss(state);
     this.aliveIds.clear();
 
@@ -352,12 +361,22 @@ export class EntitySync3D {
       entry.rig.root.position.set(ex, 0, ez);
 
       const inIntroBoss = e.kind === 'boss' && Boolean(state.bossIntro?.active);
+      let targetYaw: number;
       if (inIntroBoss) {
-        entry.rig.root.rotation.y = 0; // Mirando directo hacia el sur (+Z) donde está el héroe
+        targetYaw = 0; // Mirando directo hacia el sur (+Z) donde está el héroe
       } else if (e.kind === 'boss' && (e.bossDashing || e.bossAnimKind === 'dash_charge') && e.bossDashDirX !== undefined && e.bossDashDirY !== undefined) {
-        entry.rig.root.rotation.y = Math.atan2(e.bossDashDirX, e.bossDashDirY);
+        targetYaw = Math.atan2(e.bossDashDirX, e.bossDashDirY);
       } else {
-        entry.rig.root.rotation.y = Math.atan2(px - ex, pz - ez);
+        targetYaw = Math.atan2(px - ex, pz - ez);
+      }
+      // Suavizar giro del Arconte para que #5 Additive Lean y #4 Overlapping Action lean el torque real
+      if (e.kind === 'boss' && !inIntroBoss) {
+        let dYaw = targetYaw - entry.rig.root.rotation.y;
+        while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+        while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+        entry.rig.root.rotation.y += dYaw * (1 - Math.exp(-10 * dt));
+      } else {
+        entry.rig.root.rotation.y = targetYaw;
       }
 
       // 2. Level of Detail (LOD) por distancia: sombras y frecuencia de animación de extremidades
@@ -381,10 +400,36 @@ export class EntitySync3D {
         (distSq < 484 ? ((this.frameCounter + e.id) & 1) === 0 : ((this.frameCounter + e.id) & 3) === 0);
 
       if (shouldAnimate) {
+        // #2 Foot Locking & #6 Stride Warping: integrar walkPhase según distancia REAL recorrida en mundo
+        const mc = ensureMotionCraftState(entry.rig);
+        const strideLen = e.kind === 'boss' ? 2.55 : e.kind === 'miniboss' || e.kind === 'golem' ? 1.85 : 1.3;
+        const baseSpd = e.kind === 'boss' ? 3.2 : e.kind === 'golem' ? 2.1 : 3.4;
+        const lock = updateWorldFootLock(mc, ex, ez, strideLen, baseSpd, dt);
+
+        // #13 Active Ragdoll: dirección del golpe desde el jugador hacia el enemigo en espacio local del enemigo
+        const distToPlayer = Math.sqrt(distSq);
+        let hitLocalX = 0;
+        let hitLocalZ = -1;
+        if (distToPlayer > 0.01) {
+          const pushX = dx / distToPlayer;
+          const pushZ = dz / distToPlayer;
+          const yaw = entry.rig.root.rotation.y;
+          const sinY = Math.sin(yaw);
+          const cosY = Math.cos(yaw);
+          // +Z local = (sinY, cosY), +X local = (cosY, -sinY)
+          hitLocalZ = pushX * sinY + pushZ * cosY;
+          hitLocalX = pushX * cosY - pushZ * sinY;
+        }
+
         animateRig(entry.rig, {
           time: state.elapsed,
-          walkPhase: inIntroBoss ? 0 : state.elapsed * 7.5 + e.id * 1.7,
-          isMoving: inIntroBoss ? e.bossAnimKind === 'intro_walk_drag' : true,
+          walkPhase: inIntroBoss ? 0 : lock.walkPhase + e.id * 1.1,
+          isMoving: inIntroBoss ? e.bossAnimKind === 'intro_walk_drag' : lock.isMoving,
+          speedRatio: inIntroBoss ? (e.bossAnimKind === 'intro_walk_drag' ? 0.55 : 0) : lock.speedRatio,
+          targetDist: distToPlayer,
+          hitDirLocalX: hitLocalX,
+          hitDirLocalZ: hitLocalZ,
+          rootYaw: entry.rig.root.rotation.y,
           attackProgress: 0,
           hitFlash: e.hitFlash,
           flashMat: this.materials.hitFlash,
@@ -392,6 +437,7 @@ export class EntitySync3D {
           isBoss: e.kind === 'boss',
           bossAnimKind: e.bossAnimKind,
           bossAnimProgress: e.bossAnimProgress,
+          dt,
         });
       }
     }
@@ -430,6 +476,7 @@ export class EntitySync3D {
 
   private releaseEnemyRig(kind: EnemyKind, rig: Rig3D): void {
     rig.root.visible = false;
+    resetMotionCraftState(rig);
     // Restaurar materiales originales si estaba en hitFlash
     for (let i = 0; i < rig.meshes.length; i++) {
       rig.meshes[i].material = rig.origMaterials[i];
@@ -458,25 +505,58 @@ export class EntitySync3D {
 
     const rig = this.fallenBossRig;
     rig.root.visible = true;
-    const fallT = Math.min(1, vc.elapsed / 0.75);
-    const collapseEase = 1 - Math.pow(1 - fallT, 3);
+    const t = Math.min(1, vc.elapsed / 1.15);
     const bx = vc.bossX * WORLD_SCALE;
     const bz = vc.bossY * WORLD_SCALE;
 
-    // El Arconte colapsa de espaldas/costado sobre las losas de obsidiana y queda tendido
-    rig.root.position.set(bx, 0.34 * collapseEase, bz);
+    // #13 Active Ragdoll progresivo:
+    // Fase 1 (0.00..0.34): Las rodillas ceden y el torso se pliega alrededor del golpe final (tensión muscular residual)
+    // Fase 2 (0.34..0.78): Colapso por gravedad de espaldas/costado con latigazo de cabeza y caída escalonada del hacha
+    // Fase 3 (0.78..1.00): Asentamiento amortiguado sobre las losas de obsidiana + capa reposando
+    const kneeT = Math.min(1, t / 0.34);
+    const kneeEase = 1 - Math.pow(1 - kneeT, 3);
+    const fallT = Math.max(0, Math.min(1, (t - 0.28) / 0.56));
+    const fallEase = fallT * fallT * (3 - 2 * fallT);
+    const settleBounce = t > 0.78 ? Math.sin(((t - 0.78) / 0.22) * Math.PI) * 0.045 * (1 - (t - 0.78) / 0.22) : 0;
+
+    const dropY = -0.34 * kneeEase * (1 - fallEase) + (0.32 + settleBounce) * fallEase;
+    rig.root.position.set(bx, Math.max(0.02, dropY), bz);
     rig.root.rotation.set(
-      -Math.PI * 0.46 * collapseEase,
-      vc.bossAngle,
-      0.24 * collapseEase
+      0.16 * kneeEase * (1 - fallEase) - Math.PI * 0.46 * fallEase,
+      vc.bossAngle + 0.14 * fallEase,
+      0.28 * fallEase
     );
-    if (rig.torso) rig.torso.rotation.set(0.12 * collapseEase, 0.08 * collapseEase, 0);
-    if (rig.head) rig.head.rotation.set(0.28 * collapseEase, -0.32 * collapseEase, 0.14 * collapseEase);
-    if (rig.rightArm) rig.rightArm.rotation.set(-0.35 * collapseEase, 0, -0.95 * collapseEase);
-    if (rig.leftArm) rig.leftArm.rotation.set(-0.22 * collapseEase, 0, 0.85 * collapseEase);
-    if (rig.leftLeg) rig.leftLeg.rotation.set(0.18 * collapseEase, 0, 0.16 * collapseEase);
-    if (rig.rightLeg) rig.rightLeg.rotation.set(-0.12 * collapseEase, 0, -0.18 * collapseEase);
-    if (rig.cape) rig.cape.rotation.x = 0.08 + Math.sin(state.elapsed * 1.6) * 0.03;
+
+    if (rig.torso) {
+      // Pliegue inicial hacia adelante alrededor del golpe, luego se abre al golpear el suelo
+      rig.torso.rotation.set(
+        0.48 * kneeEase * (1 - fallEase) + 0.1 * fallEase,
+        -0.22 * kneeEase + 0.3 * fallEase,
+        0.16 * fallEase
+      );
+    }
+    if (rig.head) {
+      // Cabeza cae con retraso de inercia (overlapping action)
+      const headLag = Math.max(0, Math.min(1, (t - 0.12) / 0.72));
+      rig.head.rotation.set(
+        0.38 * kneeEase * (1 - headLag) + 0.26 * headLag,
+        -0.36 * headLag,
+        0.18 * headLag
+      );
+    }
+    if (rig.leftLeg) rig.leftLeg.rotation.set(-0.62 * kneeEase * (1 - fallEase * 0.7) + 0.16 * fallEase, 0, 0.18 * fallEase);
+    if (rig.leftShin) rig.leftShin.rotation.set(1.05 * kneeEase * (1 - fallEase * 0.65) + 0.24 * fallEase, 0, 0);
+    if (rig.rightLeg) rig.rightLeg.rotation.set(-0.48 * kneeEase * (1 - fallEase * 0.75) - 0.12 * fallEase, 0, -0.2 * fallEase);
+    if (rig.rightShin) rig.rightShin.rotation.set(0.88 * kneeEase * (1 - fallEase * 0.65) + 0.18 * fallEase, 0, 0);
+
+    // Brazos y hacha solar pierden tono muscular escalonadamente
+    const armLag = Math.max(0, Math.min(1, (t - 0.18) / 0.72));
+    if (rig.rightArm) rig.rightArm.rotation.set(-0.32 * armLag, 0, -0.92 * armLag + 0.34 * (1 - armLag));
+    if (rig.rightForearm) rig.rightForearm.rotation.set(-0.45 * (1 - armLag) - 0.12 * armLag, 0, 0);
+    if (rig.leftArm) rig.leftArm.rotation.set(-0.24 * armLag, 0, 0.84 * armLag - 0.28 * (1 - armLag));
+    if (rig.leftForearm) rig.leftForearm.rotation.set(-0.52 * (1 - armLag) - 0.14 * armLag, 0, 0);
+    if (rig.weaponPivot) rig.weaponPivot.rotation.set(0.72 * (1 - armLag) + 1.38 * armLag, 0.12, -0.26 - 0.4 * armLag);
+    if (rig.cape) rig.cape.rotation.x = 0.22 * (1 - fallEase) + 0.06 * fallEase + Math.sin(state.elapsed * 1.5) * 0.025;
   }
 
   public dispose(): void {

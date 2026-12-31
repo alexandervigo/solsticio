@@ -1,4 +1,5 @@
 import type { SoundEngine } from '../audio';
+import { ULTIMATE_NAMES } from '../catalog';
 import type { Enemy } from '../core/entities';
 import type { WorldState } from '../core/worldState';
 import { getAreaMult, getCritStats, getDamageMult } from './stats';
@@ -165,6 +166,19 @@ export function damageEnemy(
 
   if (sourceId) {
     world.weaponDamage.set(sourceId, (world.weaponDamage.get(sourceId) ?? 0) + finalDmg);
+  }
+
+  // En el duelo contra el Jefe Final no hay hordas que matar: cada golpe (no-ultimate) carga lentamente la Ultimate
+  if (e.kind === 'boss' && world.player.ultTimer <= 0 && !sourceId?.startsWith('ult_')) {
+    const p = world.player;
+    if (p.ultCharge < 100) {
+      const prevUlt = p.ultCharge;
+      const hitGain = Math.min(2.6, Math.max(0.8, (finalDmg / Math.max(1, e.maxHp)) * 165));
+      p.ultCharge = Math.min(100, p.ultCharge + hitGain);
+      if (prevUlt < 100 && p.ultCharge >= 100) {
+        ctx.onToast?.(`✦ ULTIMATE LISTA: ${ULTIMATE_NAMES[p.characterId].name.toUpperCase()} [Q] ✦`);
+      }
+    }
   }
 
   const kbResist =

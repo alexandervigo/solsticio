@@ -147,10 +147,22 @@ function updateHeavenlyScythes(world: WorldState, dt: number, combat: CombatCont
         y: hs.y,
         angle: hs.angle,
         radius: cleaveRadius,
-        arc: Math.PI * 0.85,
+        arc: Math.PI * 0.95,
         life: 0.45,
         maxLife: 0.45,
-        evolved: true,
+        evolved: false,
+        style: 'vaelen_scythe',
+        outerColor: '#8F2426',
+        innerColor: '#FFF4D6',
+      });
+      world.groundScars.push({
+        x: hs.x,
+        y: hs.y,
+        angle: hs.angle,
+        length: cleaveRadius * 0.78,
+        color: '#C89B54',
+        life: 1.65,
+        maxLife: 1.65,
       });
       world.shockwaves.push({
         x: hs.x,
@@ -159,11 +171,12 @@ function updateHeavenlyScythes(world: WorldState, dt: number, combat: CombatCont
         maxRadius: cleaveRadius * 0.92,
         life: 0.52,
         maxLife: 0.52,
-        color: '#FDE68A',
+        color: '#C89B54',
       });
       damageArea(world, combat, hs.x, hs.y, cleaveRadius, 215 * dmgMult, 390, 'ult_vaelen');
-      spawnParticles(world, hs.x, hs.y, '#FEF08A', 14);
-      spawnParticles(world, hs.x, hs.y, '#F59E0B', 10);
+      spawnParticles(world, hs.x, hs.y, '#FFF4D6', 12);
+      spawnParticles(world, hs.x, hs.y, '#C89B54', 10);
+      spawnParticles(world, hs.x, hs.y, '#8F2426', 6);
     }
     if (hs.elapsed >= hs.duration) {
       world.heavenlyScythes.splice(i, 1);
@@ -188,10 +201,12 @@ function detonateUltimate(world: WorldState, combat: CombatContext): void {
       maxRadius: initialRadius,
       life: 1.05,
       maxLife: 1.05,
-      color: '#FDE68A',
+      color: '#C89B54',
     });
     damageArea(world, combat, p.x, p.y, initialRadius, 360 * dmgMult, 440, ultSource);
-    spawnParticles(world, p.x, p.y, '#FEF08A', 32);
+    spawnParticles(world, p.x, p.y, '#FFF4D6', 24);
+    spawnParticles(world, p.x, p.y, '#C89B54', 16);
+    spawnParticles(world, p.x, p.y, '#8F2426', 10);
 
     // Seleccionar hasta 12 enemigos reales en un radio amplio (780px) para maximizar cobertura
     // Si hay un Jefe en rango, garantizar hasta 3 impactos celestes enfocados en él para mantener paridad con 7200 HP
@@ -240,7 +255,7 @@ function detonateUltimate(world: WorldState, combat: CombatContext): void {
       maxRadius: radius,
       life: 1.85,
       maxLife: 1.85,
-      color: '#34D399',
+      color: '#5B9A8B',
     });
     world.shockwaves.push({
       x: p.x,
@@ -249,11 +264,25 @@ function detonateUltimate(world: WorldState, combat: CombatContext): void {
       maxRadius: radius * 0.84,
       life: 1.45,
       maxLife: 1.45,
-      color: '#86EFAC',
+      color: '#E8FFF9',
     });
+    // 6 grietas rúnicas radiales en Jade Espectral grabadas en la piedra
+    for (let k = 0; k < 6; k++) {
+      const ang = (k / 6) * Math.PI * 2 + 0.26;
+      world.groundScars.push({
+        x: p.x + Math.cos(ang) * 165,
+        y: p.y + Math.sin(ang) * 165,
+        angle: ang,
+        length: 250,
+        color: '#56F0D2',
+        life: 1.85,
+        maxLife: 1.85,
+      });
+    }
     damageArea(world, combat, p.x, p.y, radius, 820 * dmgMult, 640, ultSource);
-    spawnParticles(world, p.x, p.y, '#34D399', 36);
-    spawnParticles(world, p.x, p.y, '#A7F3D0', 24);
+    spawnParticles(world, p.x, p.y, '#56F0D2', 32);
+    spawnParticles(world, p.x, p.y, '#E8FFF9', 24);
+    spawnParticles(world, p.x, p.y, '#5B9A8B', 16);
   } else if (p.characterId === 'jayce') {
     // Juicio del Único: tormenta de lanzas eléctricas + estado Sobrecarga Soberana (5.5s)
     const radius = 580;

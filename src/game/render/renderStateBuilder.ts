@@ -36,6 +36,10 @@ export class RenderStateBuilder {
       dashSlashReady: false,
       moveForwardDot: 1,
       moveRightDot: 0,
+      moveSpeedRatio: 0,
+      targetDist: 0,
+      hitDirLocalX: 0,
+      hitDirLocalZ: -1,
       lanternLevel: 0,
       hurtFlash: false,
       accentColor: '#C89B54',
@@ -113,6 +117,43 @@ export class RenderStateBuilder {
     s.player.moveForwardDot = speedLen > 12 ? (p.vx * fx + p.vy * fy) / speedLen : 1;
     // Perpendicular derecha en pantalla (para inclinación lateral estilo Hades al strafear A/D)
     s.player.moveRightDot = speedLen > 12 ? (p.vx * -fy + p.vy * fx) / speedLen : 0;
+    // #6 Stride Warping: ratio real de velocidad respecto a la velocidad base de carrera (~220 px/s)
+    s.player.moveSpeedRatio = p.isMoving ? Math.min(1.85, speedLen / 215) : 0;
+
+    // #10 Motion Warping & #13 Active Ragdoll: encontrar enemigo más cercano al frente (distancia) y atacante más cercano (dirección golpe)
+    let nearestFrontDistPx = 0;
+    let bestFrontScore = Infinity;
+    let nearestHitDistSq = Infinity;
+    let hitLocalX = 0;
+    let hitLocalZ = -1;
+    for (let i = 0; i < world.enemies.length; i++) {
+      const en = world.enemies[i];
+      const dx = en.x - p.x;
+      const dy = en.y - p.y;
+      const dSq = dx * dx + dy * dy;
+      if (dSq < 1) continue;
+      if (dSq < nearestHitDistSq) {
+        nearestHitDistSq = dSq;
+        const d = Math.sqrt(dSq);
+        // Vector desde atacante hacia el jugador (dirección en que empuja el golpe) en espacio local del jugador
+        const pushX = -dx / d;
+        const pushY = -dy / d;
+        // +Z local = frente (fx, fy), +X local = derecha (-fy, fx)
+        hitLocalZ = pushX * fx + pushY * fy;
+        hitLocalX = pushX * -fy + pushY * fx;
+      }
+      if (dSq < 260 * 260) {
+        const d = Math.sqrt(dSq);
+        const dot = (dx * fx + dy * fy) / d;
+        if (dot > 0.25 && d < bestFrontScore) {
+          bestFrontScore = d;
+          nearestFrontDistPx = d;
+        }
+      }
+    }
+    s.player.targetDist = nearestFrontDistPx * 0.025; // en unidades 3D (WORLD_SCALE)
+    s.player.hitDirLocalX = hitLocalX;
+    s.player.hitDirLocalZ = hitLocalZ;
     s.player.lanternLevel =
       p.characterId === 'tsuki' ? (world.weaponLevels.get('soul_lantern') ?? 0) : 0;
     s.player.hurtFlash =

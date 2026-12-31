@@ -72,7 +72,7 @@ export interface Projectile {
   color: string;
   fromEnemy: boolean;
   isWave?: boolean;
-  visual?: 'blade' | 'energy_orb' | 'spear' | 'lightning_bolt' | 'acid' | 'enemy';
+  visual?: 'blade' | 'energy_orb' | 'spear' | 'lightning_bolt' | 'acid' | 'enemy' | 'boss_ordnance';
   sourceId?: string;
   hitIds: Set<number>;
 }

@@ -719,3 +719,337 @@ export function createTsukiVerticalSlashMaterial(): THREE.ShaderMaterial {
     toneMapped: false,
   });
 }
+
+/**
+ * Pilar de luz / brasa erosionada HDR para la Ultimate de Vaelen (Juicio Solar):
+ * Reemplaza el cilindro plano de MeshBasicMaterial con un haz gótico-alquímico
+ * de Pergamino Incandescente (#FFF4D6), Brasa (#C89B54) y Sangre Seca (#8F2426).
+ */
+export function createVaelenSolarBeaconMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0.0 },
+      uProgress: { value: 0.0 },
+      uSeed: { value: 0.0 },
+      uOpacity: { value: 0.0 },
+      uColorCore: { value: new THREE.Color(0xfff4d6) },
+      uColorMid: { value: new THREE.Color(0xd99b43) },
+      uColorDeep: { value: new THREE.Color(0x8f2426) },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uProgress;
+      uniform float uSeed;
+      uniform float uOpacity;
+      uniform vec3 uColorCore;
+      uniform vec3 uColorMid;
+      uniform vec3 uColorDeep;
+      varying vec2 vUv;
+      ${GLSL_NOISE}
+
+      void main() {
+        if (uOpacity <= 0.01) discard;
+        // Perfil radial suave del haz (más brillante en el núcleo)
+        float across = 1.0 - abs(vUv.x - 0.5) * 2.0;
+        float verticalFade = smoothstep(0.0, 0.14, vUv.y) * (1.0 - smoothstep(0.68, 1.0, vUv.y));
+        // Filamentos descendentes de ceniza y brasa
+        float n = fbm(vec2(vUv.x * 5.0 + uSeed, vUv.y * 4.5 + uTime * 3.8));
+        float erosion = mix(0.22, 0.88, clamp(uProgress, 0.0, 1.0));
+        float streaks = smoothstep(erosion - 0.14, erosion + 0.14, n + across * 0.42);
+
+        float core = pow(max(0.0, across), 2.4) * verticalFade;
+        float halo = pow(max(0.0, across), 1.1) * verticalFade * streaks;
+
+        vec3 col = mix(uColorDeep, uColorMid, clamp(halo * 1.1, 0.0, 1.0));
+        col = mix(col, uColorCore, clamp(core * 1.25, 0.0, 1.0));
+        vec3 hdrCol = col * 1.2 + uColorCore * core * 2.1;
+
+        float alpha = clamp(halo * 0.65 + core * 0.9, 0.0, 1.0) * uOpacity;
+        if (alpha < 0.015) discard;
+        gl_FragColor = vec4(hdrCol, alpha);
+      }
+    `,
+    transparent: true,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+}
+
+/**
+ * Sello Alquímico Solar HDR en el suelo bajo Vaelen durante su Ultimate:
+ * Anillos rúnicos concéntricos erosionados por FBM en paleta Ash & Cinder (0 GC).
+ */
+export function createVaelenUltimateSealMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0.0 },
+      uProgress: { value: 0.0 },
+      uOpacity: { value: 0.0 },
+      uColorCore: { value: new THREE.Color(0xfff4d6) },
+      uColorMid: { value: new THREE.Color(0xc89b54) },
+      uColorDeep: { value: new THREE.Color(0x8f2426) },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uProgress;
+      uniform float uOpacity;
+      uniform vec3 uColorCore;
+      uniform vec3 uColorMid;
+      uniform vec3 uColorDeep;
+      varying vec2 vUv;
+      ${GLSL_NOISE}
+
+      void main() {
+        if (uOpacity <= 0.01) discard;
+        vec2 p = vUv * 2.0 - 1.0;
+        float r = length(p);
+        if (r > 1.0) discard;
+        float ang = atan(p.y, p.x);
+
+        // Anillos concéntricos góticos + 8 rayos solares
+        float outerRing = 1.0 - smoothstep(0.0, 0.055, abs(r - 0.86));
+        float midRing = 1.0 - smoothstep(0.0, 0.038, abs(r - 0.58));
+        float innerRing = 1.0 - smoothstep(0.0, 0.032, abs(r - 0.30));
+        float rays = pow(max(0.0, cos(ang * 8.0 - uTime * 1.6)), 10.0) * smoothstep(0.28, 0.56, r) * (1.0 - smoothstep(0.84, 0.92, r));
+        float runeTicks = smoothstep(0.42, 0.65, sin(ang * 24.0 + uTime * 2.2)) * (1.0 - smoothstep(0.0, 0.065, abs(r - 0.72)));
+
+        float n = fbm(vec2(p.x * 4.0 + uTime * 0.6, p.y * 4.0 - uTime * 0.5));
+        float emberFloor = (1.0 - smoothstep(0.12, 0.92, r)) * smoothstep(0.32, 0.78, n) * 0.45;
+        float erosion = mix(0.15, 0.95, smoothstep(0.62, 1.0, uProgress));
+        float erodeMask = smoothstep(erosion - 0.1, erosion + 0.1, n + 0.38);
+
+        float lineMask = clamp(outerRing * 1.15 + midRing * 0.9 + innerRing * 0.8 + rays * 0.85 + runeTicks * 0.7, 0.0, 1.0);
+        vec3 col = mix(uColorDeep, uColorMid, clamp(emberFloor * 1.4 + lineMask * 0.7, 0.0, 1.0));
+        col = mix(col, uColorCore, clamp(outerRing * 0.85 + rays * 0.6, 0.0, 1.0));
+        vec3 hdrCol = col * 1.1 + uColorCore * (outerRing + midRing * 0.6) * 1.65;
+
+        float alpha = clamp((lineMask * 0.92 + emberFloor) * erodeMask, 0.0, 1.0) * uOpacity;
+        if (alpha < 0.015) discard;
+        gl_FragColor = vec4(hdrCol, alpha);
+      }
+    `,
+    transparent: true,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+}
+
+/**
+ * Sello Astrolabio Rúnico HDR para la Ultimate de Lyra (Tejedora Rúnica):
+ * Paleta Jade Espectral (#1B5E54 -> #5B9A8B/#56F0D2 -> #E8FFF9) + Pergamino (#E6DFD3),
+ * con 12 marcas astronómicas, anillos orbitales excéntricos y erosión FBM (0 GC).
+ */
+export function createLyraAstrolabeSealMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0.0 },
+      uProgress: { value: 0.0 },
+      uOpacity: { value: 0.0 },
+      uColorCore: { value: new THREE.Color(0xe8fff9) },
+      uColorMid: { value: new THREE.Color(0x56f0d2) },
+      uColorDeep: { value: new THREE.Color(0x1b5e54) },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uProgress;
+      uniform float uOpacity;
+      uniform vec3 uColorCore;
+      uniform vec3 uColorMid;
+      uniform vec3 uColorDeep;
+      varying vec2 vUv;
+      ${GLSL_NOISE}
+
+      void main() {
+        if (uOpacity <= 0.01) discard;
+        vec2 p = vUv * 2.0 - 1.0;
+        float r = length(p);
+        if (r > 1.0) discard;
+        float ang = atan(p.y, p.x);
+
+        // Anillos de astrolabio + órbita excéntrica de eclipse
+        float outerRing = 1.0 - smoothstep(0.0, 0.042, abs(r - 0.88));
+        float midRing = 1.0 - smoothstep(0.0, 0.032, abs(r - 0.62));
+        float innerRing = 1.0 - smoothstep(0.0, 0.026, abs(r - 0.34));
+        vec2 eccP = p - vec2(cos(uTime * 1.1) * 0.12, sin(uTime * 1.1) * 0.12);
+        float eccRing = 1.0 - smoothstep(0.0, 0.024, abs(length(eccP) - 0.52));
+
+        // 12 divisiones astronómicas + runas giratorias
+        float zodiacTicks = pow(max(0.0, cos(ang * 12.0 + uTime * 1.2)), 14.0) * smoothstep(0.58, 0.88, r) * (1.0 - smoothstep(0.88, 0.94, r));
+        float starSpokes = pow(max(0.0, cos(ang * 6.0 - uTime * 0.8)), 18.0) * smoothstep(0.24, 0.62, r) * (1.0 - smoothstep(0.62, 0.72, r));
+        float runeBand = smoothstep(0.35, 0.65, sin(ang * 36.0 - uTime * 2.4)) * (1.0 - smoothstep(0.0, 0.052, abs(r - 0.75)));
+
+        float n = fbm(vec2(p.x * 4.2 + uTime * 0.5, p.y * 4.2 - uTime * 0.45));
+        float mist = (1.0 - smoothstep(0.15, 0.95, r)) * smoothstep(0.36, 0.8, n) * 0.38;
+        float erosion = mix(0.14, 0.96, smoothstep(0.65, 1.0, uProgress));
+        float erodeMask = smoothstep(erosion - 0.1, erosion + 0.1, n + 0.4);
+
+        float lines = clamp(outerRing * 1.15 + midRing * 0.95 + innerRing * 0.8 + eccRing * 0.85 + zodiacTicks + starSpokes * 0.85 + runeBand * 0.7, 0.0, 1.0);
+        vec3 col = mix(uColorDeep, uColorMid, clamp(mist * 1.4 + lines * 0.75, 0.0, 1.0));
+        col = mix(col, uColorCore, clamp(outerRing * 0.8 + eccRing * 0.7 + zodiacTicks * 0.7, 0.0, 1.0));
+        vec3 hdrCol = col * 1.1 + uColorCore * (outerRing + eccRing * 0.65) * 1.6;
+
+        float alpha = clamp((lines * 0.92 + mist) * erodeMask, 0.0, 1.0) * uOpacity;
+        if (alpha < 0.015) discard;
+        gl_FragColor = vec4(hdrCol, alpha);
+      }
+    `,
+    transparent: true,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+}
+
+/**
+ * Onda expansiva rúnica HDR erosionada para la detonación de Lyra:
+ * Reemplaza los planos MeshBasicMaterial con borde HDR en Jade Espectral y filamentos FBM.
+ */
+export function createLyraArcaneWaveMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0.0 },
+      uProgress: { value: 0.0 },
+      uOpacity: { value: 0.0 },
+      uColorCore: { value: new THREE.Color(0xe8fff9) },
+      uColorMid: { value: new THREE.Color(0x56f0d2) },
+      uColorDeep: { value: new THREE.Color(0x1b5e54) },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uProgress;
+      uniform float uOpacity;
+      uniform vec3 uColorCore;
+      uniform vec3 uColorMid;
+      uniform vec3 uColorDeep;
+      varying vec2 vUv;
+      ${GLSL_NOISE}
+
+      void main() {
+        if (uOpacity <= 0.01) discard;
+        vec2 p = vUv * 2.0 - 1.0;
+        float r = length(p);
+        if (r > 1.0) discard;
+        float ang = atan(p.y, p.x);
+
+        // Banda expansiva con cola interior erosionada por ruido polar
+        float band = smoothstep(0.56, 0.88, r) * (1.0 - smoothstep(0.92, 1.0, r));
+        float leadingEdge = smoothstep(0.84, 0.94, r) * (1.0 - smoothstep(0.95, 1.0, r));
+        float n = fbm(vec2(ang * 4.5 - uTime * 2.2, r * 9.0 - uTime * 3.0));
+        float erosion = mix(0.24, 0.92, clamp(uProgress, 0.0, 1.0));
+        float erodedBand = band * smoothstep(erosion - 0.12, erosion + 0.12, n + 0.36);
+
+        // Destellos rúnicos a lo largo del frente de onda
+        float runes = pow(max(0.0, sin(ang * 18.0 + uTime * 3.2)), 6.0) * leadingEdge;
+
+        vec3 col = mix(uColorDeep, uColorMid, clamp(erodedBand * 1.15, 0.0, 1.0));
+        col = mix(col, uColorCore, clamp(leadingEdge * 0.85 + runes * 0.7, 0.0, 1.0));
+        vec3 hdrCol = col * 1.15 + uColorCore * (leadingEdge * 1.65 + runes * 1.2);
+
+        float alpha = clamp(erodedBand * 0.78 + leadingEdge * 0.95, 0.0, 1.0) * uOpacity;
+        if (alpha < 0.015) discard;
+        gl_FragColor = vec4(hdrCol, alpha);
+      }
+    `,
+    transparent: true,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+}
+
+/**
+ * Cúpula Fresnel de Eclipse HDR para Lyra:
+ * Interior 100% limpio para visibilidad de combate, contorno Fresnel en Jade Espectral con venas FBM.
+ */
+export function createLyraEclipseDomeMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0.0 },
+      uProgress: { value: 0.0 },
+      uAlpha: { value: 0.0 },
+      uColorCore: { value: new THREE.Color(0xe8fff9) },
+      uColorMid: { value: new THREE.Color(0x56f0d2) },
+      uColorDeep: { value: new THREE.Color(0x1b5e54) },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vNormalW;
+      varying vec3 vViewDir;
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vNormalW = normalize(mat3(modelMatrix) * normal);
+        vViewDir = normalize(cameraPosition - wp.xyz);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uProgress;
+      uniform float uAlpha;
+      uniform vec3 uColorCore;
+      uniform vec3 uColorMid;
+      uniform vec3 uColorDeep;
+      varying vec3 vNormalW;
+      varying vec3 vViewDir;
+      varying vec2 vUv;
+      ${GLSL_NOISE}
+
+      void main() {
+        if (uAlpha <= 0.01) discard;
+        float ndv = abs(dot(normalize(vNormalW), normalize(vViewDir)));
+        float fresnel = pow(1.0 - ndv, 2.6);
+        float n = fbm(vec2(vUv.x * 10.0 + uTime * 0.9, vUv.y * 6.0 - uTime * 1.4));
+        float veins = smoothstep(0.46, 0.78, n) * fresnel;
+        float baseRim = smoothstep(0.0, 0.14, vUv.y) * (1.0 - smoothstep(0.18, 0.42, vUv.y));
+
+        vec3 col = mix(uColorDeep, uColorMid, clamp(fresnel * 1.2 + baseRim * 0.7, 0.0, 1.0));
+        col = mix(col, uColorCore, clamp(veins * 0.85 + baseRim * 0.6, 0.0, 1.0));
+        vec3 hdrCol = col * 1.15 + uColorCore * (veins * 1.4 + baseRim * 1.25);
+
+        float alpha = clamp(fresnel * 0.62 + veins * 0.55 + baseRim * 0.75, 0.0, 1.0) * uAlpha;
+        if (alpha < 0.015) discard;
+        gl_FragColor = vec4(hdrCol, alpha);
+      }
+    `,
+    transparent: true,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+}

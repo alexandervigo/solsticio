@@ -2,6 +2,14 @@ import * as THREE from 'three';
 import type { BossAnimKind } from '../core/entities';
 import type { CharacterId } from '../types';
 import type { ExternalSkinnedBone, Rig3D } from './materials3d';
+import {
+  applyHangTimeCurve,
+  applyMotionCraftPostPass,
+  computeGait,
+  computeMotionWarpFactor,
+  GAIT_SCRATCH,
+  kineticLag,
+} from './motionCraft3d';
 
 export interface AnimateRigOptions {
   time: number;
@@ -18,6 +26,10 @@ export interface AnimateRigOptions {
   voltBodyActive?: boolean;
   moveForwardDot?: number;
   moveRightDot?: number;
+  speedRatio?: number;
+  targetDist?: number;
+  hitDirLocalX?: number;
+  hitDirLocalZ?: number;
   rootYaw?: number;
   characterId?: CharacterId;
   hitFlash: boolean;
@@ -1607,16 +1619,50 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
   // Delegación al animador de máximo nivel exclusivo de Tsuki (0 GC, IK a 2 manos, inercia, alas y envaine)
   if (characterId === 'tsuki') {
     animateTsukiRig(rig, motionRoot, baseY, opts);
+    applyMotionCraftPostPass(rig, motionRoot, {
+      characterId,
+      isMoving,
+      speedRatio: opts.speedRatio,
+      moveForwardDot: opts.moveForwardDot,
+      moveRightDot: opts.moveRightDot,
+      rootYaw: opts.rootYaw,
+      attackProgress,
+      spinProgress,
+      dodgeProgress,
+      ultProgress,
+      hitFlash,
+      hitDirLocalX: opts.hitDirLocalX,
+      hitDirLocalZ: opts.hitDirLocalZ,
+      dt,
+    });
     return;
   }
 
   // Delegación al animador procedural exclusivo de Jayce (modelo .glb skinned AAA o fallback procedural)
   if (characterId === 'jayce') {
-    if (rig.skinnedPose) {
+    const isExtSkinned = Boolean(rig.skinnedPose);
+    if (isExtSkinned) {
       animateExternalSkinnedJayce(rig, motionRoot, baseY, opts);
     } else {
       animateJayceRig(rig, motionRoot, baseY, opts);
     }
+    applyMotionCraftPostPass(rig, motionRoot, {
+      characterId,
+      isMoving,
+      speedRatio: opts.speedRatio,
+      moveForwardDot: opts.moveForwardDot,
+      moveRightDot: opts.moveRightDot,
+      rootYaw: opts.rootYaw,
+      attackProgress,
+      spinProgress,
+      dodgeProgress,
+      ultProgress,
+      hitFlash,
+      hitDirLocalX: opts.hitDirLocalX,
+      hitDirLocalZ: opts.hitDirLocalZ,
+      dt,
+      isExternalSkinned: isExtSkinned,
+    });
     return;
   }
 
@@ -1628,36 +1674,59 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
   // ==========================================================================
   // 0. POSE CINEMATOGRÁFICA DE ULTIMATE (Perihelio: carga + detonación + aterrizaje suave)
   // ==========================================================================
-  const ultPoseEnd = characterId === 'vaelen' ? 0.98 : characterId === 'lyra' ? 0.58 : 0.54;
+  const ultPoseEnd = characterId === 'vaelen' ? 0.98 : characterId === 'lyra' ? 0.66 : 0.54;
   if (ultProgress > 0 && ultProgress < ultPoseEnd && characterId) {
     if (characterId === 'lyra') {
-      const chargePhase = Math.min(1, ultProgress / 0.42);
-      const smoothCharge = Math.sin(chargePhase * Math.PI * 0.5);
-      const descend = ultProgress > 0.47 ? Math.min(1, (ultProgress - 0.47) / 0.11) : 0;
-      const hold = 1 - descend * descend;
-      motionRoot.position.y = baseY + (0.72 * smoothCharge + Math.sin(time * 7) * 0.05) * hold;
-      motionRoot.rotation.x = -0.14 * smoothCharge * hold;
-      motionRoot.rotation.y = (ultProgress > 0.42 ? 0.35 : 0) * hold;
+      // Lyra — Coreografía etérea biomecánica (solsticio-motion-craft):
+      // #7 Anticipation (0.00..0.12 repliegue arcano) -> Ascensión + #8 Hang Time (0.12..0.49) ->
+      // #12 Kinetic Chain al detonar (0.42..0.52) -> #9 Landing Recovery grácil (0.50..0.66)
+      const gatherT = ultProgress < 0.12 ? Math.sin((ultProgress / 0.12) * Math.PI) : 0;
+      const hangArc = applyHangTimeCurve(clamp01((ultProgress - 0.08) / 0.46), 0.34, 0.82);
+      const releaseRaw = clamp01((ultProgress - 0.41) / 0.14);
+      const relHip = easeOutCubic(kineticLag(releaseRaw, 0.0, 0.72));
+      const relTorso = easeOutCubic(kineticLag(releaseRaw, 0.08, 0.78));
+      const relArms = easeOutCubic(kineticLag(releaseRaw, 0.16, 0.82));
+      const landT = ultProgress > 0.5 ? clamp01((ultProgress - 0.5) / 0.16) : 0;
+      const landSoft = landT > 0 ? Math.sin(landT * Math.PI) : 0;
+      const hold = 1 - easeOutCubic(landT);
+
+      motionRoot.position.y =
+        baseY - 0.12 * gatherT + (0.86 * hangArc + Math.sin(time * 6.5) * 0.045) * hold - 0.11 * landSoft;
+      motionRoot.rotation.x = 0.12 * gatherT + (-0.16 * hangArc - 0.1 * relTorso) * hold + 0.1 * landSoft;
+      motionRoot.rotation.y = (0.38 * relHip - 0.12 * gatherT) * hold;
+
+      if (rig.torso) {
+        rig.torso.rotation.x = 0.14 * gatherT + (-0.12 * hangArc - 0.12 * relTorso) * hold + 0.12 * landSoft;
+        rig.torso.rotation.y = (-0.18 * (1 - relTorso) + 0.28 * relTorso) * hangArc * hold;
+      }
+      if (rig.head) {
+        rig.head.rotation.x = -0.1 * gatherT - 0.14 * relTorso * hold;
+        rig.head.rotation.y = -0.16 * relTorso * hold;
+      }
       if (rig.leftArm) {
-        rig.leftArm.rotation.x = -0.68 * smoothCharge * hold;
-        rig.leftArm.rotation.z = -1.12 * smoothCharge * hold;
+        rig.leftArm.rotation.x = (0.22 * gatherT - 0.72 * hangArc - 0.35 * relArms) * hold;
+        rig.leftArm.rotation.z = (0.18 * gatherT - 1.18 * hangArc - 0.32 * relArms) * hold;
+      }
+      if (rig.leftForearm) {
+        rig.leftForearm.rotation.x = -0.35 * hangArc * hold;
       }
       if (rig.rightArm) {
-        // Brazo derecho hacia afuera y adelante sosteniendo el báculo sin cruzar el torso
-        rig.rightArm.rotation.x = -0.92 * smoothCharge * hold;
-        rig.rightArm.rotation.z = 0.56 * smoothCharge * hold;
+        // Brazo derecho hacia afuera y arriba canalizando el báculo astrolabio sin cruzar el torso
+        rig.rightArm.rotation.x = (-0.95 * hangArc - 0.42 * relArms) * hold;
+        rig.rightArm.rotation.z = (0.54 * hangArc + 0.28 * relArms) * hold;
       }
       if (rig.rightForearm) {
-        rig.rightForearm.rotation.x = -0.32 * smoothCharge * hold;
+        rig.rightForearm.rotation.x = (-0.34 * hangArc + 0.12 * relArms) * hold;
       }
       if (rig.weaponPivot) {
-        // Compensar la rotación del brazo para que el báculo apunte verticalmente hacia el cielo, limpio y sin atravesar el cuerpo
-        rig.weaponPivot.rotation.x = 0.78 * smoothCharge * hold;
-        rig.weaponPivot.rotation.z = -0.62 * smoothCharge * hold;
+        rig.weaponPivot.rotation.x = (0.78 * hangArc + 0.24 * relArms) * hold;
+        rig.weaponPivot.rotation.z = (-0.62 * hangArc - 0.14 * relArms) * hold;
       }
-      if (rig.leftLeg) rig.leftLeg.rotation.x = 0.22 * smoothCharge * hold;
-      if (rig.rightLeg) rig.rightLeg.rotation.x = -0.18 * smoothCharge * hold;
-      if (rig.cape) rig.cape.rotation.x = (0.85 * smoothCharge + Math.sin(time * 10) * 0.12) * hold;
+      if (rig.leftLeg) rig.leftLeg.rotation.x = -0.22 * gatherT + 0.24 * hangArc * hold - 0.28 * landSoft;
+      if (rig.leftShin) rig.leftShin.rotation.x = 0.42 * gatherT + 0.22 * hangArc * hold + 0.56 * landSoft;
+      if (rig.rightLeg) rig.rightLeg.rotation.x = -0.14 * gatherT - 0.18 * hangArc * hold - 0.22 * landSoft;
+      if (rig.rightShin) rig.rightShin.rotation.x = 0.34 * gatherT + 0.16 * hangArc * hold + 0.48 * landSoft;
+      if (rig.cape) rig.cape.rotation.x = (0.88 * hangArc + 0.35 * relArms + Math.sin(time * 10) * 0.1) * hold + 0.45 * landSoft;
       if (rig.hair && rig.cape) rig.hair.rotation.x = rig.cape.rotation.x + 0.16;
     } else if (characterId === 'kael') {
       const chargePhase = Math.min(1, ultProgress / 0.36);
@@ -1677,38 +1746,67 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
       if (rig.rightLeg) rig.rightLeg.rotation.x = 0.45 * slam;
       if (rig.cape) rig.cape.rotation.x = 1.05 * slam;
     } else {
-      // Vaelen — Coreografía de 5 pasos: ascensión -> hoz milagrosa arriba -> mano al cielo -> lluvia de guadañas -> aterrizaje sutil
-      const riseT = Math.min(1, ultProgress / 0.24);
-      const smoothRise = riseT * riseT * (3 - 2 * riseT);
-      const skyHandT = Math.max(0, Math.min(1, (ultProgress - 0.24) / 0.14));
-      const smoothSkyHand = skyHandT * skyHandT * (3 - 2 * skyHandT);
-      const settleT = ultProgress > 0.78 ? Math.min(1, (ultProgress - 0.78) / 0.2) : 0;
-      const smoothSettle = settleT * settleT * (3 - 2 * settleT);
-      const activeWeight = 1 - smoothSettle;
+      // Vaelen — Coreografía biomecánica (solsticio-motion-craft):
+      // #7 Anticipation (0.00..0.11 crouch acorazado) -> Ascensión + #8 Hang Time (0.11..0.76) ->
+      // #12 Kinetic Chain (cadera -> torso -> brazo al cielo) -> #9 Landing Recovery (0.76..0.98 rodillas absorben)
+      const crouchT = ultProgress < 0.11 ? Math.sin((ultProgress / 0.11) * Math.PI) : 0;
+      const hangArc = applyHangTimeCurve(clamp01((ultProgress - 0.08) / 0.72), 0.24, 0.78);
+      const skyHip = easeInOutCubic(kineticLag(clamp01((ultProgress - 0.22) / 0.2), 0.0, 0.75));
+      const skyTorso = easeInOutCubic(kineticLag(clamp01((ultProgress - 0.22) / 0.2), 0.08, 0.78));
+      const skyArm = easeInOutCubic(kineticLag(clamp01((ultProgress - 0.22) / 0.2), 0.16, 0.82));
+      const landT = ultProgress > 0.78 ? clamp01((ultProgress - 0.78) / 0.2) : 0;
+      const landAbsorb = landT > 0 ? Math.sin(landT * Math.PI) : 0;
+      const activeWeight = 1 - easeOutCubic(landT);
 
-      motionRoot.position.y = baseY + (1.58 * smoothRise + Math.sin(time * 5.2) * 0.055) * activeWeight;
-      motionRoot.rotation.x = (-0.14 * smoothRise + 0.06 * smoothSkyHand) * activeWeight;
-      motionRoot.rotation.y = Math.sin(ultProgress * Math.PI * 1.4) * 0.18 * activeWeight;
+      motionRoot.position.y =
+        baseY - 0.22 * crouchT + (1.58 * hangArc + Math.sin(time * 5.0) * 0.045) * activeWeight - 0.22 * landAbsorb;
+      motionRoot.rotation.x = 0.2 * crouchT + (-0.15 * hangArc + 0.08 * skyTorso) * activeWeight + 0.18 * landAbsorb;
+      motionRoot.rotation.y = (skyHip * 0.22 + Math.sin(ultProgress * Math.PI * 1.4) * 0.16) * activeWeight;
       motionRoot.rotation.z = 0;
 
-      if (rig.leftLeg) rig.leftLeg.rotation.x = 0.24 * smoothRise * activeWeight;
-      if (rig.rightLeg) rig.rightLeg.rotation.x = -0.16 * smoothRise * activeWeight;
+      if (rig.torso) {
+        rig.torso.rotation.x = 0.22 * crouchT + (-0.1 * hangArc + 0.06 * skyTorso) * activeWeight + 0.2 * landAbsorb;
+        rig.torso.rotation.y = -0.18 * skyTorso * activeWeight;
+      }
+      if (rig.head) {
+        rig.head.rotation.x = -0.16 * crouchT - 0.12 * skyArm * activeWeight - 0.12 * landAbsorb;
+      }
+      if (rig.leftLeg) rig.leftLeg.rotation.x = -0.45 * crouchT + 0.26 * hangArc * activeWeight - 0.42 * landAbsorb;
+      if (rig.leftShin) rig.leftShin.rotation.x = 0.78 * crouchT + 0.18 * hangArc * activeWeight + 0.82 * landAbsorb;
+      if (rig.rightLeg) rig.rightLeg.rotation.x = -0.32 * crouchT - 0.18 * hangArc * activeWeight - 0.34 * landAbsorb;
+      if (rig.rightShin) rig.rightShin.rotation.x = 0.65 * crouchT + 0.14 * hangArc * activeWeight + 0.72 * landAbsorb;
 
-      const rightLower = Math.max(0, Math.min(1, (ultProgress - 0.36) / 0.16));
+      const rightLower = clamp01((ultProgress - 0.36) / 0.16);
       if (rig.rightArm) {
-        rig.rightArm.rotation.x = -2.85 * smoothRise * (1 - rightLower * 0.65) * activeWeight;
-        rig.rightArm.rotation.z = (0.18 + rightLower * 0.42) * smoothRise * activeWeight;
+        rig.rightArm.rotation.x = -2.85 * hangArc * (1 - rightLower * 0.65) * activeWeight;
+        rig.rightArm.rotation.z = (0.2 + rightLower * 0.42) * hangArc * activeWeight;
       }
       if (rig.leftArm) {
-        rig.leftArm.rotation.x = (-0.55 * smoothRise - 2.35 * smoothSkyHand) * activeWeight;
-        rig.leftArm.rotation.z = (-0.45 * smoothRise + 0.22 * smoothSkyHand) * activeWeight;
+        rig.leftArm.rotation.x = (-0.52 * hangArc - 2.38 * skyArm) * activeWeight;
+        rig.leftArm.rotation.z = (-0.42 * hangArc + 0.24 * skyArm) * activeWeight;
       }
       if (rig.cape) {
-        rig.cape.rotation.x = 0.14 + (0.76 * smoothRise + Math.sin(time * 8.5) * 0.1) * activeWeight;
+        rig.cape.rotation.x = 0.16 + (0.82 * hangArc + Math.sin(time * 8.5) * 0.1) * activeWeight + 0.48 * landAbsorb;
       }
     }
     if (rig.spinner) rig.spinner.rotation.y = time * 14;
     if (rig.halo) rig.halo.rotation.z = time * 3.5;
+    applyMotionCraftPostPass(rig, motionRoot, {
+      characterId,
+      isMoving,
+      speedRatio: opts.speedRatio,
+      moveForwardDot: opts.moveForwardDot,
+      moveRightDot: opts.moveRightDot,
+      rootYaw: opts.rootYaw,
+      attackProgress,
+      spinProgress,
+      dodgeProgress,
+      ultProgress,
+      hitFlash,
+      hitDirLocalX: opts.hitDirLocalX,
+      hitDirLocalZ: opts.hitDirLocalZ,
+      dt,
+    });
     return;
   }
 
@@ -1734,10 +1832,12 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
         tuck = 0.75 + Math.sin(p * Math.PI) * 0.25;
         dropY = -0.26 + Math.sin(p * Math.PI) * 0.18;
       } else {
+        // #9 Landing Recovery: absorción de peso en rodillas al salir del roll
         const p = easeOutCubic((t - 0.78) / 0.22);
+        const kneeAbsorb = Math.sin(p * Math.PI);
         rollX = Math.PI * 2;
-        tuck = 0.75 * (1 - p);
-        dropY = -0.22 * (1 - p);
+        tuck = 0.75 * (1 - p) + kneeAbsorb * 0.24;
+        dropY = -0.22 * (1 - p) - kneeAbsorb * 0.14;
       }
 
       motionRoot.position.y = baseY + dropY;
@@ -1821,51 +1921,70 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
     // Evitar clipping: el cabello cae siempre por fuera de la capa
     rig.hair.rotation.x = Math.max(rig.hair.rotation.x, rig.cape.rotation.x + 0.16);
   }
-  if (rig.spinner) {
+    if (rig.spinner) {
       rig.spinner.rotation.y = time * 13;
       rig.spinner.rotation.x = Math.sin(time * 9) * 0.5;
     }
     if (rig.halo) rig.halo.rotation.z = time * 3.0;
+    applyMotionCraftPostPass(rig, motionRoot, {
+      characterId,
+      isMoving,
+      speedRatio: opts.speedRatio,
+      moveForwardDot: opts.moveForwardDot,
+      moveRightDot: opts.moveRightDot,
+      rootYaw: opts.rootYaw,
+      attackProgress,
+      spinProgress,
+      dodgeProgress,
+      ultProgress,
+      hitFlash,
+      hitDirLocalX: opts.hitDirLocalX,
+      hitDirLocalZ: opts.hitDirLocalZ,
+      dt,
+    });
     return;
   }
 
   // ==========================================================================
-  // 2. IDLE REALISTA Y LOCOMOCIÓN DIFERENCIADA POR HÉROE
+  // 2. IDLE REALISTA Y LOCOMOCIÓN DIFERENCIADA POR HÉROE (#1 Gait, #3 Counter-Rotation, #6 Stride Warping)
   // ==========================================================================
+  const spdRatio = opts.speedRatio ?? (isMoving ? 1.0 : 0.0);
+
   if (characterId === 'vaelen') {
     if (isMoving) {
+      const g = computeGait(walkPhase, spdRatio, 'heavy', GAIT_SCRATCH);
       const s = Math.sin(walkPhase);
-      const c = Math.cos(walkPhase);
       const bounce = Math.abs(s);
-      motionRoot.position.y = baseY - 0.05 + bounce * 0.085;
-      motionRoot.position.x = -s * 0.04;
-      motionRoot.rotation.z = -s * 0.045;
+      motionRoot.position.y = baseY - 0.04 + g.hipY;
+      motionRoot.position.x = g.hipSwayX;
+      motionRoot.rotation.y = g.hipYaw;
+      motionRoot.rotation.z = -s * 0.042 * g.strideAmp;
       if (rig.torso) {
-        rig.torso.rotation.x = 0.28 + bounce * 0.04;
-        rig.torso.rotation.y = -0.14 - s * 0.18;
-        rig.torso.rotation.z = s * 0.04;
+        rig.torso.rotation.x = g.forwardLean + bounce * 0.04;
+        rig.torso.rotation.y = -0.1 + g.counterTorsoYaw;
+        rig.torso.rotation.z = s * 0.038 * g.strideAmp;
       }
       if (rig.head) {
-        rig.head.rotation.x = -0.24;
-        rig.head.rotation.y = 0.14 + s * 0.12;
+        rig.head.rotation.x = -g.forwardLean * 0.82;
+        rig.head.rotation.y = 0.1 + g.headStabilizeYaw;
       }
-      if (rig.leftLeg) rig.leftLeg.rotation.x = s * 0.8 - 0.12;
-      if (rig.rightLeg) rig.rightLeg.rotation.x = -s * 0.8 - 0.12;
-      if (rig.leftShin) rig.leftShin.rotation.x = 0.14 + Math.max(0, -c) * 1.04;
-      if (rig.rightShin) rig.rightShin.rotation.x = 0.14 + Math.max(0, c) * 1.04;
+      if (rig.leftLeg) rig.leftLeg.rotation.x = g.leftThighX;
+      if (rig.rightLeg) rig.rightLeg.rotation.x = g.rightThighX;
+      if (rig.leftShin) rig.leftShin.rotation.x = g.leftShinX;
+      if (rig.rightShin) rig.rightShin.rotation.x = g.rightShinX;
 
       if (rig.weaponPivot) {
-        rig.weaponPivot.position.set(-0.44, 0.1 + bounce * 0.03, 0.04 + s * 0.06);
+        rig.weaponPivot.position.set(-0.44, 0.1 + bounce * 0.03, 0.04 + s * 0.06 * g.strideAmp);
         rig.weaponPivot.rotation.set(0.18, -1.48 + s * 0.06, 0.22);
         lockVaelenHandsToScythe(rig, 0.06, null);
       }
       if (rig.rightArm) {
-        rig.rightArm.rotation.x = s * 0.68 - 0.16;
+        rig.rightArm.rotation.x = s * 0.68 * g.strideAmp - 0.16;
         rig.rightArm.rotation.z = 0.18;
       }
-      if (rig.rightForearm) rig.rightForearm.rotation.x = -0.78 - Math.max(0, s) * 0.28;
+      if (rig.rightForearm) rig.rightForearm.rotation.x = -0.78 - Math.max(0, s) * 0.28 * g.strideAmp;
       if (rig.cape) {
-        rig.cape.rotation.x = 0.58 + bounce * 0.24;
+        rig.cape.rotation.x = 0.56 + bounce * 0.24 * g.strideAmp;
         rig.cape.rotation.z = s * 0.1;
       }
     } else {
@@ -1987,37 +2106,38 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
     }
   } else if (characterId === 'kael') {
     if (isMoving) {
+      const g = computeGait(walkPhase * 1.12, spdRatio, 'light', GAIT_SCRATCH);
       const s = Math.sin(walkPhase * 1.12);
-      const c = Math.cos(walkPhase * 1.12);
       const bounce = Math.abs(s);
-      motionRoot.position.y = baseY - 0.1 + bounce * 0.085;
-      motionRoot.position.x = -s * 0.045;
-      motionRoot.rotation.z = -s * 0.05;
+      motionRoot.position.y = baseY - 0.09 + g.hipY;
+      motionRoot.position.x = g.hipSwayX;
+      motionRoot.rotation.y = g.hipYaw;
+      motionRoot.rotation.z = -s * 0.048 * g.strideAmp;
       if (rig.torso) {
-        rig.torso.rotation.x = 0.34 + bounce * 0.05;
-        rig.torso.rotation.y = -s * 0.24;
+        rig.torso.rotation.x = g.forwardLean + 0.08 + bounce * 0.05;
+        rig.torso.rotation.y = g.counterTorsoYaw;
       }
       if (rig.head) {
-        rig.head.rotation.x = -0.3;
-        rig.head.rotation.y = s * 0.16;
+        rig.head.rotation.x = -g.forwardLean * 0.92;
+        rig.head.rotation.y = g.headStabilizeYaw;
       }
-      if (rig.leftLeg) rig.leftLeg.rotation.x = s * 0.88 - 0.14;
-      if (rig.rightLeg) rig.rightLeg.rotation.x = -s * 0.88 - 0.14;
-      if (rig.leftShin) rig.leftShin.rotation.x = 0.22 + Math.max(0, -c) * 1.1;
-      if (rig.rightShin) rig.rightShin.rotation.x = 0.22 + Math.max(0, c) * 1.1;
+      if (rig.leftLeg) rig.leftLeg.rotation.x = g.leftThighX;
+      if (rig.rightLeg) rig.rightLeg.rotation.x = g.rightThighX;
+      if (rig.leftShin) rig.leftShin.rotation.x = g.leftShinX + 0.08;
+      if (rig.rightShin) rig.rightShin.rotation.x = g.rightShinX + 0.08;
       if (rig.leftArm) {
-        rig.leftArm.rotation.x = -0.58 - s * 0.38;
+        rig.leftArm.rotation.x = -0.58 - s * 0.38 * g.strideAmp;
         rig.leftArm.rotation.z = -0.18;
       }
       if (rig.leftForearm) rig.leftForearm.rotation.x = -1.05;
       if (rig.rightArm) {
-        rig.rightArm.rotation.x = 0.55 + s * 0.32;
+        rig.rightArm.rotation.x = 0.55 + s * 0.32 * g.strideAmp;
         rig.rightArm.rotation.z = 0.24;
       }
       if (rig.rightForearm) rig.rightForearm.rotation.x = -0.45;
       if (rig.weaponPivot) rig.weaponPivot.rotation.x = 0.35;
       if (rig.cape) {
-        rig.cape.rotation.x = 0.68 + bounce * 0.26;
+        rig.cape.rotation.x = 0.68 + bounce * 0.26 * g.strideAmp;
         rig.cape.rotation.z = -s * 0.12;
       }
     } else {
@@ -2069,7 +2189,6 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
   } else if (isBoss) {
     // Arconte del Solsticio — Animaciones 100% coherentes con la intro y cada patrón de ataque
     const stride = isMoving ? Math.sin(walkPhase * 0.52) : 0;
-    const cosStride = isMoving ? Math.cos(walkPhase * 0.52) : 0;
     const heave = Math.sin(time * 2.2);
     const bp = clamp01(bossAnimProgress);
 
@@ -2252,38 +2371,74 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
       if (rig.cape) rig.cape.rotation.x = 0.72 + lift * 0.45;
       if (rig.halo) rig.halo.rotation.z = time * 6.5;
     } else if (bossAnimKind === 'axe_slam') {
-      // Juicio del Solsticio: levanta el Hacha colosal sobre la cabeza y la estampa contra el suelo
+      // Juicio del Solsticio: #7 Anticipation -> #8 Hang Time en ápex -> #12 Kinetic Chain -> #9 Landing Recovery + #10 Motion Warping
+      const warpReach = computeMotionWarpFactor(opts.targetDist, 3.2, 0.72, 1.32);
+      const hangArc = applyHangTimeCurve(bp, 0.34, 0.48);
       let rArmX = -0.42;
       let torsoX = 0.08;
+      let torsoY = 0;
+      let hipYaw = 0;
       let weapX = 0.72;
       let yOff = 0;
-      if (bp < 0.36) {
-        const p = easeOutCubic(bp / 0.36);
-        rArmX = lerp(-0.42, -2.75, p);
-        torsoX = lerp(0.08, -0.28, p);
-        weapX = lerp(0.72, 0.25, p);
-        yOff = 0.18 * p;
-      } else if (bp < 0.68) {
-        const p = easeInOutCubic((bp - 0.36) / 0.32);
-        rArmX = lerp(-2.75, -0.12, p);
-        torsoX = lerp(-0.28, 0.46, p);
-        weapX = lerp(0.25, 1.55, p);
-        yOff = lerp(0.18, -0.12, p);
+      let zOff = 0;
+      let kneeFlex = 0.12;
+
+      if (bp < 0.48) {
+        // #7 Anticipation + #8 Hang Time: agacha rodillas al iniciar el alzado y suspende el hacha en el ápex
+        const rise = easeOutCubic(clamp01(bp / 0.34));
+        const crouch = Math.sin(clamp01(bp / 0.26) * Math.PI);
+        rArmX = lerp(-0.42, -2.82, rise) - (hangArc > 1 ? (hangArc - 1) * 1.4 : 0);
+        torsoX = lerp(0.08, -0.32, rise);
+        torsoY = lerp(0, -0.26, rise);
+        hipYaw = lerp(0, -0.14, rise);
+        weapX = lerp(0.72, 0.22, rise);
+        yOff = -0.1 * crouch + 0.2 * rise + (hangArc > 1 ? (hangArc - 1) * 0.6 : 0);
+        kneeFlex = 0.16 + crouch * 0.38;
+      } else if (bp < 0.72) {
+        // #12 Kinetic Chain: cadera -> torso -> brazo -> hacha caen con desfase secuencial y #10 Motion Warping
+        const swingT = (bp - 0.48) / 0.24;
+        const pHip = easeInOutCubic(kineticLag(swingT, 0.0, 0.72));
+        const pTorso = easeInOutCubic(kineticLag(swingT, 0.06, 0.76));
+        const pArm = easeInOutCubic(kineticLag(swingT, 0.12, 0.8));
+        const pWeap = easeInOutCubic(kineticLag(swingT, 0.18, 0.82));
+        hipYaw = lerp(-0.14, 0.2, pHip);
+        torsoX = lerp(-0.32, 0.52, pTorso);
+        torsoY = lerp(-0.26, 0.28, pTorso);
+        rArmX = lerp(-2.82, -0.06, pArm);
+        weapX = lerp(0.22, 1.64, pWeap);
+        yOff = lerp(0.2, -0.2, pTorso);
+        zOff = 0.26 * warpReach * Math.sin(pHip * Math.PI);
+        kneeFlex = lerp(0.16, 0.56, pTorso);
       } else {
-        const p = easeOutCubic((bp - 0.68) / 0.32);
-        rArmX = lerp(-0.12, -0.42, p);
-        torsoX = lerp(0.46, 0.08, p);
-        weapX = lerp(1.55, 0.72, p);
-        yOff = lerp(-0.12, 0, p);
+        // #9 Landing Recovery: rodillas absorben el impacto del hachazo y remontan con peso
+        const recT = (bp - 0.72) / 0.28;
+        const p = easeOutCubic(recT);
+        const rebound = Math.sin(recT * Math.PI) * 0.14;
+        hipYaw = lerp(0.2, 0, p);
+        torsoX = lerp(0.52, 0.08, p) + rebound * 0.35;
+        torsoY = lerp(0.28, 0, p);
+        rArmX = lerp(-0.06, -0.42, p);
+        weapX = lerp(1.64, 0.72, p) + rebound * 0.45;
+        yOff = lerp(-0.2, 0, p) - rebound * 0.4;
+        zOff = lerp(0.08 * warpReach, 0, p);
+        kneeFlex = lerp(0.56, 0.14, p) + rebound * 0.85;
       }
+
       motionRoot.position.y = baseY + yOff;
+      motionRoot.position.z = zOff;
+      motionRoot.rotation.y = hipYaw;
       if (rig.torso) {
         rig.torso.rotation.x = torsoX;
-        rig.torso.rotation.y = -0.18 * Math.sin(bp * Math.PI);
+        rig.torso.rotation.y = torsoY;
       }
-      if (rig.head) rig.head.rotation.x = -torsoX * 0.5;
-      if (rig.leftLeg) rig.leftLeg.rotation.x = -0.28;
-      if (rig.rightLeg) rig.rightLeg.rotation.x = 0.26;
+      if (rig.head) {
+        rig.head.rotation.x = -torsoX * 0.52;
+        rig.head.rotation.y = -torsoY * 0.55;
+      }
+      if (rig.leftLeg) rig.leftLeg.rotation.x = -0.32 - kneeFlex * 0.42;
+      if (rig.leftShin) rig.leftShin.rotation.x = kneeFlex;
+      if (rig.rightLeg) rig.rightLeg.rotation.x = 0.28 - kneeFlex * 0.28;
+      if (rig.rightShin) rig.rightShin.rotation.x = kneeFlex * 0.85;
       if (rig.rightArm) {
         rig.rightArm.rotation.x = rArmX;
         rig.rightArm.rotation.z = 0.22;
@@ -2294,7 +2449,7 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
         rig.leftArm.rotation.x = -0.85 * Math.sin(bp * Math.PI) - 0.25;
         rig.leftArm.rotation.z = -0.45;
       }
-      if (rig.cape) rig.cape.rotation.x = 0.4 + Math.sin(bp * Math.PI) * 0.65;
+      if (rig.cape) rig.cape.rotation.x = 0.4 + Math.sin(bp * Math.PI) * 0.72;
     } else if (bossAnimKind === 'dash_charge') {
       // Embestida del Eclipse (Carga): postura baja amenazante, cuernos al frente, hacha hacia atrás
       const p = easeOutCubic(bp);
@@ -2341,36 +2496,49 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
       }
       if (rig.cape) rig.cape.rotation.x = 1.32;
     } else if (bossAnimKind === 'dash_cleave') {
-      // Embestida del Eclipse (Tajo final 360°): remate explosivo girando el Hacha horizontalmente
-      const spin = easeOutCubic(bp);
-      motionRoot.position.y = baseY - 0.06 * (1 - spin);
-      motionRoot.rotation.y = spin * Math.PI * 2;
+      // Embestida del Eclipse (Tajo final 360°): #10 Motion Warping + #12 Kinetic Chain + #9 Landing Recovery en rodillas
+      const warpReach = computeMotionWarpFactor(opts.targetDist, 3.0, 0.7, 1.3);
+      const pHip = easeOutCubic(kineticLag(bp, 0.0, 0.76));
+      const pTorso = easeOutCubic(kineticLag(bp, 0.06, 0.8));
+      const pWeap = easeOutCubic(kineticLag(bp, 0.12, 0.84));
+      const settle = bp > 0.7 ? Math.sin(((bp - 0.7) / 0.3) * Math.PI) : 0;
+
+      motionRoot.position.y = baseY - 0.08 * (1 - pHip) - settle * 0.14;
+      motionRoot.position.z = 0.24 * warpReach * Math.sin(pHip * Math.PI);
+      motionRoot.rotation.y = pHip * Math.PI * 2;
       if (rig.torso) {
-        rig.torso.rotation.x = 0.22 * (1 - spin * 0.5);
-        rig.torso.rotation.y = 0.45;
+        rig.torso.rotation.x = 0.24 * (1 - pTorso * 0.45) + settle * 0.12;
+        rig.torso.rotation.y = lerp(-0.32, 0.52, pTorso);
       }
+      if (rig.leftLeg) rig.leftLeg.rotation.x = -0.26 - settle * 0.28;
+      if (rig.leftShin) rig.leftShin.rotation.x = 0.24 + settle * 0.52;
+      if (rig.rightLeg) rig.rightLeg.rotation.x = 0.22 - settle * 0.22;
+      if (rig.rightShin) rig.rightShin.rotation.x = 0.2 + settle * 0.44;
       if (rig.rightArm) {
-        rig.rightArm.rotation.x = -1.35;
-        rig.rightArm.rotation.z = 1.15;
+        rig.rightArm.rotation.x = lerp(-0.85, -1.35, pTorso);
+        rig.rightArm.rotation.z = lerp(0.75, 1.18, pTorso);
       }
       if (rig.rightForearm) rig.rightForearm.rotation.x = -0.22;
-      if (rig.weaponPivot) rig.weaponPivot.rotation.set(1.48, 0.35, -0.15);
+      if (rig.weaponPivot) rig.weaponPivot.rotation.set(lerp(1.22, 1.54, pWeap), lerp(-0.2, 0.4, pWeap), -0.15);
       if (rig.leftArm) {
         rig.leftArm.rotation.x = -0.45;
         rig.leftArm.rotation.z = -0.85;
       }
-      if (rig.cape) rig.cape.rotation.x = 1.15 * (1 - spin * 0.4);
+      if (rig.cape) rig.cape.rotation.x = 1.18 * (1 - pHip * 0.35);
     } else if (bossAnimKind === 'solar_cross') {
-      // Cruz del Solsticio: levita con los brazos abiertos en cruz y el Hacha erguida hacia el cielo
-      const arc = Math.sin(bp * Math.PI);
-      motionRoot.position.y = baseY + 0.62 * arc;
-      motionRoot.rotation.x = -0.16 * arc;
+      // Cruz del Solsticio: #8 Hang Time en el ápex + #9 Landing Recovery al descender
+      const arc = applyHangTimeCurve(bp, 0.32, 0.64);
+      const landSettle = bp > 0.78 ? Math.sin(((bp - 0.78) / 0.22) * Math.PI) : 0;
+      motionRoot.position.y = baseY + 0.62 * arc - landSettle * 0.16;
+      motionRoot.rotation.x = -0.16 * arc + landSettle * 0.14;
       if (rig.torso) {
-        rig.torso.rotation.x = -0.18 * arc;
+        rig.torso.rotation.x = -0.18 * arc + landSettle * 0.16;
       }
       if (rig.head) rig.head.rotation.x = -0.22 * arc;
-      if (rig.leftLeg) rig.leftLeg.rotation.x = 0.24 * arc;
-      if (rig.rightLeg) rig.rightLeg.rotation.x = -0.16 * arc;
+      if (rig.leftLeg) rig.leftLeg.rotation.x = 0.24 * arc - landSettle * 0.32;
+      if (rig.leftShin) rig.leftShin.rotation.x = landSettle * 0.64;
+      if (rig.rightLeg) rig.rightLeg.rotation.x = -0.16 * arc - landSettle * 0.26;
+      if (rig.rightShin) rig.rightShin.rotation.x = landSettle * 0.56;
       if (rig.rightArm) {
         rig.rightArm.rotation.x = -2.35 * arc - 0.25;
         rig.rightArm.rotation.z = 0.85 * arc + 0.25;
@@ -2384,41 +2552,68 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
       if (rig.cape) rig.cape.rotation.x = 0.35 + 0.85 * arc;
       if (rig.halo) rig.halo.rotation.z = time * 8.0;
     } else {
-      // Marcha pesada de coloso del Solsticio
-      motionRoot.position.y = baseY + Math.abs(stride) * 0.075 + heave * 0.025;
-      motionRoot.rotation.x = 0.06;
-      motionRoot.rotation.z = -stride * 0.04;
-      if (rig.torso) {
-        rig.torso.rotation.x = 0.08 + heave * 0.03;
-        rig.torso.rotation.y = -0.14 + stride * 0.14;
-      }
-      if (rig.head) {
-        rig.head.rotation.x = -0.06 - heave * 0.02;
-        rig.head.rotation.y = 0.14 - stride * 0.1;
-      }
-      if (rig.leftLeg) rig.leftLeg.rotation.x = stride * 0.44;
-      if (rig.rightLeg) rig.rightLeg.rotation.x = -stride * 0.44;
-      if (rig.leftShin) rig.leftShin.rotation.x = 0.12 + Math.max(0, -cosStride) * 0.52;
-      if (rig.rightShin) rig.rightShin.rotation.x = 0.12 + Math.max(0, cosStride) * 0.52;
-      if (rig.rightArm) {
-        rig.rightArm.rotation.x = -0.42 + stride * 0.18 + heave * 0.06;
-        rig.rightArm.rotation.z = 0.34;
-      }
-      if (rig.rightForearm) {
-        rig.rightForearm.rotation.x = -0.64;
-      }
-      if (rig.weaponPivot) {
-        rig.weaponPivot.rotation.set(0.72, 0.12, -0.26);
-      }
-      if (rig.leftArm) {
-        rig.leftArm.rotation.x = -0.48 - stride * 0.16;
-        rig.leftArm.rotation.z = -0.32;
-      }
-      if (rig.leftForearm) {
-        rig.leftForearm.rotation.x = -0.78 + heave * 0.08;
-      }
-      if (rig.cape) {
-        rig.cape.rotation.x = 0.24 + Math.abs(stride) * 0.18 + Math.sin(time * 2.6) * 0.06;
+      // Marcha pesada de coloso del Solsticio (#1 Gait, #2 Foot Lock, #3 Counter-Rotation, #6 Stride Warping)
+      if (isMoving) {
+        const g = computeGait(walkPhase, spdRatio, 'boss', GAIT_SCRATCH);
+        motionRoot.position.y = baseY + g.hipY + heave * 0.02;
+        motionRoot.position.x = g.hipSwayX;
+        motionRoot.rotation.x = g.forwardLean;
+        motionRoot.rotation.y = g.hipYaw;
+        motionRoot.rotation.z = -stride * 0.042 * g.strideAmp;
+        if (rig.torso) {
+          rig.torso.rotation.x = 0.07 + heave * 0.028;
+          rig.torso.rotation.y = -0.1 + g.counterTorsoYaw;
+        }
+        if (rig.head) {
+          rig.head.rotation.x = -0.06 - heave * 0.02;
+          rig.head.rotation.y = 0.1 + g.headStabilizeYaw;
+        }
+        if (rig.leftLeg) rig.leftLeg.rotation.x = g.leftThighX;
+        if (rig.rightLeg) rig.rightLeg.rotation.x = g.rightThighX;
+        if (rig.leftShin) rig.leftShin.rotation.x = g.leftShinX;
+        if (rig.rightShin) rig.rightShin.rotation.x = g.rightShinX;
+        if (rig.rightArm) {
+          rig.rightArm.rotation.x = -0.42 + stride * 0.2 * g.strideAmp + heave * 0.05;
+          rig.rightArm.rotation.z = 0.34;
+        }
+        if (rig.rightForearm) rig.rightForearm.rotation.x = -0.64;
+        if (rig.weaponPivot) rig.weaponPivot.rotation.set(0.72, 0.12, -0.26);
+        if (rig.leftArm) {
+          rig.leftArm.rotation.x = -0.48 - stride * 0.18 * g.strideAmp;
+          rig.leftArm.rotation.z = -0.32;
+        }
+        if (rig.leftForearm) rig.leftForearm.rotation.x = -0.78 + heave * 0.08;
+        if (rig.cape) {
+          rig.cape.rotation.x = 0.26 + Math.abs(stride) * 0.2 * g.strideAmp + Math.sin(time * 2.6) * 0.05;
+        }
+      } else {
+        // Guardia imperial en reposo del Arconte
+        motionRoot.position.y = baseY + heave * 0.028;
+        motionRoot.rotation.x = 0.03;
+        if (rig.torso) {
+          rig.torso.rotation.x = 0.04 + heave * 0.025;
+          rig.torso.rotation.y = -0.1;
+        }
+        if (rig.head) {
+          rig.head.rotation.x = -0.04 - heave * 0.015;
+          rig.head.rotation.y = 0.1;
+        }
+        if (rig.leftLeg) rig.leftLeg.rotation.x = -0.08;
+        if (rig.rightLeg) rig.rightLeg.rotation.x = 0.08;
+        if (rig.leftShin) rig.leftShin.rotation.x = 0.12;
+        if (rig.rightShin) rig.rightShin.rotation.x = 0.1;
+        if (rig.rightArm) {
+          rig.rightArm.rotation.x = -0.42 + heave * 0.04;
+          rig.rightArm.rotation.z = 0.34;
+        }
+        if (rig.rightForearm) rig.rightForearm.rotation.x = -0.64;
+        if (rig.weaponPivot) rig.weaponPivot.rotation.set(0.72, 0.12, -0.26);
+        if (rig.leftArm) {
+          rig.leftArm.rotation.x = -0.46 - heave * 0.03;
+          rig.leftArm.rotation.z = -0.32;
+        }
+        if (rig.leftForearm) rig.leftForearm.rotation.x = -0.76 + heave * 0.06;
+        if (rig.cape) rig.cape.rotation.x = 0.18 + Math.sin(time * 2.1) * 0.04;
       }
     }
   } else {
@@ -2426,14 +2621,21 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
       motionRoot.position.y = baseY + 0.24 + Math.sin(time * 4.5 + walkPhase) * 0.14;
       motionRoot.rotation.x = 0.1;
     } else if (isMoving) {
+      const g = computeGait(walkPhase, spdRatio, 'medium', GAIT_SCRATCH);
       const stride = Math.sin(walkPhase);
-      motionRoot.position.y = baseY + Math.abs(stride) * 0.11;
-      motionRoot.rotation.x = 0.08;
-      if (rig.leftLeg) rig.leftLeg.rotation.x = stride * 0.68;
-      if (rig.rightLeg) rig.rightLeg.rotation.x = -stride * 0.68;
-      if (rig.leftArm) rig.leftArm.rotation.x = -stride * 0.45;
-      if (rig.rightArm) rig.rightArm.rotation.x = stride * 0.35;
-      if (rig.cape) rig.cape.rotation.x = 0.26 + Math.abs(stride) * 0.2;
+      motionRoot.position.y = baseY + g.hipY;
+      motionRoot.position.x = g.hipSwayX;
+      motionRoot.rotation.x = g.forwardLean * 0.55;
+      motionRoot.rotation.y = g.hipYaw;
+      if (rig.torso) rig.torso.rotation.y = g.counterTorsoYaw;
+      if (rig.head) rig.head.rotation.y = g.headStabilizeYaw;
+      if (rig.leftLeg) rig.leftLeg.rotation.x = g.leftThighX;
+      if (rig.rightLeg) rig.rightLeg.rotation.x = g.rightThighX;
+      if (rig.leftShin) rig.leftShin.rotation.x = g.leftShinX;
+      if (rig.rightShin) rig.rightShin.rotation.x = g.rightShinX;
+      if (rig.leftArm) rig.leftArm.rotation.x = -stride * 0.45 * g.strideAmp;
+      if (rig.rightArm) rig.rightArm.rotation.x = stride * 0.35 * g.strideAmp;
+      if (rig.cape) rig.cape.rotation.x = 0.26 + Math.abs(stride) * 0.2 * g.strideAmp;
     } else {
       motionRoot.position.y = baseY + Math.sin(time * 2.5) * 0.025;
       if (rig.cape) rig.cape.rotation.x = 0.1 + Math.sin(time * 2.1) * 0.04;
@@ -2477,6 +2679,9 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
     const t = clamp01(1 - attackProgress);
 
     if (characterId === 'vaelen') {
+      // #10 Motion Warping + #12 Kinetic Chain (cadera -> torso -> guadaña) + #9 Landing Recovery
+      const warpReach = computeMotionWarpFactor(opts.targetDist, 2.3, 0.72, 1.35);
+      let hipYaw = -0.06;
       let torsoY = -0.06;
       let torsoX = 0.07;
       let wx = -0.04;
@@ -2489,43 +2694,48 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
 
       if (t < 0.3) {
         const p = easeOutCubic(t / 0.3);
+        hipYaw = lerp(-0.06, -0.32, p);
         torsoY = lerp(-0.06, -0.98, p);
-        torsoX = lerp(0.07, -0.04, p);
+        torsoX = lerp(0.07, -0.06, p);
         wx = lerp(-0.04, -0.2, p);
         wy = lerp(0.17, 0.25, p);
         wz = lerp(0.32, 0.2, p);
         rx = lerp(0.06, -1.45, p);
         ry = lerp(0.06, -0.95, p);
         rz = lerp(0.32, 0.04, p);
-        lunge = -0.06 * p;
+        lunge = -0.07 * p;
       } else if (t < 0.62) {
-        const p = easeInOutCubic((t - 0.3) / 0.32);
-        const whip = easeInOutCubic(clamp01((p - 0.08) / 0.92));
-        torsoY = lerp(-0.98, 1.08, p);
-        torsoX = lerp(-0.04, 0.25, p);
-        wx = lerp(-0.2, 0.14, p);
-        wy = lerp(0.25, 0.22, p);
-        wz = 0.24 + Math.sin(p * Math.PI) * 0.16;
+        const swingT = (t - 0.3) / 0.32;
+        const pHip = easeInOutCubic(kineticLag(swingT, 0.0, 0.76));
+        const pTorso = easeInOutCubic(kineticLag(swingT, 0.06, 0.8));
+        const whip = easeInOutCubic(kineticLag(swingT, 0.14, 0.84));
+        hipYaw = lerp(-0.32, 0.34, pHip);
+        torsoY = lerp(-0.98, 1.08, pTorso);
+        torsoX = lerp(-0.06, 0.26, pTorso);
+        wx = lerp(-0.2, 0.14, pTorso);
+        wy = lerp(0.25, 0.22, pTorso);
+        wz = 0.24 + Math.sin(pTorso * Math.PI) * 0.18 * warpReach;
         rx = -1.48;
-        ry = lerp(-0.95, 1.22, whip);
-        rz = lerp(0.04, -0.1, p);
-        lunge = 0.11 * Math.sin(p * Math.PI);
+        ry = lerp(-0.95, 1.26, whip);
+        rz = lerp(0.04, -0.1, whip);
+        lunge = 0.12 * warpReach * Math.sin(pHip * Math.PI);
       } else {
         const p = easeOutCubic((t - 0.62) / 0.38);
+        hipYaw = lerp(0.34, -0.06, p);
         torsoY = lerp(1.08, -0.06, p);
-        torsoX = lerp(0.25, 0.07, p);
+        torsoX = lerp(0.26, 0.07, p);
         wx = lerp(0.14, -0.04, p);
         wy = lerp(0.22, 0.17, p);
         wz = lerp(0.24, 0.32, p);
         rx = lerp(-1.48, 0.06, p);
-        ry = lerp(1.22, 0.06, p);
+        ry = lerp(1.26, 0.06, p);
         rz = lerp(-0.1, 0.32, p);
-        lunge = 0.03 * (1 - p);
+        lunge = 0.03 * warpReach * (1 - p);
       }
 
       motionRoot.position.y = baseY - 0.07 - Math.max(0, lunge) * 0.55;
       motionRoot.position.z = lunge;
-      motionRoot.rotation.y = -0.06;
+      motionRoot.rotation.y = hipYaw;
       if (rig.torso) {
         rig.torso.rotation.y = torsoY;
         rig.torso.rotation.x = torsoX;
@@ -2769,4 +2979,24 @@ export function animateRig(rig: Rig3D, opts: AnimateRigOptions): void {
   if (rig.halo) {
     rig.halo.rotation.z = time * 0.85;
   }
+
+  // Post-pass biomecánico unificado: #5 Additive Lean, #13 Active Ragdoll, #11 Inertialization y #4 Overlapping Action
+  applyMotionCraftPostPass(rig, motionRoot, {
+    characterId,
+    isBoss,
+    bossAnimKind,
+    isMoving,
+    speedRatio: opts.speedRatio,
+    moveForwardDot: opts.moveForwardDot,
+    moveRightDot: opts.moveRightDot,
+    rootYaw: opts.rootYaw,
+    attackProgress,
+    spinProgress,
+    dodgeProgress,
+    ultProgress,
+    hitFlash,
+    hitDirLocalX: opts.hitDirLocalX,
+    hitDirLocalZ: opts.hitDirLocalZ,
+    dt,
+  });
 }

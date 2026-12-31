@@ -562,8 +562,8 @@ export class GameEngine {
       vc.elapsed += dt;
       this.world.elapsed += dt;
       this.world.player.isMoving = false;
-      this.world.player.facingX = 0.16;
-      this.world.player.facingY = 0.98;
+      this.world.player.facingX = 0.18;
+      this.world.player.facingY = -0.98;
       if (Math.random() < dt * 10) {
         this.world.particles.push({
           x: vc.bossX + (Math.random() - 0.5) * 90,
@@ -733,11 +733,11 @@ export class GameEngine {
     this.sound.setBossMusic(false);
 
     if (victory) {
-      // Iniciar cinemática de victoria: el Arconte queda tendido detrás del héroe y la cámara gira al plano heroico
+      // Iniciar cinemática de victoria: el héroe queda de espaldas a cámara contemplando al Arconte caído y la Grieta
       const p = this.world.player;
       p.isMoving = false;
-      p.facingX = 0.16;
-      p.facingY = 0.98;
+      p.facingX = 0.18;
+      p.facingY = -0.98;
       p.dodgeTimer = 0;
       p.attackAnimTimer = 0;
       p.spinAnimTimer = 0;

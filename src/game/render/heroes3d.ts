@@ -17,6 +17,7 @@ import {
   normalizePlanarUVs,
 } from './sculptPrimitives3d';
 import { createVaelenBladeFireGeometry, createVaelenBladeFireMaterial } from './vaelenVfx3d';
+import { attachGlbWeapon, attachModularHeroGlb } from './weaponGlb3d';
 
 function createSkinnedMaterials(
   base: SharedMaterials,
@@ -213,6 +214,7 @@ export function buildVaelenRig(
 
   const makeKnightLeg = (x: number) => {
     const leg = makePivot(x, 0.88, 0);
+    const legFallback = new THREE.Group();
     const thigh = lathe(
       [
         [0.088, -0.43],
@@ -226,9 +228,11 @@ export function buildVaelenRig(
     const cuisseTrim = new THREE.Mesh(new THREE.TorusGeometry(0.098, 0.01, 6, 16), m.bronze);
     cuisseTrim.rotation.x = Math.PI * 0.5;
     cuisseTrim.position.y = -0.36;
-    leg.add(thigh, cuisseTrim);
+    legFallback.add(thigh, cuisseTrim);
+    leg.add(legFallback);
 
     const shin = makePivot(0, -0.43, 0);
+    const shinFallback = new THREE.Group();
     const poleyn = new THREE.Mesh(new THREE.OctahedronGeometry(0.095, 1), m.steelBright);
     poleyn.scale.set(0.92, 1.12, 0.85);
     poleyn.position.set(0, 0.0, 0.065);
@@ -246,12 +250,13 @@ export function buildVaelenRig(
     sabaton.rotation.x = Math.PI * 0.5;
     sabaton.scale.set(1.0, 1.0, 0.65);
     sabaton.position.set(0, -0.41, 0.09);
-    shin.add(poleyn, greave, sabaton);
+    shinFallback.add(poleyn, greave, sabaton);
+    shin.add(shinFallback);
     leg.add(shin);
-    return { leg, shin };
+    return { leg, shin, legFallback, shinFallback };
   };
-  const { leg: leftLeg, shin: leftShin } = makeKnightLeg(-0.145);
-  const { leg: rightLeg, shin: rightShin } = makeKnightLeg(0.145);
+  const { leg: leftLeg, shin: leftShin, legFallback: legLFallback, shinFallback: shinLFallback } = makeKnightLeg(-0.145);
+  const { leg: rightLeg, shin: rightShin, legFallback: legRFallback, shinFallback: shinRFallback } = makeKnightLeg(0.145);
   body.add(leftLeg, rightLeg);
 
   const pelvis = lathe(
@@ -266,6 +271,8 @@ export function buildVaelenRig(
   body.add(pelvis);
 
   const torso = makePivot(0, 0.9, 0);
+  const torsoFallback = new THREE.Group();
+  torso.add(torsoFallback);
   body.add(torso);
 
   const cuirass = lathe(
@@ -281,7 +288,7 @@ export function buildVaelenRig(
     24
   );
   cuirass.scale.set(1.12, 1, 0.78);
-  torso.add(cuirass);
+  torsoFallback.add(cuirass);
 
   const chestPlateShape = new THREE.Shape();
   chestPlateShape.moveTo(0, -0.22);
@@ -307,7 +314,7 @@ export function buildVaelenRig(
   chestTrim.scale.set(0.89, 0.92, 0.65);
   chestTrim.position.set(0, 0.38, 0.178);
   chestTrim.rotation.x = -0.14;
-  torso.add(chestTrim, chestPlate);
+  torsoFallback.add(chestTrim, chestPlate);
 
   const gorget = lathe(
     [
@@ -319,7 +326,7 @@ export function buildVaelenRig(
     20
   );
   gorget.scale.set(1.06, 1, 0.94);
-  torso.add(gorget);
+  torsoFallback.add(gorget);
 
   const belt = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.028, 10, 22), m.leatherDark);
   belt.rotation.x = Math.PI * 0.5;
@@ -328,26 +335,28 @@ export function buildVaelenRig(
   const buckle = new THREE.Mesh(new THREE.OctahedronGeometry(0.052, 0), m.bronze);
   buckle.scale.set(1.15, 0.95, 0.4);
   buckle.position.set(0, 0.04, 0.175);
-  torso.add(belt, buckle);
+  torsoFallback.add(belt, buckle);
 
   for (const side of [-1, 1]) {
     const tasset = makeDrapedSheet(0.2, 0.26, 0.42, 0.075, 0.008, true, m.steelDark);
     tasset.position.set(side * 0.18, 0.03, 0.04);
     tasset.rotation.y = side * 0.92;
-    torso.add(tasset);
+    torsoFallback.add(tasset);
   }
   const frontTabard = makeDrapedSheet(0.22, 0.26, 0.58, 0.04, 0.016, true, m.obsidian);
   frontTabard.position.set(0, 0.02, 0.14);
-  torso.add(frontTabard);
+  torsoFallback.add(frontTabard);
 
   const head = makePivot(0, 0.86, 0.02);
+  const headFallback = new THREE.Group();
+  head.add(headFallback);
   const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.088, 0.14, 12), m.obsidian);
   neck.position.y = -0.11;
-  head.add(neck);
+  headFallback.add(neck);
 
   const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.165, 20, 16), m.steelDark);
   cranium.scale.set(0.88, 1.12, 1.08);
-  head.add(cranium);
+  headFallback.add(cranium);
 
   const visorCone = lathe(
     [
@@ -361,7 +370,7 @@ export function buildVaelenRig(
   );
   visorCone.position.set(0, 0.0, 0.045);
   visorCone.rotation.y = Math.PI / 6;
-  head.add(visorCone);
+  headFallback.add(visorCone);
 
   const crestShape = new THREE.Shape();
   crestShape.moveTo(-0.18, -0.04);
@@ -381,13 +390,13 @@ export function buildVaelenRig(
   const crest = new THREE.Mesh(crestGeo, m.steelBright);
   crest.rotation.y = -Math.PI * 0.5;
   crest.position.set(0, 0.05, 0.02);
-  head.add(crest);
+  headFallback.add(crest);
 
   const slitH = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.022, 0.04), m.obsidian);
   slitH.position.set(0, 0.01, 0.165);
   const slitV = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.14, 0.04), m.obsidian);
   slitV.position.set(0, -0.06, 0.165);
-  head.add(slitH, slitV);
+  headFallback.add(slitH, slitV);
 
   let halo: THREE.Object3D | undefined;
   if (ornament === 'eclipse_halo') {
@@ -412,13 +421,16 @@ export function buildVaelenRig(
   torso.add(head);
 
   const cape = makePivot(0, 0.64, -0.14);
+  const capeFallback = new THREE.Group();
   const capeMesh = makeDrapedSheet(0.58, 1.32, 1.48, 0.2, 0.055, false, m.ochreCloth);
   capeMesh.position.set(0, 0, -0.02);
-  cape.add(capeMesh);
+  capeFallback.add(capeMesh);
+  cape.add(capeFallback);
   torso.add(cape);
 
   const makeKnightArm = (side: -1 | 1) => {
     const arm = makePivot(side * 0.31, 0.56, 0);
+    const armFallback = new THREE.Group();
     const pauldron = new THREE.Mesh(
       new THREE.SphereGeometry(0.165, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.62),
       m.steelDark
@@ -430,7 +442,7 @@ export function buildVaelenRig(
     pauldronRim.rotation.x = Math.PI * 0.5;
     pauldronRim.position.set(side * 0.02, -0.01, 0);
     pauldronRim.rotation.y = side * 0.38;
-    arm.add(pauldron, pauldronRim);
+    armFallback.add(pauldron, pauldronRim);
 
     const upper = lathe(
       [
@@ -444,9 +456,11 @@ export function buildVaelenRig(
     const bicepLame = new THREE.Mesh(new THREE.TorusGeometry(0.094, 0.016, 8, 16), m.steelBright);
     bicepLame.rotation.x = Math.PI * 0.5;
     bicepLame.position.y = -0.11;
-    arm.add(upper, bicepLame);
+    armFallback.add(upper, bicepLame);
+    arm.add(armFallback);
 
     const forearm = makePivot(0, -0.32, 0);
+    const forearmFallback = new THREE.Group();
     const couter = new THREE.Mesh(new THREE.OctahedronGeometry(0.075, 1), m.steelBright);
     couter.scale.set(0.9, 1.1, 1.0);
     const vambrace = lathe(
@@ -465,18 +479,19 @@ export function buildVaelenRig(
     hand.position.set(0, -0.31, 0.015);
     const knuckles = new THREE.Mesh(new THREE.BoxGeometry(0.074, 0.03, 0.065), m.steelBright);
     knuckles.position.set(0, -0.31, 0.045);
-    forearm.add(couter, vambrace, cuff, hand, knuckles);
+    forearmFallback.add(couter, vambrace, cuff, hand, knuckles);
+    forearm.add(forearmFallback);
     arm.add(forearm);
-    return { arm, forearm };
+    return { arm, forearm, armFallback, forearmFallback };
   };
-  const { arm: leftArm, forearm: leftForearm } = makeKnightArm(-1);
-  const { arm: rightArm, forearm: rightForearm } = makeKnightArm(1);
+  const { arm: leftArm, forearm: leftForearm, armFallback: armLFallback, forearmFallback: forearmLFallback } = makeKnightArm(-1);
+  const { arm: rightArm, forearm: rightForearm, armFallback: armRFallback, forearmFallback: forearmRFallback } = makeKnightArm(1);
   torso.add(leftArm, rightArm);
 
   // GUADAÑA montada directo en torso en orden YXZ (Roll X acuesta la hoja, Yaw Y barre horizontal)
   const weaponPivot = makePivot(-0.04, 0.18, 0.32);
   weaponPivot.rotation.order = 'YXZ';
-  const scythe = new THREE.Group();
+  const scytheFallback = new THREE.Group();
 
   const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, 1.66, 12), m.obsidian);
   shaft.rotation.z = Math.PI * 0.5;
@@ -525,8 +540,8 @@ export function buildVaelenRig(
   const bladeFireMesh = new THREE.Mesh(createVaelenBladeFireGeometry(), bladeFireMat);
   bladeFireMesh.renderOrder = 3;
 
-  scythe.add(shaft, pommel, gripA, gripB, collar, blade, filigree, bladeFireMesh);
-  weaponPivot.add(scythe);
+  scytheFallback.add(shaft, pommel, gripA, gripB, collar, blade, filigree);
+  weaponPivot.add(scytheFallback, bladeFireMesh);
   torso.add(weaponPivot);
 
   const slashMat = new THREE.MeshBasicMaterial({
@@ -547,7 +562,7 @@ export function buildVaelenRig(
   slashTrail.visible = false;
   root.add(slashTrail);
 
-  return finalizeRig(
+  const vaelenRig = finalizeRig(
     root,
     body,
     {
@@ -570,6 +585,25 @@ export function buildVaelenRig(
     },
     owned
   );
+  attachGlbWeapon('/models/vaelen_crescent_scythe.glb', weaponPivot, scytheFallback, vaelenRig);
+  attachModularHeroGlb(
+    '/models/vaelen_hero.glb',
+    {
+      Vaelen_Torso: { pivot: torso, fallback: torsoFallback },
+      Vaelen_Head: { pivot: head, fallback: headFallback },
+      Vaelen_Cape: { pivot: cape, fallback: capeFallback },
+      Vaelen_ArmL: { pivot: leftArm, fallback: armLFallback },
+      Vaelen_ForearmL: { pivot: leftForearm, fallback: forearmLFallback },
+      Vaelen_ArmR: { pivot: rightArm, fallback: armRFallback },
+      Vaelen_ForearmR: { pivot: rightForearm, fallback: forearmRFallback },
+      Vaelen_LegL: { pivot: leftLeg, fallback: legLFallback },
+      Vaelen_ShinL: { pivot: leftShin, fallback: shinLFallback },
+      Vaelen_LegR: { pivot: rightLeg, fallback: legRFallback },
+      Vaelen_ShinR: { pivot: rightShin, fallback: shinRFallback },
+    },
+    vaelenRig
+  );
+  return vaelenRig;
 }
 
 /** LYRA — Tejedora Rúnica */
@@ -582,6 +616,7 @@ function buildLyraRig(
 
   const makeWitchLeg = (x: number) => {
     const leg = makePivot(x, 0.86, 0);
+    const legFallback = new THREE.Group();
     const thigh = lathe(
       [
         [0.068, -0.4],
@@ -594,9 +629,11 @@ function buildLyraRig(
     const garter = new THREE.Mesh(new THREE.TorusGeometry(0.076, 0.012, 8, 16), m.bronze);
     garter.rotation.x = Math.PI * 0.5;
     garter.position.y = -0.34;
-    leg.add(thigh, garter);
+    legFallback.add(thigh, garter);
+    leg.add(legFallback);
 
     const shin = makePivot(0, -0.4, 0);
+    const shinFallback = new THREE.Group();
     const bootTop = new THREE.Mesh(new THREE.ConeGeometry(0.078, 0.14, 12), m.bronze);
     bootTop.position.set(0, 0.03, 0.02);
     const boot = lathe(
@@ -612,15 +649,18 @@ function buildLyraRig(
     foot.rotation.x = Math.PI * 0.5;
     foot.scale.set(0.95, 1.0, 0.6);
     foot.position.set(0, -0.43, 0.07);
-    shin.add(bootTop, boot, foot);
+    shinFallback.add(bootTop, boot, foot);
+    shin.add(shinFallback);
     leg.add(shin);
-    return { leg, shin };
+    return { leg, shin, legFallback, shinFallback };
   };
-  const { leg: leftLeg, shin: leftShin } = makeWitchLeg(-0.125);
-  const { leg: rightLeg, shin: rightShin } = makeWitchLeg(0.125);
+  const { leg: leftLeg, shin: leftShin, legFallback: legLFallback, shinFallback: shinLFallback } = makeWitchLeg(-0.125);
+  const { leg: rightLeg, shin: rightShin, legFallback: legRFallback, shinFallback: shinRFallback } = makeWitchLeg(0.125);
   body.add(leftLeg, rightLeg);
 
   const torso = makePivot(0, 0.86, 0);
+  const torsoFallback = new THREE.Group();
+  torso.add(torsoFallback);
   body.add(torso);
 
   const corset = lathe(
@@ -635,7 +675,7 @@ function buildLyraRig(
     24
   );
   corset.scale.set(1.04, 1, 0.82);
-  torso.add(corset);
+  torsoFallback.add(corset);
 
   const upperSkin = lathe(
     [
@@ -646,7 +686,7 @@ function buildLyraRig(
     m.skinPale,
     18
   );
-  torso.add(upperSkin);
+  torsoFallback.add(upperSkin);
 
   const shoulderMantle = lathe(
     [
@@ -661,7 +701,7 @@ function buildLyraRig(
   const brooch = new THREE.Mesh(new THREE.OctahedronGeometry(0.042, 0), m.bronze);
   brooch.scale.set(0.9, 1.3, 0.45);
   brooch.position.set(0, 0.6, 0.14);
-  torso.add(shoulderMantle, brooch);
+  torsoFallback.add(shoulderMantle, brooch);
 
   const waistBelt = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.018, 10, 22), m.bronze);
   waistBelt.rotation.x = Math.PI * 0.5;
@@ -669,18 +709,22 @@ function buildLyraRig(
   const hipBelt = new THREE.Mesh(new THREE.TorusGeometry(0.195, 0.018, 8, 22), m.bronze);
   hipBelt.rotation.x = Math.PI * 0.5 + 0.14;
   hipBelt.position.y = 0.01;
-  torso.add(waistBelt, hipBelt);
+  torsoFallback.add(waistBelt, hipBelt);
 
   const cape = makePivot(0, 0.6, -0.09);
+  const capeFallback = new THREE.Group();
   const cloakBack = makeDrapedSheet(0.54, 0.94, 1.42, 0.16, 0.035, false, m.jadeCloth);
   cloakBack.position.set(0, 0, -0.02);
-  cape.add(cloakBack);
+  capeFallback.add(cloakBack);
+  cape.add(capeFallback);
   torso.add(cape);
 
   const head = makePivot(0, 0.82, 0.01);
+  const headFallback = new THREE.Group();
+  head.add(headFallback);
   const face = new THREE.Mesh(new THREE.SphereGeometry(0.155, 18, 16), m.skinPale);
   face.scale.set(0.9, 1.06, 0.94);
-  head.add(face);
+  headFallback.add(face);
 
   const hairCap = new THREE.Mesh(
     new THREE.SphereGeometry(0.168, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.52),
@@ -688,19 +732,21 @@ function buildLyraRig(
   );
   hairCap.position.set(0, 0.03, -0.035);
   hairCap.rotation.x = -0.34;
-  head.add(hairCap);
+  headFallback.add(hairCap);
 
   const hair = makePivot(0, 0.04, -0.155);
+  const hairFallback = new THREE.Group();
   const hairVeil = makeDrapedSheet(0.38, 0.48, 0.52, 0.1, 0.025, false, m.silverHair);
   hairVeil.position.set(0, 0, -0.025);
-  hair.add(hairVeil);
+  hairFallback.add(hairVeil);
+  hair.add(hairFallback);
   head.add(hair);
 
   for (const side of [-1, 1]) {
     const bang = makeDrapedSheet(0.085, 0.05, 0.36, 0.025, 0.012, true, m.silverHair);
     bang.position.set(side * 0.13, 0.04, 0.06);
     bang.rotation.y = side * 0.52;
-    head.add(bang);
+    headFallback.add(bang);
   }
 
   for (const side of [-1, 1]) {
@@ -709,7 +755,7 @@ function buildLyraRig(
     socket.position.set(side * 0.052, 0.005, 0.136);
     const iris = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 8), m.jadeGlow);
     iris.position.set(side * 0.052, 0.005, 0.146);
-    head.add(socket, iris);
+    headFallback.add(socket, iris);
   }
 
   const hat = new THREE.Group();
@@ -743,13 +789,14 @@ function buildLyraRig(
   hatCrown.rotation.z = -0.18;
   hatCrown.position.x = 0.04;
   hat.add(brim, band, hatGem, hatCrown);
+  headFallback.add(hat);
 
   let halo: THREE.Object3D | undefined;
   if (ornament === 'astral_crescent') {
     const crescent = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.015, 8, 20, Math.PI * 1.25), m.jadeGlow);
-    crescent.position.set(0, 0.15, 0.18);
+    crescent.position.set(0, 0.27, 0.16);
     crescent.rotation.z = -Math.PI * 0.15;
-    hat.add(crescent);
+    head.add(crescent);
   } else if (ornament === 'blood_ring') {
     halo = new THREE.Group();
     halo.position.set(0, 0.7, -0.22);
@@ -757,47 +804,51 @@ function buildLyraRig(
     halo.add(ring);
     torso.add(halo);
   }
-  head.add(hat);
   torso.add(head);
 
   const makeWitchArm = (x: number) => {
     const arm = makePivot(x, 0.52, 0);
+    const armFallback = new THREE.Group();
     const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.046, 0.2, 8, 12), m.skinPale);
     upper.position.y = -0.13;
-    arm.add(upper);
+    armFallback.add(upper);
+    arm.add(armFallback);
 
     const forearm = makePivot(0, -0.27, 0);
+    const forearmFallback = new THREE.Group();
     const glove = new THREE.Mesh(new THREE.CapsuleGeometry(0.044, 0.26, 8, 12), m.leatherDark);
     glove.position.y = -0.14;
     const hand = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 10), m.leatherDark);
     hand.scale.set(0.9, 1.15, 0.8);
     hand.position.y = -0.29;
-    forearm.add(glove, hand);
+    forearmFallback.add(glove, hand);
+    forearm.add(forearmFallback);
     arm.add(forearm);
-    return { arm, forearm };
+    return { arm, forearm, armFallback, forearmFallback };
   };
-  const { arm: leftArm, forearm: leftForearm } = makeWitchArm(-0.26);
-  const { arm: rightArm, forearm: rightForearm } = makeWitchArm(0.26);
+  const { arm: leftArm, forearm: leftForearm, armFallback: armLFallback, forearmFallback: forearmLFallback } = makeWitchArm(-0.26);
+  const { arm: rightArm, forearm: rightForearm, armFallback: armRFallback, forearmFallback: forearmRFallback } = makeWitchArm(0.26);
   torso.add(leftArm, rightArm);
 
   const weaponPivot = makePivot(0, -0.28, 0.03);
-  const staff = new THREE.Group();
+  const staffFallback = new THREE.Group();
   const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.025, 1.76, 12), m.bronze);
   rod.position.y = -0.08;
   const finial = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.18, 8), m.bronze);
   finial.position.y = 1.12;
-  staff.add(rod, finial);
+  staffFallback.add(rod, finial);
 
   const spinner = new THREE.Group();
   spinner.position.y = 0.85;
+  const spinnerFallback = new THREE.Group();
   const r1 = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.018, 10, 24), m.bronze);
   const r2 = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.015, 10, 20), m.goldGlow);
   r2.rotation.y = Math.PI * 0.5;
   const orb = new THREE.Mesh(new THREE.SphereGeometry(0.082, 14, 14), m.jadeGlow);
-  spinner.add(r1, r2, orb);
-  staff.add(spinner);
+  spinnerFallback.add(r1, r2, orb);
+  spinner.add(spinnerFallback);
 
-  weaponPivot.add(staff);
+  weaponPivot.add(staffFallback, spinner);
   rightForearm.add(weaponPivot);
 
   const pulseMat = new THREE.MeshBasicMaterial({
@@ -814,7 +865,7 @@ function buildLyraRig(
   castPulse.visible = false;
   root.add(castPulse);
 
-  return finalizeRig(
+  const lyraRig = finalizeRig(
     root,
     body,
     {
@@ -838,6 +889,33 @@ function buildLyraRig(
     },
     owned
   );
+  attachModularHeroGlb(
+    '/models/lyra_hero.glb',
+    {
+      Lyra_Torso: { pivot: torso, fallback: torsoFallback },
+      Lyra_Head: { pivot: head, fallback: headFallback },
+      Lyra_Hair: { pivot: hair, fallback: hairFallback },
+      Lyra_Cape: { pivot: cape, fallback: capeFallback },
+      Lyra_ArmL: { pivot: leftArm, fallback: armLFallback },
+      Lyra_ForearmL: { pivot: leftForearm, fallback: forearmLFallback },
+      Lyra_ArmR: { pivot: rightArm, fallback: armRFallback },
+      Lyra_ForearmR: { pivot: rightForearm, fallback: forearmRFallback },
+      Lyra_LegL: { pivot: leftLeg, fallback: legLFallback },
+      Lyra_ShinL: { pivot: leftShin, fallback: shinLFallback },
+      Lyra_LegR: { pivot: rightLeg, fallback: legRFallback },
+      Lyra_ShinR: { pivot: rightShin, fallback: shinRFallback },
+    },
+    lyraRig
+  );
+  attachModularHeroGlb(
+    '/models/lyra_astrolabe_staff.glb',
+    {
+      Staff_Body: { pivot: weaponPivot, fallback: staffFallback },
+      Staff_Spinner: { pivot: spinner, fallback: spinnerFallback },
+    },
+    lyraRig
+  );
+  return lyraRig;
 }
 
 /** KAEL — Alquimista Carmesí / Médico de la Peste */
@@ -850,6 +928,7 @@ function buildKaelRig(
 
   const makeHunterLeg = (x: number) => {
     const leg = makePivot(x, 0.84, 0);
+    const legFallback = new THREE.Group();
     const thigh = lathe(
       [
         [0.072, -0.4],
@@ -859,9 +938,11 @@ function buildKaelRig(
       m.leatherDark,
       14
     );
-    leg.add(thigh);
+    legFallback.add(thigh);
+    leg.add(legFallback);
 
     const shin = makePivot(0, -0.4, 0);
+    const shinFallback = new THREE.Group();
     const calf = lathe(
       [
         [0.056, -0.4],
@@ -875,15 +956,18 @@ function buildKaelRig(
     boot.rotation.x = Math.PI * 0.5;
     boot.scale.set(1.0, 1.0, 0.65);
     boot.position.set(0, -0.41, 0.08);
-    shin.add(calf, boot);
+    shinFallback.add(calf, boot);
+    shin.add(shinFallback);
     leg.add(shin);
-    return { leg, shin };
+    return { leg, shin, legFallback, shinFallback };
   };
-  const { leg: leftLeg, shin: leftShin } = makeHunterLeg(-0.14);
-  const { leg: rightLeg, shin: rightShin } = makeHunterLeg(0.14);
+  const { leg: leftLeg, shin: leftShin, legFallback: legLFallback, shinFallback: shinLFallback } = makeHunterLeg(-0.14);
+  const { leg: rightLeg, shin: rightShin, legFallback: legRFallback, shinFallback: shinRFallback } = makeHunterLeg(0.14);
   body.add(leftLeg, rightLeg);
 
   const torso = makePivot(0, 0.86, 0);
+  const torsoFallback = new THREE.Group();
+  torso.add(torsoFallback);
   body.add(torso);
 
   const coat = lathe(
@@ -898,7 +982,7 @@ function buildKaelRig(
     22
   );
   coat.scale.set(1.06, 1, 0.82);
-  torso.add(coat);
+  torsoFallback.add(coat);
 
   const hunterMantle = lathe(
     [
@@ -910,12 +994,14 @@ function buildKaelRig(
     22
   );
   hunterMantle.scale.set(1.12, 1, 0.84);
-  torso.add(hunterMantle);
+  torsoFallback.add(hunterMantle);
 
   const cape = makePivot(0, 0.54, -0.14);
+  const capeFallback = new THREE.Group();
   const coatTail = makeDrapedSheet(0.46, 0.92, 1.24, 0.18, 0.048, false, m.burgundy);
   coatTail.position.set(0, 0, -0.03);
-  cape.add(coatTail);
+  capeFallback.add(coatTail);
+  cape.add(capeFallback);
   torso.add(cape);
 
   const belt = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.03, 8, 22), m.leatherDark);
@@ -924,7 +1010,7 @@ function buildKaelRig(
   belt.position.y = 0.08;
   const buckle = new THREE.Mesh(new THREE.OctahedronGeometry(0.045, 0), m.bronze);
   buckle.position.set(0, 0.08, 0.19);
-  torso.add(belt, buckle);
+  torsoFallback.add(belt, buckle);
 
   for (const x of [-0.18, 0.0, 0.18]) {
     const vial = new THREE.Group();
@@ -934,7 +1020,7 @@ function buildKaelRig(
     vial.add(bulb, cap);
     vial.position.set(x, 0.03, 0.21 - Math.abs(x) * 0.2);
     vial.rotation.z = -x * 0.7;
-    torso.add(vial);
+    torsoFallback.add(vial);
   }
 
   if (ornament === 'plague_censer') {
@@ -946,6 +1032,8 @@ function buildKaelRig(
   }
 
   const head = makePivot(0, 0.84, 0.01);
+  const headFallback = new THREE.Group();
+  head.add(headFallback);
   const hood = new THREE.Mesh(new THREE.SphereGeometry(0.182, 18, 16), m.crimsonCloth);
   hood.scale.set(0.95, 1.05, 1.05);
   const maskInner = new THREE.Mesh(new THREE.SphereGeometry(0.155, 14, 12), m.obsidian);
@@ -963,7 +1051,7 @@ function buildKaelRig(
     rim.rotation.y = side * 0.28;
     const lens = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 10), goggleGlassMat);
     lens.position.set(side * 0.068, 0.035, 0.158);
-    head.add(rim, lens);
+    headFallback.add(rim, lens);
   }
 
   const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.47, 0.028, 24), m.leatherDark);
@@ -978,28 +1066,32 @@ function buildKaelRig(
   );
   hatBand.rotation.x = Math.PI * 0.5 + 0.06;
   hatBand.position.y = 0.175;
-  head.add(hood, maskInner, beak, brim, crown, hatBand);
+  headFallback.add(hood, maskInner, beak, brim, crown, hatBand);
   torso.add(head);
 
   const makeHunterArm = (x: number) => {
     const arm = makePivot(x, 0.54, 0);
+    const armFallback = new THREE.Group();
     const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.21, 6, 12), m.burgundy);
     upper.position.y = -0.14;
-    arm.add(upper);
+    armFallback.add(upper);
+    arm.add(armFallback);
 
     const forearm = makePivot(0, -0.29, 0);
+    const forearmFallback = new THREE.Group();
     const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.056, 0.08, 12), m.leatherDark);
     cuff.position.y = -0.04;
     const lower = new THREE.Mesh(new THREE.CapsuleGeometry(0.054, 0.22, 6, 12), m.leatherDark);
     lower.position.y = -0.16;
     const hand = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.08, 0.075), m.obsidian);
     hand.position.set(0, -0.28, 0.01);
-    forearm.add(cuff, lower, hand);
+    forearmFallback.add(cuff, lower, hand);
+    forearm.add(forearmFallback);
     arm.add(forearm);
-    return { arm, forearm };
+    return { arm, forearm, armFallback, forearmFallback };
   };
-  const { arm: leftArm, forearm: leftForearm } = makeHunterArm(-0.31);
-  const { arm: rightArm, forearm: rightForearm } = makeHunterArm(0.31);
+  const { arm: leftArm, forearm: leftForearm, armFallback: armLFallback, forearmFallback: forearmLFallback } = makeHunterArm(-0.31);
+  const { arm: rightArm, forearm: rightForearm, armFallback: armRFallback, forearmFallback: forearmRFallback } = makeHunterArm(0.31);
   torso.add(leftArm, rightArm);
 
   const offhandPivot = makePivot(0, -0.28, 0.05);
@@ -1049,7 +1141,7 @@ function buildKaelRig(
   thrownSplash.visible = false;
   root.add(thrownSplash);
 
-  return finalizeRig(
+  const kaelRig = finalizeRig(
     root,
     body,
     {
@@ -1072,6 +1164,24 @@ function buildKaelRig(
     },
     owned
   );
+  attachModularHeroGlb(
+    '/models/kael_hero.glb',
+    {
+      Kael_Torso: { pivot: torso, fallback: torsoFallback },
+      Kael_Head: { pivot: head, fallback: headFallback },
+      Kael_Cape: { pivot: cape, fallback: capeFallback },
+      Kael_ArmL: { pivot: leftArm, fallback: armLFallback },
+      Kael_ForearmL: { pivot: leftForearm, fallback: forearmLFallback },
+      Kael_ArmR: { pivot: rightArm, fallback: armRFallback },
+      Kael_ForearmR: { pivot: rightForearm, fallback: forearmRFallback },
+      Kael_LegL: { pivot: leftLeg, fallback: legLFallback },
+      Kael_ShinL: { pivot: leftShin, fallback: shinLFallback },
+      Kael_LegR: { pivot: rightLeg, fallback: legRFallback },
+      Kael_ShinR: { pivot: rightShin, fallback: shinRFallback },
+    },
+    kaelRig
+  );
+  return kaelRig;
 }
 
 /** TSUKI — Ronin de Ceniza (kasa de bambú con máscara oni, manto de plumas de cuervo, farol ámbar y katana curva) */

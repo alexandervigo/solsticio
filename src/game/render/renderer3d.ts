@@ -1402,19 +1402,19 @@ export class Renderer3D {
       targetFov = baseFov + 3;
     }
 
-    // Iluminación y niebla diferenciadas: Catedral Gótica vs Dimensión del Solsticio (Negro/Oro/Blanco)
+    // Iluminación y niebla diferenciadas: Catedral Gótica vs Santuario del Solsticio (Ash & Cinder: Obsidiana, Bronce y Sangre Seca)
     if (inBossArena) {
-      this.hemiLight.color.setHex(0xece7dc);
-      this.hemiLight.groundColor.setHex(0x16120c);
-      this.sunLight.color.setHex(0xfff4dd);
-      this.rimLight.color.setHex(0xf6be58);
+      this.hemiLight.color.setHex(0xb8a38c);
+      this.hemiLight.groundColor.setHex(0x160e0b);
+      this.sunLight.color.setHex(0xe8c48e);
+      this.rimLight.color.setHex(0xd98a36);
       this.bossAuraLight.position.set(
         (state.bossArena?.centerX ?? state.player.x) * WORLD_SCALE,
         5.5,
         (state.bossArena?.centerY ?? state.player.y) * WORLD_SCALE
       );
-      this.bossAuraLight.color.setHex(0xf6b94c);
-      this.bossAuraLight.intensity = (28 + Math.sin(state.elapsed * 5.2) * 8) * (1 - domainDim * 0.6);
+      this.bossAuraLight.color.setHex(0xc86d28);
+      this.bossAuraLight.intensity = (20 + Math.sin(state.elapsed * 4.4) * 5) * (1 - domainDim * 0.6);
     } else {
       this.hemiLight.color.setHex(0x7c92c4);
       this.hemiLight.groundColor.setHex(0x16121b);
@@ -1424,9 +1424,9 @@ export class Renderer3D {
     }
 
     // Oscurecimiento dramático de "Dominio" durante la carga de Ultimate
-    this.hemiLight.intensity = (inBossArena ? 0.78 : 0.35) * (1 - domainDim * 0.72);
-    this.sunLight.intensity = (inBossArena ? 1.52 : 0.68) * (1 - domainDim * 0.74);
-    this.rimLight.intensity = (inBossArena ? 2.25 : 1.85) * (1 - domainDim * 0.35);
+    this.hemiLight.intensity = (inBossArena ? 0.54 : 0.35) * (1 - domainDim * 0.72);
+    this.sunLight.intensity = (inBossArena ? 1.12 : 0.68) * (1 - domainDim * 0.74);
+    this.rimLight.intensity = (inBossArena ? 2.15 : 1.85) * (1 - domainDim * 0.35);
     if (this.scene.fog instanceof THREE.FogExp2) {
       if (domainDim > 0.01 && ult) {
         const domainHex =
@@ -1441,9 +1441,9 @@ export class Renderer3D {
         this.scene.fog.color.copy(this.baseFogColor).lerp(this.domainFogColor, domainDim * 0.85);
         this.scene.fog.density = 0.034 + domainDim * 0.014;
       } else if (inBossArena) {
-        this.domainFogColor.setHex(0x0b0a0d);
+        this.domainFogColor.setHex(0x0d090b);
         this.scene.fog.color.copy(this.domainFogColor);
-        this.scene.fog.density = 0.013;
+        this.scene.fog.density = 0.014;
       } else {
         this.scene.fog.color.copy(this.baseFogColor);
         this.scene.fog.density = this.graphicsSettings.volumetricFog ? 0.034 : 0.024;

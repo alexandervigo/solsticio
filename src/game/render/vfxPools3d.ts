@@ -20,6 +20,7 @@ import {
   createThrustHelixGeometry,
 } from './jayceVfx3d';
 import type { SharedMaterials } from './materials3d';
+import { applyHangTimeCurve } from './motionCraft3d';
 import {
   bakeVerticalLightAO,
   mergeBatchedGeometries,
@@ -41,13 +42,20 @@ import {
 import { WORLD_SCALE, type RenderState3D } from './types';
 import {
   createAlchemicalPoolMaterial,
+  createLyraArcaneWaveMaterial,
+  createLyraAstrolabeSealMaterial,
+  createLyraEclipseDomeMaterial,
   createOrbArcTrailMaterial,
   createTsukiVerticalSlashGeometry,
   createTsukiVerticalSlashMaterial,
+  createVaelenBladeFireGeometry,
+  createVaelenBladeFireMaterial,
   createVaelenLightStreaksGeometry,
   createVaelenLightStreaksMaterial,
   createVaelenSlashArcGeometry,
   createVaelenSlashMaterial,
+  createVaelenSolarBeaconMaterial,
+  createVaelenUltimateSealMaterial,
   createVaelenWhirlwindArcGeometry,
   createVaelenWindMaterial,
 } from './vaelenVfx3d';
@@ -115,6 +123,29 @@ export class VfxPools3D {
     roughness: 0.2,
     metalness: 0.1,
   });
+  // Proyectiles bélicos oscuros del Jefe Final (Arconte del Solsticio): ojiva de hierro/obsidiana + anillo acorazado + brasa carmesí
+  private readonly bossOrdnanceCoreGeo = new THREE.OctahedronGeometry(0.24, 0);
+  private readonly bossOrdnanceNoseGeo = new THREE.ConeGeometry(0.16, 0.56, 6);
+  private readonly bossOrdnanceRingGeo = new THREE.TorusGeometry(0.28, 0.048, 5, 6);
+  private readonly bossOrdnanceIronMat = new THREE.MeshStandardMaterial({
+    color: 0x221d20,
+    emissive: 0x3d090b,
+    emissiveIntensity: 0.85,
+    roughness: 0.28,
+    metalness: 0.72,
+    flatShading: true,
+  });
+  private readonly bossOrdnanceRimMat = new THREE.MeshStandardMaterial({
+    color: 0x5c3a1e,
+    emissive: 0xb91c1c,
+    emissiveIntensity: 1.35,
+    roughness: 0.3,
+    metalness: 0.68,
+    flatShading: true,
+  });
+  private readonly bossOrdnanceEmberMat = new THREE.MeshBasicMaterial({
+    color: 0xe85d26,
+  });
   private readonly brazierBaseGeo = new THREE.CylinderGeometry(0.32, 0.24, 0.72, 6);
   private readonly brazierFlameGeo = new THREE.ConeGeometry(0.24, 0.52, 5);
   private readonly pickupCoinGeo = createGothicCoinGeometry();
@@ -164,6 +195,7 @@ export class VfxPools3D {
   private readonly vaelenWhirlwindArcGeo = createVaelenWhirlwindArcGeometry(0.32, 1.05, 56, 8);
   private readonly vaelenWhirlwindWindGeo = createVaelenWhirlwindArcGeometry(0.22, 1.2, 56, 6);
   private readonly vaelenLightStreaksGeo = createVaelenLightStreaksGeometry(6);
+  private readonly vaelenBladeFireGeo = createVaelenBladeFireGeometry();
   // Arco de estela erosionada corta y fina estrictamente detrás de los Orbes de Eclipse de Lyra
   private readonly orbTrailArcGeo = createVaelenSlashArcGeometry(Math.PI * 0.28, 0.9, 1.06, 18, 4, 0.0);
   // Geometrías verticales exactas del corte descendente de Tsuki (cuerpo 5-step + viento vertical)
@@ -190,6 +222,7 @@ export class VfxPools3D {
 
   // Pools reutilizables
   private readonly projPool: THREE.Group[] = [];
+  private readonly bossOrdnancePool: THREE.Group[] = [];
   private readonly energyOrbPool: THREE.Group[] = [];
   private readonly waveProjPool: THREE.Group[] = [];
   private readonly telegraphPool: THREE.Group[] = [];
@@ -236,6 +269,7 @@ export class VfxPools3D {
   // VFX Cinematográficos de Ultimates
   private readonly ultAuraGroup: THREE.Group;
   private readonly ultScytheGroup: THREE.Group;
+  private readonly ultVaelenSealMesh: THREE.Mesh;
   private readonly ultAtomicGroup: THREE.Group;
   private readonly ultDimensionGroup: THREE.Group;
   private readonly ultJayceGroup: THREE.Group;
@@ -260,6 +294,7 @@ export class VfxPools3D {
 
   // Buffers reutilizables para separar proyectiles, tajos, haces y ondas sin asignar arrays por frame
   private readonly normalProjs: RenderState3D['projectiles'] = [];
+  private readonly bossOrdnanceProjs: RenderState3D['projectiles'] = [];
   private readonly energyProjs: RenderState3D['projectiles'] = [];
   private readonly waveProjs: RenderState3D['projectiles'] = [];
   private readonly normalSlashes: RenderState3D['slashes'] = [];
@@ -411,6 +446,13 @@ export class VfxPools3D {
     this.ultScytheGroup = this.createGiantScytheGroup();
     this.ultScytheGroup.visible = false;
     this.scene.add(this.ultScytheGroup);
+
+    const vaelenSealMat = this.trackMat(createVaelenUltimateSealMaterial());
+    this.ultVaelenSealMesh = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(7.2, 7.2)), vaelenSealMat);
+    this.ultVaelenSealMesh.rotation.x = -Math.PI * 0.5;
+    this.ultVaelenSealMesh.position.y = 0.06;
+    this.ultVaelenSealMesh.visible = false;
+    this.scene.add(this.ultVaelenSealMesh);
 
     this.ultAtomicGroup = this.createAtomicDomeGroup();
     this.ultAtomicGroup.visible = false;
@@ -1042,10 +1084,12 @@ export class VfxPools3D {
 
   private syncProjectiles(state: RenderState3D): void {
     this.normalProjs.length = 0;
+    this.bossOrdnanceProjs.length = 0;
     this.energyProjs.length = 0;
     this.waveProjs.length = 0;
     for (const p of state.projectiles) {
       if (p.isWave) this.waveProjs.push(p);
+      else if (p.fromEnemy && p.visual === 'boss_ordnance') this.bossOrdnanceProjs.push(p);
       else if (!p.fromEnemy && (p.visual === 'energy_orb' || p.visual === 'acid')) this.energyProjs.push(p);
       else this.normalProjs.push(p);
     }
@@ -1163,6 +1207,102 @@ export class VfxPools3D {
         tMat.opacity = 0.75;
         halo.visible = false;
       }
+    });
+
+    // Proyectiles bélicos oscuros del Jefe Final: ojiva blindada de obsidiana + anillo bélico giratorio + humo de pólvora/hollín + estela de brasa
+    this.syncPool(this.bossOrdnancePool, this.bossOrdnanceProjs.length, () => {
+      const grp = new THREE.Group();
+      const warhead = new THREE.Mesh(this.bossOrdnanceNoseGeo, this.bossOrdnanceIronMat);
+      warhead.rotation.z = -Math.PI * 0.5;
+      warhead.position.x = 0.12;
+
+      const core = new THREE.Mesh(this.bossOrdnanceCoreGeo, this.bossOrdnanceEmberMat);
+      core.scale.set(0.62, 0.62, 0.62);
+      core.position.x = -0.05;
+
+      const ring = new THREE.Mesh(this.bossOrdnanceRingGeo, this.bossOrdnanceRimMat);
+      ring.rotation.y = Math.PI * 0.5;
+      ring.position.x = -0.04;
+
+      // Estela oscura de humo bélico / ceniza (NormalBlending para silueta pesada)
+      const darkSmoke = new THREE.Mesh(
+        this.trailPlaneGeo,
+        this.trackMat(
+          new THREE.MeshBasicMaterial({
+            map: this.trailStreakTex,
+            color: 0x120608,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.82,
+            depthWrite: false,
+          })
+        )
+      );
+      darkSmoke.rotation.x = -Math.PI * 0.5;
+      darkSmoke.position.set(-0.78, -0.02, 0);
+      darkSmoke.scale.set(1.85, 1.55, 1);
+
+      // Núcleo incandescente de brasa carmesí/bronce cortando el humo oscuro
+      const emberTrail = new THREE.Mesh(
+        this.trailPlaneGeo,
+        this.trackMat(
+          new THREE.MeshBasicMaterial({
+            map: this.trailStreakTex,
+            color: 0xc2410c,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.88,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
+        )
+      );
+      emberTrail.rotation.x = -Math.PI * 0.5;
+      emberTrail.position.set(-0.66, 0.02, 0);
+      emberTrail.scale.set(1.5, 0.72, 1);
+
+      const halo = new THREE.Sprite(
+        this.trackMat(
+          new THREE.SpriteMaterial({
+            map: this.glowTex,
+            color: 0x991b1b,
+            transparent: true,
+            opacity: 0.72,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
+        )
+      );
+      halo.scale.set(1.45, 1.45, 1);
+
+      grp.add(warhead, core, ring, darkSmoke, emberTrail, halo);
+      this.scene.add(grp);
+      return grp;
+    });
+    this.bossOrdnanceProjs.forEach((p, i) => {
+      const grp = this.bossOrdnancePool[i];
+      const warhead = grp.children[0] as THREE.Mesh;
+      const core = grp.children[1] as THREE.Mesh;
+      const ring = grp.children[2] as THREE.Mesh;
+      const emberTrail = grp.children[4] as THREE.Mesh;
+      const halo = grp.children[5] as THREE.Sprite;
+
+      const ang = Math.atan2(p.vy, p.vx);
+      const pulse = 1 + Math.sin(state.elapsed * 16 + i * 2.1) * 0.1;
+      const rScale = Math.max(1.05, p.radius / 8.5);
+      grp.position.set(p.x * WORLD_SCALE, 1.06, p.y * WORLD_SCALE);
+      grp.rotation.y = -ang;
+      grp.scale.setScalar(rScale);
+
+      warhead.rotation.x = state.elapsed * 9 + i;
+      core.scale.setScalar(0.58 * pulse);
+      ring.rotation.x = state.elapsed * 11 + i * 1.4;
+      ring.rotation.z = state.elapsed * 4.5;
+
+      const isCrimson = p.color === '#B91C1C';
+      (emberTrail.material as THREE.MeshBasicMaterial).color.setHex(isCrimson ? 0xb91c1c : 0xc87d28);
+      (halo.material as THREE.SpriteMaterial).color.setHex(isCrimson ? 0x8f1d1f : 0xa15a1c);
+      halo.scale.set(1.42 * pulse, 1.42 * pulse, 1);
     });
 
     this.syncPool(this.energyOrbPool, this.energyProjs.length, () => {
@@ -2310,6 +2450,7 @@ export class VfxPools3D {
     if (!ult) {
       this.ultAuraGroup.visible = false;
       this.ultScytheGroup.visible = false;
+      this.ultVaelenSealMesh.visible = false;
       this.ultAtomicGroup.visible = false;
       this.ultDimensionGroup.visible = false;
       this.ultJayceGroup.visible = false;
@@ -2318,7 +2459,7 @@ export class VfxPools3D {
     }
     const uColor =
       ult.characterId === 'lyra'
-        ? 0x34d399
+        ? 0x56f0d2
         : ult.characterId === 'kael'
           ? 0xe63c3e
           : ult.characterId === 'tsuki'
@@ -2344,75 +2485,186 @@ export class VfxPools3D {
       this.ultAuraGroup.scale.set(s, 1, s);
     }
 
-    // Vaelen: Hoz milagrosa dorada que se eleva desde su mano, crece de forma majestuosa y asciende al cielo al convocar
-    this.ultScytheGroup.visible = ult.characterId === 'vaelen' && ult.progress > 0 && ult.progress < 0.48;
+    // Vaelen: Sello Alquímico Solar HDR en el suelo (Ash & Cinder) + Hoz Milagrosa con Blade Fire & Hang Time
+    this.ultVaelenSealMesh.visible = ult.characterId === 'vaelen' && ult.progress > 0 && ult.progress < 0.92;
+    if (this.ultVaelenSealMesh.visible) {
+      const sealMat = this.ultVaelenSealMesh.material as THREE.ShaderMaterial;
+      const sealIn = Math.min(1, ult.progress / 0.16);
+      const sealOut = ult.progress > 0.62 ? Math.max(0, 1 - (ult.progress - 0.62) / 0.3) : 1;
+      const sealScale = 0.72 + Math.sin(sealIn * Math.PI * 0.5) * 0.52 + (ult.detonated ? 0.35 : 0);
+      this.ultVaelenSealMesh.position.set(px, 0.065, pz);
+      this.ultVaelenSealMesh.scale.set(sealScale, sealScale, 1);
+      sealMat.uniforms.uTime.value = state.elapsed;
+      sealMat.uniforms.uProgress.value = ult.progress;
+      sealMat.uniforms.uOpacity.value = sealIn * sealOut * 0.95;
+    }
+
+    this.ultScytheGroup.visible = ult.characterId === 'vaelen' && ult.progress > 0 && ult.progress < 0.52;
     if (this.ultScytheGroup.visible) {
       const haloMesh = this.ultScytheGroup.userData.haloMesh as THREE.Mesh;
       const flare = this.ultScytheGroup.userData.flare as THREE.Sprite;
       const bladeMat = this.ultScytheGroup.userData.bladeMat as THREE.MeshStandardMaterial;
       const edgeMat = this.ultScytheGroup.userData.edgeMat as THREE.MeshBasicMaterial;
       const haloMat = this.ultScytheGroup.userData.haloMat as THREE.MeshBasicMaterial;
+      const fireMat = this.ultScytheGroup.userData.fireMat as THREE.ShaderMaterial;
+      const beaconMat = this.ultScytheGroup.userData.beaconMat as THREE.ShaderMaterial;
+
+      fireMat.uniforms.uTime.value = state.elapsed;
+      beaconMat.uniforms.uTime.value = state.elapsed;
 
       if (!ult.detonated) {
-        // Crecimiento notorio de tamaño pequeño (0.55) a inmensidad milagrosa dorada (1.92)
+        // #7 Anticipation (coil inicial 0..0.12) -> crecimiento majestuoso -> #8 Hang Time en el ápex antes de ascender
         const chargeT = Math.min(1, ult.progress / 0.36);
+        const hang = applyHangTimeCurve(chargeT, 0.62, 0.92);
         const easeGrow = chargeT * chargeT * (3 - 2 * chargeT);
-        const miracleSurge = chargeT > 0.62 ? Math.pow((chargeT - 0.62) / 0.38, 1.8) * 0.55 : 0;
-        const scale = 0.55 + easeGrow * 0.92 + miracleSurge;
-        this.ultScytheGroup.position.set(px + 0.35 * (1 - easeGrow * 0.4), 1.65 + easeGrow * 2.15, pz);
+        const miracleSurge = chargeT > 0.58 ? Math.pow((chargeT - 0.58) / 0.42, 1.65) * 0.58 : 0;
+        const scale = 0.52 + easeGrow * 0.96 + miracleSurge;
+        this.ultScytheGroup.position.set(
+          px + 0.32 * (1 - easeGrow * 0.45),
+          1.45 + easeGrow * 2.25 + (hang > 1 ? (hang - 1) * 0.8 : 0),
+          pz
+        );
         this.ultScytheGroup.scale.setScalar(scale);
-        this.ultScytheGroup.rotation.set(0, state.elapsed * 1.45, Math.sin(state.elapsed * 6) * 0.04);
-        haloMesh.rotation.z = state.elapsed * 2.4;
-        bladeMat.emissiveIntensity = 0.45 + easeGrow * 1.15;
-        edgeMat.opacity = 0.65 + easeGrow * 0.35;
-        haloMat.opacity = 0.25 + easeGrow * 0.65;
-        (flare.material as THREE.SpriteMaterial).opacity = 0.28 + easeGrow * 0.52;
-        flare.scale.setScalar(1.8 + easeGrow * 2.2);
+        this.ultScytheGroup.rotation.set(0, state.elapsed * (1.3 + easeGrow * 0.8), Math.sin(state.elapsed * 6.5) * 0.045);
+        haloMesh.rotation.z = state.elapsed * 2.8;
+        bladeMat.emissiveIntensity = 0.55 + easeGrow * 1.25;
+        edgeMat.opacity = 0.68 + easeGrow * 0.32;
+        haloMat.opacity = 0.28 + easeGrow * 0.65;
+        fireMat.uniforms.uIntensity.value = 0.65 + easeGrow * 1.15;
+        beaconMat.uniforms.uProgress.value = 0.15;
+        beaconMat.uniforms.uOpacity.value = easeGrow * 0.55;
+        (flare.material as THREE.SpriteMaterial).opacity = 0.25 + easeGrow * 0.48;
+        flare.scale.setScalar(1.7 + easeGrow * 2.1);
       } else {
-        // Al extender la mano al cielo y detonar, la hoz milagrosa asciende en luz hacia los cielos
-        const ascendT = Math.min(1, Math.max(0, (ult.progress - 0.36) / 0.12));
+        // Detonación: la Hoz Milagrosa rompe el cielo en una columna HDR de brasa y pergamino
+        const ascendT = Math.min(1, Math.max(0, (ult.progress - 0.36) / 0.16));
+        const accel = ascendT * ascendT * ascendT;
         const fade = 1 - ascendT;
-        this.ultScytheGroup.position.set(px, 3.8 + ascendT * 9.5, pz);
-        this.ultScytheGroup.scale.setScalar(2.02 + ascendT * 0.5);
-        this.ultScytheGroup.rotation.y = state.elapsed * 3.8;
-        bladeMat.emissiveIntensity = 1.6 * fade;
+        this.ultScytheGroup.position.set(px, 3.7 + accel * 11.5, pz);
+        this.ultScytheGroup.scale.setScalar(2.06 + ascendT * 0.58);
+        this.ultScytheGroup.rotation.y = state.elapsed * 4.4;
+        bladeMat.emissiveIntensity = 1.8 * fade;
         edgeMat.opacity = fade;
-        haloMat.opacity = fade * 0.8;
-        (flare.material as THREE.SpriteMaterial).opacity = fade * 0.7;
+        haloMat.opacity = fade * 0.85;
+        fireMat.uniforms.uIntensity.value = 1.75 * fade;
+        beaconMat.uniforms.uProgress.value = ascendT;
+        beaconMat.uniforms.uOpacity.value = Math.sin(ascendT * Math.PI) * 0.92;
+        (flare.material as THREE.SpriteMaterial).opacity = fade * 0.68;
       }
     }
 
-    this.ultAtomicGroup.visible = ult.characterId === 'lyra' && ult.detonated;
+    // Lyra: Eclipse del Astrolabio — Sello Astrolabio HDR + Anillos Armilares 3D + Cúpula Fresnel + Onda Rúnica 5-Step (0 GC)
+    this.ultAtomicGroup.visible = ult.characterId === 'lyra' && ult.progress > 0;
     if (this.ultAtomicGroup.visible) {
-      const lyraRel = Math.max(0, Math.min(1, (ult.progress - 0.49) / 0.51));
-      this.ultAtomicGroup.position.set(px, 0.22, pz);
-      const ease = 1 - Math.pow(1 - lyraRel, 2.3);
-      const radiusScale = 1.2 + ease * 17.5;
-      const fade = lyraRel > 0.5 ? Math.max(0, 1 - (lyraRel - 0.5) / 0.5) : 1;
-
-      const rimShell = this.ultAtomicGroup.children[0] as THREE.Mesh;
-      const groundRing = this.ultAtomicGroup.children[1] as THREE.Mesh;
-      const innerRing = this.ultAtomicGroup.children[2] as THREE.Mesh;
-      const flash = this.ultAtomicGroup.children[3] as THREE.Sprite;
-
-      // Cúpula Fresnel hueca en el centro (solo brilla el contorno esmeralda, cero obstrucción)
-      rimShell.scale.set(radiusScale, radiusScale * 0.42, radiusScale);
+      this.ultAtomicGroup.position.set(px, 0, pz);
+      const astrolabeGroup = this.ultAtomicGroup.userData.astrolabeGroup as THREE.Group;
+      const ringA = this.ultAtomicGroup.userData.ringA as THREE.Mesh;
+      const ringB = this.ultAtomicGroup.userData.ringB as THREE.Mesh;
+      const ringC = this.ultAtomicGroup.userData.ringC as THREE.Mesh;
+      const astrolabeMat = this.ultAtomicGroup.userData.astrolabeMat as THREE.MeshStandardMaterial;
+      const jadeRingMat = this.ultAtomicGroup.userData.jadeRingMat as THREE.MeshBasicMaterial;
+      const sealMesh = this.ultAtomicGroup.userData.sealMesh as THREE.Mesh;
+      const sealMat = this.ultAtomicGroup.userData.sealMat as THREE.ShaderMaterial;
+      const pillarMesh = this.ultAtomicGroup.userData.pillarMesh as THREE.Mesh;
+      const pillarMat = this.ultAtomicGroup.userData.pillarMat as THREE.ShaderMaterial;
+      const rimShell = this.ultAtomicGroup.userData.rimShell as THREE.Mesh;
       const rimMat = this.ultAtomicGroup.userData.rimMat as THREE.ShaderMaterial;
-      rimMat.uniforms.uAlpha.value = fade * 0.68;
+      const waveMesh = this.ultAtomicGroup.userData.waveMesh as THREE.Mesh;
+      const waveMat = this.ultAtomicGroup.userData.waveMat as THREE.ShaderMaterial;
+      const whirlMesh = this.ultAtomicGroup.userData.whirlMesh as THREE.Mesh;
+      const whirlMat = this.ultAtomicGroup.userData.whirlMat as THREE.ShaderMaterial;
 
-      // Doble onda expansiva esmeralda a ras de suelo
-      groundRing.scale.set(radiusScale * 2.1, radiusScale * 2.1, 1);
-      groundRing.rotation.z = state.elapsed * 0.85;
-      (this.ultAtomicGroup.userData.ringMat as THREE.MeshBasicMaterial).opacity = fade * 0.78;
+      sealMat.uniforms.uTime.value = state.elapsed;
+      sealMat.uniforms.uProgress.value = ult.progress;
+      pillarMat.uniforms.uTime.value = state.elapsed;
+      rimMat.uniforms.uTime.value = state.elapsed;
+      waveMat.uniforms.uTime.value = state.elapsed;
+      whirlMat.uniforms.uTime.value = state.elapsed;
 
-      innerRing.scale.set(radiusScale * 1.45, radiusScale * 1.45, 1);
-      innerRing.rotation.z = -state.elapsed * 1.25;
-      (this.ultAtomicGroup.userData.innerRingMat as THREE.MeshBasicMaterial).opacity = fade * 0.52;
+      // 1. Sello Astrolabio Rúnico en el suelo (visible durante carga y detonación)
+      const sealIn = Math.min(1, ult.progress / 0.16);
+      const sealOut = ult.progress > 0.7 ? Math.max(0, 1 - (ult.progress - 0.7) / 0.3) : 1;
+      const sealScale = 0.68 + Math.sin(sealIn * Math.PI * 0.5) * 0.55 + (ult.detonated ? 0.65 : 0);
+      sealMesh.visible = sealOut > 0.01;
+      sealMesh.scale.set(sealScale, sealScale, 1);
+      sealMat.uniforms.uOpacity.value = sealIn * sealOut * 0.96;
 
-      // Destello inicial compacto que se disipa rápido para dejar ver el combate
-      const flashFade = Math.max(0, 1 - lyraRel * 3.2);
-      flash.scale.setScalar(2.4 + ease * 4.5);
-      (flash.material as THREE.SpriteMaterial).opacity = flashFade * 0.55;
+      if (!ult.detonated) {
+        // Fase de carga: #7 Anticipation -> #8 Hang Time en el ápex con anillos armilares girando
+        const chargeT = Math.min(1, ult.progress / 0.49);
+        const hang = applyHangTimeCurve(chargeT, 0.58, 0.92);
+        const easeGrow = chargeT * chargeT * (3 - 2 * chargeT);
+
+        astrolabeGroup.visible = true;
+        astrolabeGroup.position.set(0, 1.35 + easeGrow * 0.95 + (hang > 1 ? (hang - 1) * 0.65 : 0), 0);
+        const astroScale = 0.65 + easeGrow * 1.15;
+        astrolabeGroup.scale.setScalar(astroScale);
+        ringA.rotation.set(state.elapsed * 1.8, state.elapsed * 2.4, 0.35);
+        ringB.rotation.set(-state.elapsed * 2.2, 0.5, state.elapsed * 1.9);
+        ringC.rotation.set(0.45, -state.elapsed * 3.1, state.elapsed * 1.5);
+        astrolabeMat.opacity = Math.min(0.95, chargeT * 2.2);
+        astrolabeMat.emissiveIntensity = 0.45 + easeGrow * 1.3;
+        jadeRingMat.opacity = 0.35 + easeGrow * 0.65;
+
+        pillarMesh.visible = true;
+        pillarMesh.scale.set(0.85 + easeGrow * 0.6, 1.0, 0.85 + easeGrow * 0.6);
+        pillarMat.uniforms.uProgress.value = 0.15;
+        pillarMat.uniforms.uOpacity.value = easeGrow * 0.68;
+
+        rimShell.visible = false;
+        waveMesh.visible = false;
+        whirlMesh.visible = false;
+      } else {
+        // Fase de detonación: los anillos estallan hacia afuera + Cúpula Fresnel HDR + Onda Rúnica + Barrido 360° Jade
+        const lyraRel = Math.max(0, Math.min(1, (ult.progress - 0.49) / 0.51));
+        const ease = 1 - Math.pow(1 - lyraRel, 2.4);
+        const radiusScale = 1.2 + ease * 17.8;
+        const fade = lyraRel > 0.48 ? Math.max(0, 1 - (lyraRel - 0.48) / 0.52) : 1;
+
+        // Anillos armilares explotan expandiéndose y disolviéndose
+        const ringBurst = Math.min(1, lyraRel / 0.45);
+        astrolabeGroup.visible = ringBurst < 0.98;
+        if (astrolabeGroup.visible) {
+          astrolabeGroup.position.set(0, 2.3 - ringBurst * 0.6, 0);
+          astrolabeGroup.scale.setScalar(1.8 + ringBurst * 4.8);
+          ringA.rotation.set(state.elapsed * 4.2, state.elapsed * 5.1, 0.35);
+          ringB.rotation.set(-state.elapsed * 4.8, 0.5, state.elapsed * 4.2);
+          ringC.rotation.set(0.45, -state.elapsed * 5.8, state.elapsed * 3.8);
+          astrolabeMat.opacity = (1 - ringBurst) * 0.92;
+          jadeRingMat.opacity = (1 - ringBurst) * 0.95;
+        }
+
+        // Columna espectral se disipa rápido al detonar
+        const pillarFade = Math.max(0, 1 - lyraRel * 3.2);
+        pillarMesh.visible = pillarFade > 0.02;
+        pillarMesh.scale.set(1.45 + ease * 1.8, 1.0, 1.45 + ease * 1.8);
+        pillarMat.uniforms.uProgress.value = Math.min(1, lyraRel * 2.2);
+        pillarMat.uniforms.uOpacity.value = pillarFade * 0.92;
+
+        // Cúpula Fresnel de Eclipse HDR (hueca al centro, cero obstrucción)
+        rimShell.visible = fade > 0.02;
+        rimShell.position.y = 0.14;
+        rimShell.scale.set(radiusScale, radiusScale * 0.42, radiusScale);
+        rimMat.uniforms.uProgress.value = lyraRel;
+        rimMat.uniforms.uAlpha.value = fade * 0.82;
+
+        // Onda expansiva rúnica HDR erosionada a ras de suelo
+        waveMesh.visible = fade > 0.02;
+        waveMesh.scale.set(radiusScale * 2.08, radiusScale * 2.08, 1);
+        waveMesh.rotation.z = state.elapsed * 0.65;
+        waveMat.uniforms.uProgress.value = lyraRel;
+        waveMat.uniforms.uOpacity.value = fade * 0.95;
+
+        // Barrido 360° Jade Espectral (5-Step Shader) acompañando el frente de onda
+        const whirlT = Math.min(1, lyraRel / 0.72);
+        whirlMesh.visible = whirlT < 0.98;
+        if (whirlMesh.visible) {
+          whirlMesh.scale.setScalar(1.8 + ease * 14.2);
+          whirlMesh.rotation.y = state.elapsed * 2.4;
+          whirlMat.uniforms.uProgress.value = whirlT;
+          whirlMat.uniforms.uOpacity.value = (1 - whirlT) * 0.92;
+        }
+      }
     }
 
     this.ultAlchemyMesh.visible = ult.characterId === 'kael' && ult.progress > 0.15;
@@ -2621,82 +2873,64 @@ export class VfxPools3D {
       const grp = new THREE.Group();
       const pivot = new THREE.Group();
 
+      // PBR Ash & Cinder (metalness <= 0.75, bronce forjado con filo incandescente)
       const bladeMat = this.trackMat(
         new THREE.MeshStandardMaterial({
-          color: 0xffdf85,
-          emissive: 0xd98a1c,
+          color: 0xe6c792,
+          emissive: 0xc87a28,
           emissiveIntensity: 1.05,
-          roughness: 0.18,
-          metalness: 0.85,
+          roughness: 0.24,
+          metalness: 0.72,
           transparent: true,
           opacity: 0.98,
         })
       );
       const edgeMat = this.trackMat(
         new THREE.MeshBasicMaterial({
-          color: 0xfff8dc,
+          color: 0xfff4d6,
           transparent: true,
           opacity: 0.95,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
         })
       );
-      const swipeMat = this.trackMat(
-        new THREE.MeshBasicMaterial({
-          map: this.slashArcTex,
-          color: 0xffd269,
-          side: THREE.DoubleSide,
-          transparent: true,
-          opacity: 0,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        })
-      );
 
-      // Guadaña dorada esculpida orientada en plano vertical-diagonal para impactar con el FILO hacia abajo
+      // Guadaña sagrada con Blade Fire HDR vivo sobre el filo
       const scytheBody = this.buildSacredScytheAssembly(bladeMat, edgeMat, false);
-      // Invertir la hoja para que el filo creciente apunte hacia abajo al caer y tajar
+      const fireMat = this.trackMat(createVaelenBladeFireMaterial(0xf6b84c));
+      const bladeFire = new THREE.Mesh(this.vaelenBladeFireGeo, fireMat);
+      bladeFire.position.set(0.32, 2.38, 0);
+      bladeFire.scale.setScalar(1.38);
+      scytheBody.add(bladeFire);
+
       scytheBody.rotation.set(0, 0, Math.PI);
       scytheBody.position.set(0, 1.35, 0);
       pivot.add(scytheBody);
 
-      // Estela dorada vertical/diagonal que deja la hoja al caer y tajar
-      const trailMat = this.trackMat(
-        new THREE.MeshBasicMaterial({
-          map: this.trailStreakTex,
-          color: 0xffd770,
-          side: THREE.DoubleSide,
-          transparent: true,
-          opacity: 0,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        })
-      );
-      const streakPlane = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(8.5, 1.6)), trailMat);
-      streakPlane.rotation.z = -Math.PI * 0.44;
-      streakPlane.position.set(-0.6, 3.6, 0);
+      // Pipeline de 5 Pasos HDR (Arc Mesh + UV Slide + Noise Erosion + HDR Edge + Wind Wrap + Light Streaks)
+      const slashMat = this.trackMat(createVaelenSlashMaterial());
+      const windMat = this.trackMat(createVaelenWindMaterial());
+      const streakMat = this.trackMat(createVaelenLightStreaksMaterial());
 
-      // Arco cortante dorado vertical-inclinado al morder el suelo
-      const swipePlane = new THREE.Mesh(this.sacredScytheGeos.swipeArc, swipeMat);
-      swipePlane.rotation.set(0.32, 0, -Math.PI * 0.35);
-      swipePlane.position.set(0.2, 1.4, 0);
+      const cleaveFxGroup = new THREE.Group();
+      cleaveFxGroup.position.set(0.35, 1.25, 0);
+      // Orientar el arco 5-step en plano vertical-diagonal mordiendo el suelo
+      cleaveFxGroup.rotation.set(0.28, 0, -Math.PI * 0.42);
+      cleaveFxGroup.scale.setScalar(3.35);
 
-      // Haz de luz dorado fino que marca en el suelo dónde caerá el filo
-      const beaconMat = this.trackMat(
-        new THREE.MeshBasicMaterial({
-          color: 0xfde68a,
-          side: THREE.DoubleSide,
-          transparent: true,
-          opacity: 0,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        })
-      );
+      const mainArc = new THREE.Mesh(this.vaelenSlashArcGeo, slashMat);
+      const windArc = new THREE.Mesh(this.vaelenWindArcGeo, windMat);
+      const streaks = new THREE.Mesh(this.vaelenLightStreaksGeo, streakMat);
+      cleaveFxGroup.add(mainArc, windArc, streaks);
+
+      // Haz solar erosionado HDR (reemplaza el cilindro plano MeshBasicMaterial)
+      const beaconMat = this.trackMat(createVaelenSolarBeaconMaterial());
       const beacon = new THREE.Mesh(this.sacredScytheGeos.beacon, beaconMat);
       beacon.position.y = 7.0;
+      beacon.scale.set(1.55, 1, 1.55);
 
-      grp.add(pivot, streakPlane, swipePlane, beacon);
-      grp.userData = { pivot, bladeMat, edgeMat, swipeMat, trailMat, beaconMat };
+      grp.add(pivot, cleaveFxGroup, beacon);
+      grp.userData = { pivot, bladeMat, edgeMat, fireMat, slashMat, windMat, streakMat, beaconMat, cleaveFxGroup };
       this.scene.add(grp);
       return grp;
     });
@@ -2706,50 +2940,91 @@ export class VfxPools3D {
       const pivot = grp.userData.pivot as THREE.Group;
       const bladeMat = grp.userData.bladeMat as THREE.MeshStandardMaterial;
       const edgeMat = grp.userData.edgeMat as THREE.MeshBasicMaterial;
-      const swipeMat = grp.userData.swipeMat as THREE.MeshBasicMaterial;
-      const trailMat = grp.userData.trailMat as THREE.MeshBasicMaterial;
-      const beaconMat = grp.userData.beaconMat as THREE.MeshBasicMaterial;
+      const fireMat = grp.userData.fireMat as THREE.ShaderMaterial;
+      const slashMat = grp.userData.slashMat as THREE.ShaderMaterial;
+      const windMat = grp.userData.windMat as THREE.ShaderMaterial;
+      const streakMat = grp.userData.streakMat as THREE.ShaderMaterial;
+      const beaconMat = grp.userData.beaconMat as THREE.ShaderMaterial;
+      const cleaveFxGroup = grp.userData.cleaveFxGroup as THREE.Group;
       const p = hs.progress;
+      const seed = (i * 1.73 + hs.angle * 0.7) % 10;
 
       grp.position.set(hs.x * WORLD_SCALE, 0, hs.y * WORLD_SCALE);
       grp.rotation.y = -hs.angle;
 
-      if (p < 0.34) {
-        // Picada en diagonal con el filo dorado hacia abajo + estela luminosa cayendo del cielo
-        const diveT = p / 0.34;
+      fireMat.uniforms.uTime.value = state.elapsed;
+      slashMat.uniforms.uTime.value = state.elapsed;
+      slashMat.uniforms.uSeed.value = seed;
+      windMat.uniforms.uTime.value = state.elapsed;
+      windMat.uniforms.uSeed.value = seed;
+      beaconMat.uniforms.uTime.value = state.elapsed;
+      beaconMat.uniforms.uSeed.value = seed;
+
+      if (p < 0.14) {
+        // #7 Anticipation + #8 Hang Time: la guadaña se manifiesta y se suspende en lo alto mientras el haz marca el objetivo
+        const poiseT = p / 0.14;
+        const poiseEase = 1 - Math.pow(1 - poiseT, 3);
+        pivot.position.set(-1.85, 13.4 + Math.sin(poiseT * Math.PI) * 0.55, 0);
+        pivot.rotation.set(0, 0, 0.72 - poiseEase * 0.12);
+        pivot.scale.setScalar(1.15 + poiseEase * 0.25);
+        bladeMat.opacity = poiseEase;
+        edgeMat.opacity = poiseEase * 0.95;
+        fireMat.uniforms.uIntensity.value = 0.75 + poiseEase * 0.65;
+        beaconMat.uniforms.uProgress.value = poiseT * 0.25;
+        beaconMat.uniforms.uOpacity.value = poiseEase * 0.78;
+        cleaveFxGroup.visible = false;
+      } else if (p < 0.34) {
+        // Picada explosiva con aceleración cúbica hacia el impacto
+        const diveT = (p - 0.14) / 0.2;
         const easeIn = diveT * diveT * diveT;
-        pivot.position.set(-1.6 * (1 - easeIn), 12.8 * (1 - easeIn) + 0.9, 0);
-        pivot.rotation.set(0, 0, 0.55 - easeIn * 0.65);
-        pivot.scale.setScalar(1.25 + easeIn * 0.45);
-        bladeMat.opacity = Math.min(1, diveT * 2.4);
-        edgeMat.opacity = Math.min(0.98, diveT * 2.4);
-        trailMat.opacity = Math.sin(diveT * Math.PI) * 0.82;
-        swipeMat.opacity = 0;
-        beaconMat.opacity = Math.sin(diveT * Math.PI) * 0.45;
-      } else if (p < 0.72) {
-        // Tajo vertical-diagonal mordiendo el suelo y barriendo enemigos hacia adelante con estela dorada
-        const cleaveT = (p - 0.34) / 0.38;
-        const easeOut = 1 - Math.pow(1 - cleaveT, 3);
-        pivot.position.set(easeOut * 1.45, 0.9 - Math.sin(cleaveT * Math.PI) * 0.35, 0);
-        pivot.rotation.set(0, 0, -0.1 - easeOut * 1.35);
-        pivot.scale.setScalar(1.7);
+        pivot.position.set(-1.85 * (1 - easeIn), 13.4 * (1 - easeIn) + 0.9, 0);
+        pivot.rotation.set(0, 0, 0.6 - easeIn * 0.72);
+        pivot.scale.setScalar(1.4 + easeIn * 0.38);
         bladeMat.opacity = 1;
         edgeMat.opacity = 0.98;
-        trailMat.opacity = Math.max(0, (1 - cleaveT * 1.5) * 0.72);
-        swipeMat.opacity = Math.sin(cleaveT * Math.PI) * 0.92;
-        beaconMat.opacity = Math.max(0, (1 - cleaveT * 3) * 0.28);
+        fireMat.uniforms.uIntensity.value = 1.4 + easeIn * 0.4;
+        beaconMat.uniforms.uProgress.value = 0.25 + diveT * 0.45;
+        beaconMat.uniforms.uOpacity.value = (1 - diveT * 0.35) * 0.85;
+        cleaveFxGroup.visible = false;
+      } else if (p < 0.72) {
+        // #12 Kinetic Chain Cleave: muerde la piedra disparando el arco 5-Step HDR + Wind Wrap + Light Streaks
+        const cleaveT = (p - 0.34) / 0.38;
+        const easeOut = 1 - Math.pow(1 - cleaveT, 3);
+        pivot.position.set(easeOut * 1.55, 0.9 - Math.sin(cleaveT * Math.PI) * 0.38, 0);
+        pivot.rotation.set(0, 0, -0.12 - easeOut * 1.38);
+        pivot.scale.setScalar(1.78);
+        bladeMat.opacity = 1;
+        edgeMat.opacity = 0.98;
+        fireMat.uniforms.uIntensity.value = 1.75 * (1 - cleaveT * 0.35);
+        beaconMat.uniforms.uProgress.value = 0.7 + cleaveT * 0.3;
+        beaconMat.uniforms.uOpacity.value = Math.max(0, (1 - cleaveT * 2.2) * 0.52);
+
+        cleaveFxGroup.visible = true;
+        slashMat.uniforms.uProgress.value = cleaveT;
+        slashMat.uniforms.uOpacity.value = 1.0;
+        windMat.uniforms.uProgress.value = cleaveT;
+        windMat.uniforms.uOpacity.value = 0.95;
+        streakMat.uniforms.uProgress.value = cleaveT;
+        streakMat.uniforms.uOpacity.value = 1.0;
       } else {
-        // Desvanecimiento dorado tras clavar el filo
+        // #9 Landing Recovery / Recoil: vibración clavada en la piedra y disolución a brasa y ceniza
         const fadeT = (p - 0.72) / 0.28;
         const fade = 1 - fadeT;
-        pivot.position.set(1.45 + fadeT * 0.4, 0.9 + fadeT * 1.1, 0);
-        pivot.rotation.set(0, 0, -1.45 - fadeT * 0.15);
-        pivot.scale.setScalar(1.7 * (1 - fadeT * 0.18));
+        const tremor = Math.sin(fadeT * Math.PI * 5) * 0.045 * fade;
+        pivot.position.set(1.55 + fadeT * 0.32, 0.9 + fadeT * 0.85, 0);
+        pivot.rotation.set(0, 0, -1.5 + tremor - fadeT * 0.12);
+        pivot.scale.setScalar(1.78 * (1 - fadeT * 0.16));
         bladeMat.opacity = fade;
         edgeMat.opacity = fade * 0.9;
-        trailMat.opacity = 0;
-        swipeMat.opacity = fade * 0.32;
-        beaconMat.opacity = 0;
+        fireMat.uniforms.uIntensity.value = fade * 0.95;
+        beaconMat.uniforms.uOpacity.value = 0;
+
+        cleaveFxGroup.visible = fade > 0.05;
+        slashMat.uniforms.uProgress.value = 0.82 + fadeT * 0.18;
+        slashMat.uniforms.uOpacity.value = fade * 0.5;
+        windMat.uniforms.uProgress.value = 0.82 + fadeT * 0.18;
+        windMat.uniforms.uOpacity.value = fade * 0.4;
+        streakMat.uniforms.uOpacity.value = 0;
       }
     });
   }
@@ -3076,18 +3351,19 @@ export class VfxPools3D {
   }
 
   private createGiantScytheGroup(): THREE.Group {
+    // PBR Ash & Cinder (metalness <= 0.75) + Blade Fire HDR + Pilar de Ascensión erosionado
     const bladeMat = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0xffe494,
-        emissive: 0xe69a24,
-        emissiveIntensity: 0.9,
-        roughness: 0.16,
-        metalness: 0.88,
+        color: 0xe6c792,
+        emissive: 0xc87a28,
+        emissiveIntensity: 0.95,
+        roughness: 0.22,
+        metalness: 0.72,
       })
     );
     const edgeMat = this.trackMat(
       new THREE.MeshBasicMaterial({
-        color: 0xfffbe6,
+        color: 0xfff4d6,
         transparent: true,
         opacity: 0.95,
         blending: THREE.AdditiveBlending,
@@ -3096,13 +3372,25 @@ export class VfxPools3D {
     );
     const grp = this.buildSacredScytheAssembly(bladeMat, edgeMat, true);
 
+    const fireMat = this.trackMat(createVaelenBladeFireMaterial(0xf6b84c));
+    const bladeFire = new THREE.Mesh(this.vaelenBladeFireGeo, fireMat);
+    bladeFire.position.set(0.32, 2.38, 0);
+    bladeFire.scale.setScalar(1.42);
+    grp.add(bladeFire);
+
+    const beaconMat = this.trackMat(createVaelenSolarBeaconMaterial());
+    const beacon = new THREE.Mesh(this.sacredScytheGeos.beacon, beaconMat);
+    beacon.position.set(0, 2.8, 0);
+    beacon.scale.set(1.35, 0.75, 1.35);
+    grp.add(beacon);
+
     const flare = new THREE.Sprite(
       this.trackMat(
         new THREE.SpriteMaterial({
           map: this.glowTex,
-          color: 0xffd269,
+          color: 0xc89b54,
           transparent: true,
-          opacity: 0.55,
+          opacity: 0.52,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
         })
@@ -3114,68 +3402,96 @@ export class VfxPools3D {
 
     grp.userData.bladeMat = bladeMat;
     grp.userData.edgeMat = edgeMat;
+    grp.userData.fireMat = fireMat;
+    grp.userData.beaconMat = beaconMat;
     grp.userData.flare = flare;
     return grp;
   }
 
   private createAtomicDomeGroup(): THREE.Group {
     const grp = new THREE.Group();
-    // Cúpula Fresnel hueca esmeralda: el interior es transparente para nunca obstruir la arena
-    const rimMat = this.trackMat(createEventHorizonRimMaterial());
-    rimMat.uniforms.uColor.value.setHex(0x34d399);
-    rimMat.uniforms.uAlpha.value = 0;
+
+    // 1. Anillos Armilares 3D del Astrolabio (bronce forjado + Jade Espectral, metalness <= 0.75)
+    const astrolabeGroup = new THREE.Group();
+    const astrolabeMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xd8c3a5,
+        emissive: 0x3a9d8f,
+        emissiveIntensity: 0.75,
+        roughness: 0.28,
+        metalness: 0.7,
+        transparent: true,
+        opacity: 0.92,
+      })
+    );
+    const jadeRingMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x56f0d2,
+        transparent: true,
+        opacity: 0.85,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    const ringA = new THREE.Mesh(this.trackGeo(new THREE.TorusGeometry(1.18, 0.032, 8, 42)), astrolabeMat);
+    const ringB = new THREE.Mesh(this.trackGeo(new THREE.TorusGeometry(0.92, 0.026, 8, 36)), jadeRingMat);
+    const ringC = new THREE.Mesh(this.trackGeo(new THREE.TorusGeometry(0.66, 0.02, 8, 32)), astrolabeMat);
+    astrolabeGroup.add(ringA, ringB, ringC);
+
+    // 2. Sello Astrolabio Rúnico HDR en el suelo
+    const sealMat = this.trackMat(createLyraAstrolabeSealMaterial());
+    const sealMesh = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(8.4, 8.4)), sealMat);
+    sealMesh.rotation.x = -Math.PI * 0.5;
+    sealMesh.position.y = 0.065;
+
+    // 3. Pilar Espectral Jade HDR durante la canalización
+    const pillarMat = this.trackMat(createVaelenSolarBeaconMaterial());
+    pillarMat.uniforms.uColorCore.value.setHex(0xe8fff9);
+    pillarMat.uniforms.uColorMid.value.setHex(0x56f0d2);
+    pillarMat.uniforms.uColorDeep.value.setHex(0x1b5e54);
+    const pillarMesh = new THREE.Mesh(this.sacredScytheGeos.beacon, pillarMat);
+    pillarMesh.position.y = 6.5;
+
+    // 4. Cúpula Fresnel de Eclipse HDR (hueca al centro, venas FBM Jade Espectral)
+    const rimMat = this.trackMat(createLyraEclipseDomeMaterial());
     const rimShell = new THREE.Mesh(
-      this.trackGeo(new THREE.SphereGeometry(1, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.55)),
+      this.trackGeo(new THREE.SphereGeometry(1, 32, 20, 0, Math.PI * 2, 0, Math.PI * 0.55)),
       rimMat
     );
 
-    const ringMat = this.trackMat(
-      new THREE.MeshBasicMaterial({
-        map: this.shockwaveTex,
-        color: 0x34d399,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.78,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    );
-    const groundRing = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(1, 1)), ringMat);
-    groundRing.rotation.x = -Math.PI * 0.5;
-    groundRing.position.y = 0.06;
+    // 5. Onda expansiva rúnica HDR erosionada a ras de suelo
+    const waveMat = this.trackMat(createLyraArcaneWaveMaterial());
+    const waveMesh = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(1, 1)), waveMat);
+    waveMesh.rotation.x = -Math.PI * 0.5;
+    waveMesh.position.y = 0.09;
 
-    const innerRingMat = this.trackMat(
-      new THREE.MeshBasicMaterial({
-        map: this.shockwaveTex,
-        color: 0xa7f3d0,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.52,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    );
-    const innerRing = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(1, 1)), innerRingMat);
-    innerRing.rotation.x = -Math.PI * 0.5;
-    innerRing.position.y = 0.1;
+    // 6. Barrido 360° Jade Espectral (5-Step HDR Shader) acompañando el impacto
+    const whirlMat = this.trackMat(createVaelenSlashMaterial());
+    whirlMat.uniforms.uColorCore.value.setHex(0xe8fff9);
+    whirlMat.uniforms.uColorMid.value.setHex(0x56f0d2);
+    whirlMat.uniforms.uColorDeep.value.setHex(0x1b5e54);
+    const whirlMesh = new THREE.Mesh(this.vaelenWhirlwindArcGeo, whirlMat);
+    whirlMesh.position.y = 0.52;
 
-    const flash = new THREE.Sprite(
-      this.trackMat(
-        new THREE.SpriteMaterial({
-          map: this.glowTex,
-          color: 0x6ee7b7,
-          transparent: true,
-          opacity: 0.55,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        })
-      )
-    );
-    flash.position.y = 0.6;
-    flash.scale.set(2.4, 2.4, 1);
-
-    grp.add(rimShell, groundRing, innerRing, flash);
-    grp.userData = { rimMat, ringMat, innerRingMat };
+    grp.add(astrolabeGroup, sealMesh, pillarMesh, rimShell, waveMesh, whirlMesh);
+    grp.userData = {
+      astrolabeGroup,
+      ringA,
+      ringB,
+      ringC,
+      astrolabeMat,
+      jadeRingMat,
+      sealMesh,
+      sealMat,
+      pillarMesh,
+      pillarMat,
+      rimShell,
+      rimMat,
+      waveMesh,
+      waveMat,
+      whirlMesh,
+      whirlMat,
+    };
     return grp;
   }
 
@@ -4090,6 +4406,9 @@ export class VfxPools3D {
       this.spearGeo,
       this.energyOrbGeo,
       this.enemyProjGeo,
+      this.bossOrdnanceCoreGeo,
+      this.bossOrdnanceNoseGeo,
+      this.bossOrdnanceRingGeo,
       this.brazierBaseGeo,
       this.brazierFlameGeo,
       this.pickupCoinGeo,
@@ -4138,6 +4457,7 @@ export class VfxPools3D {
       this.vaelenWhirlwindArcGeo,
       this.vaelenWhirlwindWindGeo,
       this.vaelenLightStreaksGeo,
+      this.vaelenBladeFireGeo,
       this.orbTrailArcGeo,
       this.tsukiVertSlashGeo,
       this.tsukiVertWindGeo,
@@ -4154,6 +4474,9 @@ export class VfxPools3D {
 
     this.crystalHeartMat.dispose();
     this.gothicCoinMat.dispose();
+    this.bossOrdnanceIronMat.dispose();
+    this.bossOrdnanceRimMat.dispose();
+    this.bossOrdnanceEmberMat.dispose();
     for (const m of this.ownedMaterials) m.dispose();
     this.ownedMaterials.length = 0;
   }

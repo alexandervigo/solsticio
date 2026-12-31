@@ -31,6 +31,10 @@ export interface RenderState3D {
     dashSlashReady: boolean;
     moveForwardDot: number;
     moveRightDot: number;
+    moveSpeedRatio: number;
+    targetDist: number;
+    hitDirLocalX: number;
+    hitDirLocalZ: number;
     lanternLevel: number;
     hurtFlash: boolean;
     accentColor: string;
@@ -183,7 +187,7 @@ export interface RenderState3D {
     color: string;
     fromEnemy: boolean;
     isWave?: boolean;
-    visual?: 'blade' | 'energy_orb' | 'spear' | 'lightning_bolt' | 'acid' | 'enemy';
+    visual?: 'blade' | 'energy_orb' | 'spear' | 'lightning_bolt' | 'acid' | 'enemy' | 'boss_ordnance';
   }>;
   slashes: Array<{
     x: number;
