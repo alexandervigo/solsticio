@@ -518,6 +518,8 @@ function createEclipseSkyDomeMaterial(): THREE.ShaderMaterial {
   });
 }
 
+const DEPTH_SKIP_LAYER = 1;
+
 export class Renderer3D {
   public readonly domElement: HTMLCanvasElement;
   private readonly renderer: THREE.WebGLRenderer;
@@ -526,7 +528,7 @@ export class Renderer3D {
   private readonly materials = createSharedMaterials();
 
   private readonly floorPbr: PbrTextureSet;
-  private readonly envTex: THREE.Texture;
+  private readonly envRt: THREE.WebGLRenderTarget;
   private readonly glowTex: THREE.CanvasTexture;
   private readonly alchemySealTex: THREE.CanvasTexture;
 
@@ -557,6 +559,7 @@ export class Renderer3D {
   private readonly victoryRiftMat: THREE.ShaderMaterial;
 
   private readonly entitySync: EntitySync3D;
+  private readonly vfxRoot = new THREE.Group();
   private readonly vfxPools: VfxPools3D;
   private readonly composer: EffectComposer;
   private readonly composerTarget: THREE.WebGLRenderTarget;
@@ -565,6 +568,7 @@ export class Renderer3D {
   private readonly aoDofPass: ShaderPass;
   private readonly bloomPass: UnrealBloomPass;
   private readonly gradePass: ShaderPass;
+  private readonly outputPass: OutputPass;
 
   private graphicsQuality: GraphicsQuality = 'high';
   private graphicsSettings: GraphicsSettings = createGraphicsPreset('high');
@@ -617,11 +621,12 @@ export class Renderer3D {
 
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2(0x465282, 0.034);
-    this.envTex = createCathedralEnvironment(this.renderer);
-    this.scene.environment = this.envTex;
+    this.envRt = createCathedralEnvironment(this.renderer);
+    this.scene.environment = this.envRt.texture;
     this.scene.environmentIntensity = 0.65;
 
     this.camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.5, 135);
+    this.camera.layers.enableAll();
     this.camera.position.set(0, 13.8, 11.6);
     this.camera.lookAt(0, 0.75, 0);
 
@@ -630,6 +635,7 @@ export class Renderer3D {
     this.skyDomeMesh = new THREE.Mesh(new THREE.SphereGeometry(76, 24, 16), this.skyDomeMat);
     this.skyDomeMesh.frustumCulled = false;
     this.skyDomeMesh.renderOrder = -10;
+    this.skyDomeMesh.layers.set(DEPTH_SKIP_LAYER);
     this.scene.add(this.skyDomeMesh);
 
     // Iluminación cinematográfica gótica (luz lunar fría + contra cálido de bronce + antorchas físicas)
@@ -695,6 +701,7 @@ export class Renderer3D {
       const beam = new THREE.Mesh(this.windowBeamGeo, mat);
       beam.renderOrder = 3;
       beam.frustumCulled = false;
+      beam.layers.set(DEPTH_SKIP_LAYER);
       this.scene.add(beam);
       this.windowBeamMeshes.push(beam);
     }
@@ -733,6 +740,7 @@ export class Renderer3D {
 
     // Brasas ambientales y estrato de bruma volumétrica atmosférica (1 draw call)
     this.emberPoints = this.buildEmberPoints();
+    this.emberPoints.layers.set(DEPTH_SKIP_LAYER);
     this.scene.add(this.emberPoints);
 
     this.volumetricMistMat = createVolumetricMistMaterial();
@@ -741,6 +749,7 @@ export class Renderer3D {
     this.volumetricMistMesh = new THREE.Mesh(mistGeo, this.volumetricMistMat);
     this.volumetricMistMesh.position.y = 0.58;
     this.volumetricMistMesh.renderOrder = 2;
+    this.volumetricMistMesh.layers.set(DEPTH_SKIP_LAYER);
     this.scene.add(this.volumetricMistMesh);
 
     // Grieta dimensional de Victoria (oculta hasta derrotar al Jefe Final, 1 draw call, 0 GC)
@@ -749,11 +758,13 @@ export class Renderer3D {
     this.victoryRiftMesh.visible = false;
     this.victoryRiftMesh.frustumCulled = false;
     this.victoryRiftMesh.renderOrder = 4;
+    this.victoryRiftMesh.layers.set(DEPTH_SKIP_LAYER);
     this.scene.add(this.victoryRiftMesh);
 
     // Subsistemas especializados
     this.entitySync = new EntitySync3D(this.scene, this.materials);
-    this.vfxPools = new VfxPools3D(this.scene, this.materials, this.glowTex, this.alchemySealTex);
+    this.scene.add(this.vfxRoot);
+    this.vfxPools = new VfxPools3D(this.vfxRoot, this.materials, this.glowTex, this.alchemySealTex);
 
     // Post-procesado HDR: MSAA 4× en desktop WebGL2; en táctiles/WebGL1 usar UnsignedByteType seguro para nunca fallar al crear el renderer
     const isCoarseTouch =
@@ -796,7 +807,8 @@ export class Renderer3D {
     this.composer.addPass(this.bloomPass);
     this.gradePass = new ShaderPass(GothicGradeShader);
     this.composer.addPass(this.gradePass);
-    this.composer.addPass(new OutputPass());
+    this.outputPass = new OutputPass();
+    this.composer.addPass(this.outputPass);
 
     this.setGraphicsQuality('high');
 
@@ -1038,6 +1050,21 @@ export class Renderer3D {
     return this.worldAimOut;
   }
 
+  public reset(startX = 0, startY = 0): void {
+    this.camX = startX * WORLD_SCALE;
+    this.camZ = startY * WORLD_SCALE;
+    this.currentFov = 38;
+    this.camera.fov = 38;
+    this.camera.updateProjectionMatrix();
+    this.prevUltDetonated = false;
+    this.chromaticPulse = 0;
+    this.lastRenderTime = 0;
+    this.gradePass.uniforms.uChromatic.value = 0;
+    this.gradePass.uniforms.uMotionBlur.value = 0;
+    this.victoryRiftMesh.visible = false;
+    this.entitySync.reset();
+  }
+
   public render(state: RenderState3D): void {
     const px = state.player.x * WORLD_SCALE;
     const pz = state.player.y * WORLD_SCALE;
@@ -1071,17 +1098,20 @@ export class Renderer3D {
 
     const needComposer =
       !this.liteMode &&
-      (this.graphicsSettings.bloom ||
+      (this.aoDofPass.enabled ||
+        this.graphicsSettings.bloom ||
         this.graphicsSettings.colorGrading ||
         (this.graphicsSettings.motionBlur && !this.reducedMotion) ||
         this.chromaticPulse > 0.005);
 
     if (needComposer) {
       if (this.aoDofPass.enabled) {
+        // Aislar solo geometría opaca (capa 0) excluyendo niebla, haces, skydome, VFX y anillos transparentes
         const prevOverride = this.scene.overrideMaterial;
         const prevShadow = this.renderer.shadowMap.enabled;
-        const prevRiftVisible = this.victoryRiftMesh.visible;
-        this.victoryRiftMesh.visible = false;
+        const prevVfxVisible = this.vfxRoot.visible;
+        this.vfxRoot.visible = false;
+        this.camera.layers.set(0);
         this.scene.overrideMaterial = this.depthOverrideMat;
         this.renderer.shadowMap.enabled = false;
         this.renderer.setRenderTarget(this.depthTarget);
@@ -1090,7 +1120,8 @@ export class Renderer3D {
         this.renderer.setRenderTarget(null);
         this.scene.overrideMaterial = prevOverride;
         this.renderer.shadowMap.enabled = prevShadow;
-        this.victoryRiftMesh.visible = prevRiftVisible;
+        this.camera.layers.enableAll();
+        this.vfxRoot.visible = prevVfxVisible;
       }
       this.composer.render();
     } else {
@@ -1239,6 +1270,17 @@ export class Renderer3D {
         this.bossAuraLight.color.setHex(0xd4963c);
         this.bossAuraLight.intensity = 10 + Math.sin(state.elapsed * 5) * 2.5;
       }
+      this.victoryRiftMesh.visible = false;
+      this.volumetricMistMesh.visible = false;
+      if (this.chromaticPulse > 0.001) {
+        this.chromaticPulse = Math.max(0, this.chromaticPulse - dt * 5.2);
+      }
+      this.gradePass.uniforms.uChromatic.value = this.chromaticPulse * 0.014;
+      this.gradePass.uniforms.uMotionBlur.value = 0;
+      this.sunLight.position.set(bx + 10, 22, bz + 12);
+      this.sunLight.target.position.set(bx, 0, bz);
+      this.rimLight.position.set(bx - 10, 9.5, bz - 18);
+      this.rimLight.target.position.set(bx, 2.4, bz);
       for (let i = 0; i < this.windowSpotLights.length; i++) {
         this.windowSpotLights[i].intensity = 0;
         this.windowBeamMeshes[i].visible = false;
@@ -1314,6 +1356,16 @@ export class Renderer3D {
         this.scene.fog.color.copy(this.domainFogColor);
         this.scene.fog.density = 0.014;
       }
+      this.volumetricMistMesh.visible = false;
+      if (this.chromaticPulse > 0.001) {
+        this.chromaticPulse = Math.max(0, this.chromaticPulse - dt * 5.2);
+      }
+      this.gradePass.uniforms.uChromatic.value = this.chromaticPulse * 0.014;
+      this.gradePass.uniforms.uMotionBlur.value = 0;
+      this.sunLight.position.set(px + 10, 22, pz + 12);
+      this.sunLight.target.position.set(px, 0, pz);
+      this.rimLight.position.set(px - 10, 9.5, pz - 18);
+      this.rimLight.target.position.set(px, 2.4, pz);
       for (let i = 0; i < this.windowSpotLights.length; i++) {
         this.windowSpotLights[i].intensity = 0;
         this.windowBeamMeshes[i].visible = false;
@@ -1390,16 +1442,16 @@ export class Renderer3D {
     }
     this.gradePass.uniforms.uChromatic.value = this.chromaticPulse * 0.014;
 
+    if (inBossArena && !ult) {
+      targetFov = baseFov + 3;
+    }
+
     // Actualizar FOV solo si cambia significativamente
     const fovBlend = 1 - Math.exp(-14 * dt);
     this.currentFov += (targetFov - this.currentFov) * fovBlend;
     if (Math.abs(this.camera.fov - this.currentFov) > 0.03) {
       this.camera.fov = this.currentFov;
       this.camera.updateProjectionMatrix();
-    }
-
-    if (inBossArena && !ult) {
-      targetFov = baseFov + 3;
     }
 
     // Iluminación y niebla diferenciadas: Catedral Gótica vs Santuario del Solsticio (Ash & Cinder: Obsidiana, Bronce y Sangre Seca)
@@ -1451,11 +1503,11 @@ export class Renderer3D {
     }
 
     // 9. Actualizar estrato de niebla baja atmosférica (0 GC)
+    this.volumetricMistMesh.visible = this.graphicsSettings.volumetricFog && !inBossArena;
     if (this.volumetricMistMesh.visible) {
       this.volumetricMistMesh.position.set(px, 0.58, pz);
       this.volumetricMistMat.uniforms.uTime.value = state.elapsed;
       this.volumetricMistMat.uniforms.uOffset.value.set(px, -pz);
-      this.volumetricMistMesh.visible = !inBossArena;
     }
 
     // 10. Desenfoque de movimiento sutil únicamente en esquives (OFF por defecto, respeta reduced-motion)
@@ -1571,32 +1623,53 @@ export class Renderer3D {
       this.heroLight.intensity = 12;
     }
 
-    // Iluminar los 2 braseros más cercanos al jugador
-    let closestA: { x: number; y: number; d: number } | null = null;
-    let closestB: { x: number; y: number; d: number } | null = null;
-    for (const b of state.braziers) {
+    // Iluminar los 2 braseros más cercanos al jugador (0 GC — sin objetos ni arrays temporales)
+    let ax = 0;
+    let ay = 0;
+    let ad = Infinity;
+    let bx = 0;
+    let by = 0;
+    let bd = Infinity;
+    for (let i = 0; i < state.braziers.length; i++) {
+      const b = state.braziers[i];
       const dx = b.x - state.player.x;
       const dy = b.y - state.player.y;
       const d2 = dx * dx + dy * dy;
-      if (!closestA || d2 < closestA.d) {
-        closestB = closestA;
-        closestA = { x: b.x, y: b.y, d: d2 };
-      } else if (!closestB || d2 < closestB.d) {
-        closestB = { x: b.x, y: b.y, d: d2 };
+      if (d2 < ad) {
+        bx = ax;
+        by = ay;
+        bd = ad;
+        ax = b.x;
+        ay = b.y;
+        ad = d2;
+      } else if (d2 < bd) {
+        bx = b.x;
+        by = b.y;
+        bd = d2;
       }
     }
-    const chosen = [closestA, closestB];
-    for (let i = 0; i < this.brazierLights.length; i++) {
-      const b = chosen[i];
-      if (b) {
-        this.brazierLights[i].position.set(
-          b.x * WORLD_SCALE,
-          1.45 + Math.sin(state.elapsed * 12 + i) * 0.12,
-          b.y * WORLD_SCALE
+    if (this.brazierLights.length > 0) {
+      if (ad < Infinity) {
+        this.brazierLights[0].position.set(
+          ax * WORLD_SCALE,
+          1.45 + Math.sin(state.elapsed * 12) * 0.12,
+          ay * WORLD_SCALE
         );
-        this.brazierLights[i].intensity = 13 + Math.sin(state.elapsed * 15 + i) * 2.2;
+        this.brazierLights[0].intensity = 13 + Math.sin(state.elapsed * 15) * 2.2;
       } else {
-        this.brazierLights[i].intensity = 0;
+        this.brazierLights[0].intensity = 0;
+      }
+    }
+    if (this.brazierLights.length > 1) {
+      if (bd < Infinity) {
+        this.brazierLights[1].position.set(
+          bx * WORLD_SCALE,
+          1.45 + Math.sin(state.elapsed * 12 + 1) * 0.12,
+          by * WORLD_SCALE
+        );
+        this.brazierLights[1].intensity = 13 + Math.sin(state.elapsed * 15 + 1) * 2.2;
+      } else {
+        this.brazierLights[1].intensity = 0;
       }
     }
 
@@ -1642,7 +1715,7 @@ export class Renderer3D {
     this.vfxPools.dispose();
     this.materials.dispose();
     this.floorPbr.dispose();
-    this.envTex.dispose();
+    this.envRt.dispose();
     this.glowTex.dispose();
     this.alchemySealTex.dispose();
     this.floorMesh.geometry.dispose();
@@ -1660,12 +1733,24 @@ export class Renderer3D {
     this.skyDomeMat.dispose();
     this.victoryRiftMesh.geometry.dispose();
     this.victoryRiftMat.dispose();
+    this.sunLight.shadow.map?.dispose();
+    this.sunLight.dispose();
+    this.rimLight.dispose();
+    this.hemiLight.dispose();
+    this.heroLight.dispose();
+    this.bossAuraLight.dispose();
+    for (const bl of this.brazierLights) bl.dispose();
+    for (const sl of this.windowSpotLights) {
+      sl.shadow.map?.dispose();
+      sl.dispose();
+    }
     this.aoDofPass.dispose();
     this.depthTarget.depthTexture?.dispose();
     this.depthTarget.dispose();
     this.depthOverrideMat.dispose();
     this.bloomPass.dispose();
     this.gradePass.dispose();
+    this.outputPass.dispose();
     this.composerTarget.dispose();
     this.composer.dispose();
     this.renderer.dispose();

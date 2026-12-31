@@ -1,4 +1,4 @@
-import { t } from '../../game/i18n';
+import { isEn, t } from '../../game/i18n';
 import type { CharacterId, UpgradeChoice } from '../../game/types';
 import { renderIcon } from '../icons';
 
@@ -198,7 +198,10 @@ export class LevelUpView {
       btn.type = 'button';
       btn.className = `skew-card reliquary-card ${kindClass}`;
       btn.dataset.char = charId;
-      btn.setAttribute('aria-label', `${choice.title} — ${levelPlaqueText}. Tecla ${idx + 1}`);
+      btn.setAttribute(
+        'aria-label',
+        `${choice.title} — ${levelPlaqueText}. ${isEn() ? 'Key' : 'Tecla'} ${idx + 1}`
+      );
       btn.innerHTML = `
         ${renderReliquaryFrame(charId, isWeaponLike, `${charId}-${idx}`)}
         <div class="reliquary-card__art">

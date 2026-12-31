@@ -1,0 +1,438 @@
+/* ==========================================================================
+   PANTALLA PRINCIPAL — "Catedral del Eclipse" (Remake Alternativa A)
+   Key Art pintado 16:9 + Brasas Canvas 2D + Tipografía Esculpida · Tier 0
+   ========================================================================== */
+.title-stage {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-modal) + 10);
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  background: var(--color-bg);
+  color: var(--color-text);
+  overflow: hidden;
+  cursor: pointer;
+  user-select: none;
+  opacity: 1;
+  transition: opacity 500ms var(--ease-out);
+}
+
+.title-stage[hidden] {
+  display: none;
+}
+
+.title-stage__media {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* Dos portones verticales de catedral: a 0% se unen sin costura; al abrir se separan */
+.title-gate {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  will-change: transform;
+  transition:
+    transform 720ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 560ms var(--ease-out);
+}
+
+.title-gate--left {
+  clip-path: inset(0 50% 0 0);
+}
+
+.title-gate--right {
+  clip-path: inset(0 0 0 50%);
+}
+
+.title-gate--left::after,
+.title-gate--right::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: linear-gradient(180deg, transparent 0%, rgba(246, 211, 139, 0.9) 50%, transparent 100%);
+  box-shadow: 0 0 18px rgba(246, 211, 139, 0.72);
+  opacity: 0;
+  transition: opacity 220ms var(--ease-out);
+}
+
+.title-gate--left::after {
+  left: calc(50% - 2px);
+}
+
+.title-gate--right::after {
+  left: 50%;
+}
+
+/* Sello del Eclipse que pulsa y se expande al abrir los portones */
+.title-gate__seal {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  width: min(46vmin, 300px);
+  height: min(46vmin, 300px);
+  transform: translate(-50%, -50%) scale(0.5);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.title-gate__seal svg {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 0 22px rgba(246, 211, 139, 0.65));
+}
+
+.title-stage__art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 34%;
+  transform: scale(1.07);
+  opacity: 0;
+  animation:
+    title-art-reveal 1200ms var(--ease-out) forwards,
+    title-ken-burns 26s ease-in-out 1200ms infinite alternate;
+  transition: transform 520ms var(--ease-out), filter 520ms var(--ease-out);
+}
+
+/* Viñeta atmosférica + degradado en tercio inferior para contraste impecable del logo */
+.title-stage__veil {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 74% 58% at 50% 28%, transparent 18%, rgba(8, 8, 12, 0.56) 76%, rgba(6, 6, 9, 0.88) 100%),
+    linear-gradient(180deg, rgba(8, 8, 12, 0.45) 0%, transparent 24%, rgba(8, 8, 12, 0.18) 52%, rgba(8, 8, 12, 0.86) 80%, rgba(6, 6, 9, 0.96) 100%);
+}
+
+.title-stage__embers {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.title-stage__topbar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-5) var(--space-8);
+  opacity: 0;
+  animation: title-fade-up 580ms var(--ease-out) 680ms forwards;
+}
+
+.title-stage__edition {
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: rgba(230, 223, 211, 0.62);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9);
+}
+
+.title-stage__spacer {
+  min-height: 26vh;
+}
+
+/* Bloque heroico anclado en el tercio inferior-central (deja respirar el Eclipse arriba) */
+.title-stage__hero {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: var(--space-4) var(--space-6) clamp(32px, 6.5vh, 68px);
+  transition: transform 480ms var(--ease-out), opacity 420ms var(--ease-out);
+}
+
+.title-stage__heading {
+  margin: 0;
+  max-width: 100%;
+  font-family: var(--font-display);
+  font-size: clamp(2.05rem, 8.5vw, 5.9rem);
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: clamp(0.14em, 1.5vw, 0.28em);
+  padding-left: clamp(0.14em, 1.5vw, 0.28em);
+  text-transform: uppercase;
+  background: linear-gradient(180deg, #fffaf0 0%, #e6dfd3 54%, #c89b54 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 8px 28px rgba(0, 0, 0, 0.95)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.95));
+  opacity: 0;
+  transform: translateY(18px);
+  animation: title-fade-up 920ms var(--ease-out) 380ms forwards;
+}
+
+.title-stage__rule {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  width: min(100%, 500px);
+  margin-top: var(--space-2);
+  opacity: 0;
+  transform: translateY(10px);
+  animation: title-fade-up 680ms var(--ease-out) 680ms forwards;
+}
+
+.title-stage__rule-line {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, var(--color-hairline-strong) 100%);
+}
+
+.title-stage__rule-line--right {
+  background: linear-gradient(90deg, var(--color-hairline-strong) 0%, transparent 100%);
+}
+
+.title-stage__byline {
+  font-family: var(--font-display);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--color-accent-hover);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95);
+  white-space: nowrap;
+}
+
+.title-stage__tagline {
+  margin: var(--space-4) 0 var(--space-6);
+  max-width: 48ch;
+  font-family: var(--font-body);
+  font-size: clamp(1rem, 1.7vw, 1.2rem);
+  font-style: italic;
+  line-height: var(--leading-normal);
+  color: rgba(230, 223, 211, 0.8);
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.98);
+  opacity: 0;
+  transform: translateY(10px);
+  animation: title-fade-up 680ms var(--ease-out) 860ms forwards;
+}
+
+/* Prompt limpio sin caja ni autofoco intrusivo */
+.title-enter-btn {
+  margin-top: var(--space-5);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: clamp(8px, 2vw, var(--space-4));
+  min-height: 44px;
+  padding: var(--space-2) var(--space-4);
+  background: transparent;
+  border: 0;
+  color: #f4efe6;
+  font-family: var(--font-display);
+  font-size: clamp(0.72rem, 1.25vw, 0.9rem);
+  font-weight: 600;
+  letter-spacing: clamp(0.12em, 1.2vw, 0.24em);
+  text-align: center;
+  text-transform: uppercase;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.98), 0 0 18px rgba(200, 155, 84, 0.35);
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(10px);
+  animation:
+    title-fade-up 680ms var(--ease-out) 1080ms forwards,
+    title-cta-breathe 3.2s ease-in-out 1800ms infinite;
+  transition: color var(--duration-fast) var(--ease-out), transform var(--duration-press) var(--ease-out);
+}
+
+.title-enter-btn:hover {
+  color: var(--color-accent-hover);
+}
+
+.title-enter-btn:focus {
+  outline: none;
+}
+
+.title-enter-btn:focus-visible {
+  outline: 1px solid var(--color-focus);
+  outline-offset: 6px;
+  border-radius: var(--radius-sharp);
+}
+
+.title-enter-btn:active {
+  transform: scale(0.98);
+}
+
+.title-enter-btn__line {
+  width: 42px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--color-hairline-strong));
+  transition: width var(--duration-base) var(--ease-out);
+}
+
+.title-enter-btn__line--right {
+  background: linear-gradient(90deg, var(--color-hairline-strong), transparent);
+}
+
+.title-enter-btn:hover .title-enter-btn__line {
+  width: 68px;
+}
+
+/* Transición "Portones del Eclipse": las 2 hojas de la catedral se abren revelando el selector */
+.title-stage--leaving {
+  background: transparent;
+  pointer-events: none;
+}
+
+.title-stage--leaving .title-gate--left {
+  transform: translateX(-52%);
+  filter: brightness(0.65);
+}
+
+.title-stage--leaving .title-gate--right {
+  transform: translateX(52%);
+  filter: brightness(0.65);
+}
+
+.title-stage--leaving .title-gate--left::after,
+.title-stage--leaving .title-gate--right::after {
+  opacity: 1;
+}
+
+.title-stage--leaving .title-gate__seal {
+  animation: eclipse-gate-seal 640ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.title-stage--leaving .title-stage__hero,
+.title-stage--leaving .title-stage__topbar {
+  transform: translateY(-16px);
+  opacity: 0;
+  transition: opacity 220ms var(--ease-out), transform 260ms var(--ease-out);
+}
+
+.start-stage--entering .archetype-col {
+  animation: pillar-ritual-rise 540ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.start-stage--entering .archetype-col:nth-child(1) {
+  animation-delay: 180ms;
+}
+
+.start-stage--entering .archetype-col:nth-child(2) {
+  animation-delay: 280ms;
+}
+
+.start-stage--entering .archetype-col:nth-child(3) {
+  animation-delay: 380ms;
+}
+
+@keyframes eclipse-gate-seal {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.45) rotate(0deg);
+  }
+  28% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(1.05) rotate(18deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.85) rotate(68deg);
+  }
+}
+
+@keyframes pillar-ritual-rise {
+  from {
+    opacity: 0;
+    transform: translateY(34px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes title-art-reveal {
+  from {
+    opacity: 0;
+    transform: scale(1.09);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+}
+
+@keyframes title-ken-burns {
+  from {
+    transform: scale(1.03) translate3d(0, 0, 0);
+  }
+  to {
+    transform: scale(1.08) translate3d(0, -1.2%, 0);
+  }
+}
+
+@keyframes title-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes title-cta-breathe {
+  0%, 100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes start-stage-reveal {
+  from {
+    opacity: 0;
+    transform: scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (max-width: 640px) {
+  .title-stage__topbar {
+    padding: var(--space-4);
+  }
+  .title-enter-btn__line {
+    display: none;
+  }
+  .title-enter-btn {
+    letter-spacing: 0.14em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .title-stage__art,
+  .title-stage__topbar,
+  .title-stage__heading,
+  .title-stage__rule,
+  .title-stage__tagline,
+  .title-enter-btn,
+  .start-stage--entering {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .title-stage__embers {
+    display: none;
+  }
+}

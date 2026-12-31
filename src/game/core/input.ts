@@ -69,11 +69,13 @@ export class InputController {
     currY: 0,
   };
   private readonly mouseStateOut: MouseAimState = { active: false, x: 0, y: 0 };
+  private cachedRect: DOMRect | null = null;
 
   private readonly onKeyDownBound: (e: KeyboardEvent) => void;
   private readonly onKeyUpBound: (e: KeyboardEvent) => void;
   private readonly onBlurBound: () => void;
   private readonly onVisibilityBound: () => void;
+  private readonly onResizeBound: () => void;
   private readonly onPointerMoveBound: (e: PointerEvent) => void;
   private readonly onTouchStartBound: (e: TouchEvent) => void;
   private readonly onTouchMoveBound: (e: TouchEvent) => void;
@@ -92,6 +94,9 @@ export class InputController {
         this.callbacks.onPauseRequest();
       }
     };
+    this.onResizeBound = () => {
+      this.cachedRect = null;
+    };
     this.onPointerMoveBound = (e) => this.handlePointerMove(e);
     this.onTouchStartBound = (e) => this.handleTouchStart(e);
     this.onTouchMoveBound = (e) => this.handleTouchMove(e);
@@ -100,12 +105,25 @@ export class InputController {
     window.addEventListener('keydown', this.onKeyDownBound);
     window.addEventListener('keyup', this.onKeyUpBound);
     window.addEventListener('blur', this.onBlurBound);
+    window.addEventListener('resize', this.onResizeBound, { passive: true });
+    window.addEventListener('scroll', this.onResizeBound, { passive: true });
     window.addEventListener('pointermove', this.onPointerMoveBound, { passive: true });
     document.addEventListener('visibilitychange', this.onVisibilityBound);
     this.canvas.addEventListener('touchstart', this.onTouchStartBound, { passive: false });
     this.canvas.addEventListener('touchmove', this.onTouchMoveBound, { passive: false });
     this.canvas.addEventListener('touchend', this.onTouchEndBound);
     this.canvas.addEventListener('touchcancel', this.onTouchEndBound);
+  }
+
+  public invalidateRect(): void {
+    this.cachedRect = null;
+  }
+
+  private getCanvasRect(): DOMRect {
+    if (!this.cachedRect || this.cachedRect.width === 0) {
+      this.cachedRect = this.canvas.getBoundingClientRect();
+    }
+    return this.cachedRect;
   }
 
   public clear(): void {
@@ -180,7 +198,7 @@ export class InputController {
 
   private handlePointerMove(e: PointerEvent): void {
     if (e.pointerType === 'touch') return;
-    const rect = this.canvas.getBoundingClientRect();
+    const rect = this.getCanvasRect();
     this.mouseX = e.clientX - rect.left;
     this.mouseY = e.clientY - rect.top;
     this.mouseActive = true;
@@ -188,16 +206,19 @@ export class InputController {
 
   private handleKeyDown(e: KeyboardEvent): void {
     if (e.code === 'Escape' && this.callbacks.isRunning()) {
+      if (e.repeat) return;
       this.callbacks.onPauseRequest();
       return;
     }
     if (e.code === 'KeyQ' && this.callbacks.isActive()) {
       e.preventDefault();
+      if (e.repeat) return;
       this.callbacks.onUltimateRequest?.();
       return;
     }
     if (e.code === 'Space' && this.callbacks.isActive()) {
       e.preventDefault();
+      if (e.repeat) return;
       const move = this.getMoveVector();
       this.callbacks.onDodgeRequest(move.x, move.y);
       return;
@@ -220,7 +241,7 @@ export class InputController {
     this.mouseActive = false;
     e.preventDefault();
     if (e.changedTouches.length === 0) return;
-    const rect = this.canvas.getBoundingClientRect();
+    const rect = this.getCanvasRect();
     const pad = 52;
     const splitX = rect.width * 0.5;
     for (let i = 0; i < e.changedTouches.length; i++) {
@@ -254,7 +275,7 @@ export class InputController {
   private handleTouchMove(e: TouchEvent): void {
     if (!this.touchActive && !this.aimActive) return;
     e.preventDefault();
-    const rect = this.canvas.getBoundingClientRect();
+    const rect = this.getCanvasRect();
     for (let i = 0; i < e.changedTouches.length; i++) {
       const t = e.changedTouches[i];
       if (t.identifier === this.touchId) {
@@ -285,6 +306,8 @@ export class InputController {
     window.removeEventListener('keydown', this.onKeyDownBound);
     window.removeEventListener('keyup', this.onKeyUpBound);
     window.removeEventListener('blur', this.onBlurBound);
+    window.removeEventListener('resize', this.onResizeBound);
+    window.removeEventListener('scroll', this.onResizeBound);
     window.removeEventListener('pointermove', this.onPointerMoveBound);
     document.removeEventListener('visibilitychange', this.onVisibilityBound);
     this.canvas.removeEventListener('touchstart', this.onTouchStartBound);

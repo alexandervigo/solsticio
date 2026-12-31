@@ -1,47 +1,18 @@
-import * as THREE from 'three';
+﻿import * as THREE from 'three';
+import { GLSL_NOISE_CHUNK as GLSL_NOISE } from './shaders/glslNoise';
 
 /**
- * Shaders GLSL HDR + Geometrías 3D para los ataques pesados de Vaelen (Inquisidor de Brasa).
+ * Shaders GLSL HDR + GeometrÃ­as 3D para los ataques pesados de Vaelen (Inquisidor de Brasa).
  * Implementa el pipeline de 5 pasos (Arc Mesh + UV Slide + Noise Erosion + HDR Edge Highlight + Wind Wrap)
- * más Blade Fire sobre el filo de la guadaña y Light Streaks direccionales.
- * Estética Ash & Cinder: pergamino incandescente (#FFF4D6), brasa (#F6B84C / #C89B54) y sangre seca (#8F2426).
+ * mÃ¡s Blade Fire sobre el filo de la guadaÃ±a y Light Streaks direccionales.
+ * EstÃ©tica Ash & Cinder: pergamino incandescente (#FFF4D6), brasa (#F6B84C / #C89B54) y sangre seca (#8F2426).
  * Cero alocaciones por frame: todos los materiales actualizan uniforms in-place.
  */
 
-const GLSL_NOISE = /* glsl */ `
-float hash21(vec2 p) {
-  p = fract(p * vec2(127.1, 311.7));
-  p += dot(p, p + 34.53);
-  return fract(p.x * p.y);
-}
-
-float vnoise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(
-    mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
-    mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
-    u.y
-  );
-}
-
-float fbm(vec2 p) {
-  float v = 0.0;
-  float a = 0.5;
-  for (int i = 0; i < 3; i++) {
-    v += a * vnoise(p);
-    p = p * 2.08 + vec2(11.7, 6.3);
-    a *= 0.5;
-  }
-  return v;
-}
-`;
-
 /**
- * PASO 1 — Make the mesh:
+ * PASO 1 â€” Make the mesh:
  * Malla en arco con UVs cuadradas (UV.x = recorrido angular [0..1], UV.y = ancho radial [0..1]).
- * Incluye inclinación y comba sutil en 3D para lectura pesada desde cámara isométrica.
+ * Incluye inclinaciÃ³n y comba sutil en 3D para lectura pesada desde cÃ¡mara isomÃ©trica.
  */
 export function createVaelenSlashArcGeometry(
   arcSpan = Math.PI * 1.18,
@@ -69,7 +40,7 @@ export function createVaelenSlashArcGeometry(
     for (let j = 0; j <= ringSegs; j++) {
       const v = j / ringSegs;
       const r = THREE.MathUtils.lerp(innerR, outerR, v);
-      // Leve elevación en el filo exterior para volumen tridimensional
+      // Leve elevaciÃ³n en el filo exterior para volumen tridimensional
       const archY = Math.sin(v * Math.PI) * 0.12 + v * v * 0.08;
       positions[ptr++] = cosA * r;
       positions[ptr++] = sweepLift + archY;
@@ -98,7 +69,7 @@ export function createVaelenSlashArcGeometry(
 }
 
 /**
- * Variante 360° con UVs cuadradas para la Guadaña Evolucionada y el Torbellino de Vaelen.
+ * Variante 360Â° con UVs cuadradas para la GuadaÃ±a Evolucionada y el Torbellino de Vaelen.
  */
 export function createVaelenWhirlwindArcGeometry(
   innerR = 0.34,
@@ -110,10 +81,10 @@ export function createVaelenWhirlwindArcGeometry(
 }
 
 /**
- * PASOS 2, 3 y 4 — Slide the texture + Erode it with noise + Highlight the edge (HDR):
+ * PASOS 2, 3 y 4 â€” Slide the texture + Erode it with noise + Highlight the edge (HDR):
  * - UV.x desliza de 1 -> 0 en la primera mitad de la vida (uProgress 0 -> 0.5)
- * - Erosión por ruido: pixels donde noise < erosion mueren (erosion sube 0.3 -> 1.0)
- * - Highlight HDR en el borde líder y filo exterior (dispara bloom selectivo)
+ * - ErosiÃ³n por ruido: pixels donde noise < erosion mueren (erosion sube 0.3 -> 1.0)
+ * - Highlight HDR en el borde lÃ­der y filo exterior (dispara bloom selectivo)
  */
 export function createVaelenSlashMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -150,10 +121,10 @@ export function createVaelenSlashMaterial(): THREE.ShaderMaterial {
         float su = vUv.x + slideOffset;
         if (su < 0.0 || su > 1.0) discard;
 
-        // Forma orgánica de la pincelada (más ancha en el frente líder, ahusada hacia la cola)
+        // Forma orgÃ¡nica de la pincelada (mÃ¡s ancha en el frente lÃ­der, ahusada hacia la cola)
         float headCut = 1.0 - smoothstep(0.86, 1.0, su);
         float tailTaper = smoothstep(0.0, 0.32, su);
-        // Perfil radial asimétrico: borde exterior afilado, borde interior con rasgados de pincel
+        // Perfil radial asimÃ©trico: borde exterior afilado, borde interior con rasgados de pincel
         float brushRipple = (fbm(vec2(su * 6.5 + uSeed, 1.3)) - 0.5) * 0.24;
         float innerEdge = mix(0.68, 0.14, pow(su, 0.62)) + brushRipple * (1.0 - su * 0.45);
         float radialMask = smoothstep(innerEdge, innerEdge + 0.16, vUv.y) * (1.0 - smoothstep(0.92, 1.0, vUv.y));
@@ -170,13 +141,13 @@ export function createVaelenSlashMaterial(): THREE.ShaderMaterial {
         float erodedNoise = smoothstep(erosion - 0.07, erosion + 0.07, noiseVal + strokeTex * 0.34);
         float mainMask = strokeTex * erodedNoise;
 
-        // PASO 4: Highlight the edge (capa HDR sobre el filo exterior y frente líder)
+        // PASO 4: Highlight the edge (capa HDR sobre el filo exterior y frente lÃ­der)
         float outerRim = smoothstep(0.76, 0.96, vUv.y) * (1.0 - smoothstep(0.95, 1.0, vUv.y));
         float leadArc = smoothstep(0.18, 0.92, su) * headCut;
         float edgeErode = smoothstep(erosion * 0.82 - 0.08, erosion * 0.82 + 0.08, noiseVal + 0.46);
         float edgeHighlight = outerRim * leadArc * edgeErode;
 
-        // Composición de color Ash & Cinder con impulso HDR en el filo
+        // ComposiciÃ³n de color Ash & Cinder con impulso HDR en el filo
         float heat = clamp(vUv.y * 0.72 + su * 0.38, 0.0, 1.0);
         vec3 baseCol = mix(uColorDeep, uColorMid, smoothstep(0.18, 0.68, heat));
         baseCol = mix(baseCol, uColorCore, smoothstep(0.65, 0.95, heat));
@@ -200,9 +171,9 @@ export function createVaelenSlashMaterial(): THREE.ShaderMaterial {
 }
 
 /**
- * PASO 5 — Add wind:
+ * PASO 5 â€” Add wind:
  * Banda envolvente que rodea el tajo y se erosiona en su propia curva (0.45 -> 1.0).
- * Fórmula de referencia: band * stretched noise * soft edges.
+ * FÃ³rmula de referencia: band * stretched noise * soft edges.
  */
 export function createVaelenWindMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -232,7 +203,7 @@ export function createVaelenWindMaterial(): THREE.ShaderMaterial {
       ${GLSL_NOISE}
 
       void main() {
-        // Desliza ligeramente más rápido/amplio que el tajo principal
+        // Desliza ligeramente mÃ¡s rÃ¡pido/amplio que el tajo principal
         float slideOffset = mix(0.85, -0.05, clamp(uProgress * 1.85, 0.0, 1.0));
         float su = vUv.x + slideOffset;
         if (su < 0.0 || su > 1.0) discard;
@@ -242,13 +213,13 @@ export function createVaelenWindMaterial(): THREE.ShaderMaterial {
         float innerBand = smoothstep(0.02, 0.24, vUv.y) * (1.0 - smoothstep(0.28, 0.52, vUv.y));
         float band = max(outerBand, innerBand * 0.72);
 
-        // 2. stretched noise (ruido muy estirado a lo largo de la dirección del viento)
+        // 2. stretched noise (ruido muy estirado a lo largo de la direcciÃ³n del viento)
         float stretchedNoise = fbm(vec2(su * 2.8 - uTime * 2.4 + uSeed, vUv.y * 18.0));
 
         // 3. soft edges en las puntas del arco
         float softEdges = smoothstep(0.0, 0.22, su) * (1.0 - smoothstep(0.78, 1.0, su));
 
-        // Curva propia de erosión del viento (0.45 -> 1.0)
+        // Curva propia de erosiÃ³n del viento (0.45 -> 1.0)
         float windErosion = mix(0.42, 1.02, pow(clamp(uProgress, 0.0, 1.0), 0.92));
         float windMask = band * softEdges * smoothstep(windErosion - 0.1, windErosion + 0.1, stretchedNoise);
 
@@ -284,7 +255,7 @@ export function createVaelenLightStreaksGeometry(count = 5): THREE.BufferGeometr
     const halfW = 0.022 + (k % 2) * 0.008;
     const yOff = ((k % 3) - 1) * 0.12;
 
-    // Dirección tangencial ligeramente inclinada hacia afuera (velocidad del tajo)
+    // DirecciÃ³n tangencial ligeramente inclinada hacia afuera (velocidad del tajo)
     const dirX = -Math.sin(angle) * 0.72 + Math.cos(angle) * 0.69;
     const dirZ = Math.cos(angle) * 0.72 + Math.sin(angle) * 0.69;
     const perpX = -dirZ;
@@ -357,7 +328,7 @@ export function createVaelenLightStreaksMaterial(): THREE.ShaderMaterial {
 
 /**
  * + BLADE FIRE (Imagen 7):
- * Cinta de fuego/brasa esculpida a lo largo de la curva del filo de la guadaña de Vaelen.
+ * Cinta de fuego/brasa esculpida a lo largo de la curva del filo de la guadaÃ±a de Vaelen.
  * Se monta en `scythe` dentro de `heroes3d.ts` y aumenta su intensidad al atacar.
  */
 export function createVaelenBladeFireGeometry(): THREE.BufferGeometry {
@@ -386,7 +357,7 @@ export function createVaelenBladeFireGeometry(): THREE.BufferGeometry {
     const ny = tx / len;
     const width = 0.08 + Math.sin(u * Math.PI) * 0.14;
 
-    // Dos planos cruzados (en XY y ligeramente oblicuo en Z) para leerse bien desde cualquier ángulo
+    // Dos planos cruzados (en XY y ligeramente oblicuo en Z) para leerse bien desde cualquier Ã¡ngulo
     positions.push(p.x, p.y, 0.0);
     positions.push(p.x + nx * width, p.y + ny * width, 0.025);
     uvs.push(u, 0, u, 1);
@@ -433,7 +404,7 @@ export function createVaelenBladeFireMaterial(accentHex = 0xf6b84c): THREE.Shade
       ${GLSL_NOISE}
 
       void main() {
-        // Llamas erosionadas lamiendo el filo de la guadaña
+        // Llamas erosionadas lamiendo el filo de la guadaÃ±a
         float edgeMask = smoothstep(0.0, 0.14, vUv.x) * (1.0 - smoothstep(0.86, 1.0, vUv.x));
         float n = fbm(vec2(vUv.x * 6.5 - uTime * 3.8, vUv.y * 4.2 - uTime * 5.2));
         float tongue = (1.0 - vUv.y) * 1.15 + (n - 0.5) * 0.85;
@@ -456,273 +427,8 @@ export function createVaelenBladeFireMaterial(accentHex = 0xf6b84c): THREE.Shade
 }
 
 /**
- * Charco / Zona Alquímica Erosionada HDR para Kael (Frasco Carmesí / Miasma):
- * Reemplaza el disco plano anterior con bordes erosionados por ruido FBM,
- * anillo exterior incandescente HDR y núcleo vivo en ebullición.
- */
-export function createAlchemicalPoolMaterial(): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    uniforms: {
-      uTime: { value: 0.0 },
-      uAlpha: { value: 1.0 },
-      uColorCore: { value: new THREE.Color(0xffe0b8) },
-      uColorMid: { value: new THREE.Color(0xe63c3e) },
-      uColorDeep: { value: new THREE.Color(0x5c0f16) },
-    },
-    vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform float uTime;
-      uniform float uAlpha;
-      uniform vec3 uColorCore;
-      uniform vec3 uColorMid;
-      uniform vec3 uColorDeep;
-      varying vec2 vUv;
-      ${GLSL_NOISE}
-
-      void main() {
-        vec2 p = vUv * 2.0 - 1.0;
-        float dist = length(p);
-        if (dist > 1.0) discard;
-        float ang = atan(p.y, p.x);
-
-        // Erosión orgánica en el perímetro + turbulencia interna
-        float n = fbm(vec2(p.x * 3.4 + cos(uTime * 0.8) * 0.3, p.y * 3.4 - uTime * 0.7));
-        float nRim = vnoise(vec2(ang * 3.5 + uTime * 1.4, dist * 6.0 - uTime * 1.8));
-        float erosion = mix(0.24, 0.92, 1.0 - clamp(uAlpha, 0.0, 1.0));
-        float radiusMask = 1.0 - smoothstep(0.62 + (n - 0.5) * 0.28, 0.98, dist);
-        float erodedFill = radiusMask * smoothstep(erosion - 0.12, erosion + 0.12, n + 0.34);
-
-        // Borde HDR hirviendo (highlight the edge)
-        float ringDist = abs(dist - (0.74 + (n - 0.5) * 0.16));
-        float hotRim = (1.0 - smoothstep(0.0, 0.14, ringDist)) * smoothstep(0.28, 0.72, nRim) * radiusMask;
-
-        // Venas internas calientes
-        float veins = smoothstep(0.56, 0.82, n) * (1.0 - dist * 0.75) * radiusMask;
-
-        vec3 col = mix(uColorDeep, uColorMid, clamp(erodedFill * 0.8 + veins * 0.5, 0.0, 1.0));
-        col = mix(col, uColorCore, clamp(hotRim * 0.9 + veins * 0.45, 0.0, 1.0));
-        vec3 hdrCol = col * (1.1 + veins * 0.6) + uColorCore * hotRim * 1.85;
-
-        float finalA = clamp(erodedFill * 0.62 + hotRim * 0.95 + veins * 0.45, 0.0, 1.0) * clamp(uAlpha * 1.25, 0.0, 1.0);
-        if (finalA < 0.015) discard;
-        gl_FragColor = vec4(hdrCol, finalA);
-      }
-    `,
-    transparent: true,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    toneMapped: false,
-  });
-}
-
-/**
- * Estela orbital erosionada HDR en arco para los Orbes de Eclipse de Lyra:
- * Cada orbe arrastra una pincelada curva erosionada en Jade Espectral + borde HDR.
- */
-export function createOrbArcTrailMaterial(): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    uniforms: {
-      uTime: { value: 0.0 },
-      uSeed: { value: 0.0 },
-      uColorCore: { value: new THREE.Color(0xe8fff9) },
-      uColorMid: { value: new THREE.Color(0x56f0d2) },
-      uColorDeep: { value: new THREE.Color(0x1b5e54) },
-    },
-    vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform float uTime;
-      uniform float uSeed;
-      uniform vec3 uColorCore;
-      uniform vec3 uColorMid;
-      uniform vec3 uColorDeep;
-      varying vec2 vUv;
-      ${GLSL_NOISE}
-
-      void main() {
-        // Cola corta y delicada estrictamente detrás del orbe (u=1 pegado al orbe -> u=0 se desvanece atrás)
-        float along = pow(smoothstep(0.0, 0.96, vUv.x), 1.35) * (1.0 - smoothstep(0.95, 1.0, vUv.x));
-        float across = smoothstep(0.15, 0.48, vUv.y) * (1.0 - smoothstep(0.68, 1.0, vUv.y));
-        float n = fbm(vec2(vUv.x * 5.5 - uTime * 3.8 + uSeed, vUv.y * 8.0));
-        float erosion = mix(0.76, 0.18, vUv.x);
-        float mask = along * across * smoothstep(erosion - 0.12, erosion + 0.12, n + 0.24);
-
-        // Edge highlight sutil pegado al orbe
-        float edge = smoothstep(0.55, 0.85, vUv.y) * (1.0 - smoothstep(0.86, 1.0, vUv.y)) * pow(vUv.x, 1.8) * (1.0 - smoothstep(0.95, 1.0, vUv.x));
-
-        vec3 col = mix(uColorDeep, uColorMid, smoothstep(0.2, 0.72, vUv.x));
-        col = mix(col, uColorCore, smoothstep(0.72, 0.98, vUv.x));
-        vec3 finalCol = col * 1.0 + uColorCore * edge * 1.35;
-
-        float alpha = clamp(mask * 0.72 + edge * 0.65, 0.0, 1.0) * 0.78;
-        if (alpha < 0.015) discard;
-        gl_FragColor = vec4(finalCol, alpha);
-      }
-    `,
-    transparent: true,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    toneMapped: false,
-  });
-}
-
-
-
-/**
- * Geometría vertical exacta del corte descendente de Tsuki (curva overhead) con UVs cuadradas:
- * UV.x = 0 (origen arriba-atrás) -> 1 (punta impactando al frente-suelo)
- * UV.y = 0 (borde interior tinta/carmesí) -> 1 (filo exterior lunar HDR)
- */
-export function createTsukiVerticalSlashGeometry(widthExpand = 1.0, segs = 36, rings = 6): THREE.BufferGeometry {
-  const outerCurve = new THREE.CubicBezierCurve3(
-    new THREE.Vector3(-0.24, 2.24, 0),
-    new THREE.Vector3(0.24, 3.02, 0),
-    new THREE.Vector3(0.86, 2.44, 0),
-    new THREE.Vector3(1.06, 0.12, 0)
-  );
-  const innerCurve = new THREE.CubicBezierCurve3(
-    new THREE.Vector3(-0.24, 2.22, 0),
-    new THREE.Vector3(0.28, 2.28, 0),
-    new THREE.Vector3(0.74, 1.76, 0),
-    new THREE.Vector3(1.02, 0.14, 0)
-  );
-
-  const vertCount = (segs + 1) * (rings + 1);
-  const positions = new Float32Array(vertCount * 3);
-  const uvs = new Float32Array(vertCount * 2);
-  const indices: number[] = [];
-
-  const pIn = new THREE.Vector3();
-  const pOut = new THREE.Vector3();
-  let ptr = 0;
-  let uvPtr = 0;
-
-  for (let i = 0; i <= segs; i++) {
-    const u = i / segs;
-    innerCurve.getPoint(u, pIn);
-    outerCurve.getPoint(u, pOut);
-    const dx = pOut.x - pIn.x;
-    const dy = pOut.y - pIn.y;
-    const cx = (pIn.x + pOut.x) * 0.5;
-    const cy = (pIn.y + pOut.y) * 0.5;
-
-    for (let j = 0; j <= rings; j++) {
-      const v = j / rings;
-      const offset = (v - 0.5) * widthExpand;
-      positions[ptr++] = cx + dx * offset;
-      positions[ptr++] = cy + dy * offset;
-      positions[ptr++] = (v - 0.5) * 0.04;
-      uvs[uvPtr++] = u;
-      uvs[uvPtr++] = v;
-    }
-  }
-
-  const stride = rings + 1;
-  for (let i = 0; i < segs; i++) {
-    for (let j = 0; j < rings; j++) {
-      const a = i * stride + j;
-      const b = (i + 1) * stride + j;
-      const c = (i + 1) * stride + (j + 1);
-      const d = i * stride + (j + 1);
-      indices.push(a, b, d, b, c, d);
-    }
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
-}
-
-/**
- * Shader 5-Step para el corte VERTICAL descendente de Tsuki:
- * Respeta su estética exacta de tinta sumi-e oscura (#0E1018) + laca carmesí (#A6242C) + filo plateado lunar HDR (#F4F9FF),
- * con barrido UV.x (1 -> 0), erosión orgánica por ruido FBM y edge highlight HDR en el filo superior.
- */
-export function createTsukiVerticalSlashMaterial(): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    uniforms: {
-      uProgress: { value: 0.0 },
-      uTime: { value: 0.0 },
-      uSeed: { value: 0.0 },
-      uColorInk: { value: new THREE.Color(0x0e1018) },
-      uColorCrimson: { value: new THREE.Color(0xa6242c) },
-      uColorEdge: { value: new THREE.Color(0xf4f9ff) },
-      uOpacity: { value: 1.0 },
-    },
-    vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform float uProgress;
-      uniform float uTime;
-      uniform float uSeed;
-      uniform vec3 uColorInk;
-      uniform vec3 uColorCrimson;
-      uniform vec3 uColorEdge;
-      uniform float uOpacity;
-      varying vec2 vUv;
-      ${GLSL_NOISE}
-
-      void main() {
-        // PASO 2: UV.x slide rápido de arriba-atrás hacia abajo-frente en la primera mitad
-        float slideOffset = mix(0.85, 0.0, clamp(uProgress * 2.2, 0.0, 1.0));
-        float su = vUv.x + slideOffset;
-        if (su < 0.0 || su > 1.0) discard;
-
-        float tipMask = smoothstep(0.0, 0.14, su) * (1.0 - smoothstep(0.92, 1.0, su));
-        float bodyMask = smoothstep(0.04, 0.22, vUv.y) * (1.0 - smoothstep(0.96, 1.0, vUv.y));
-        float strokeTex = tipMask * bodyMask;
-
-        // PASO 3: Erosión sumi-e por ruido FBM (0.24 -> 1.02)
-        float erosion = mix(0.24, 1.02, pow(clamp(uProgress, 0.0, 1.0), 1.15));
-        float n = fbm(vec2(su * 5.2 - uTime * 1.8 + uSeed, vUv.y * 9.5));
-        float eroded = smoothstep(erosion - 0.08, erosion + 0.08, n + strokeTex * 0.42);
-        float mainMask = strokeTex * eroded;
-
-        // Bandas de color fieles a Tsuki: tinta oscura abajo -> laca carmesí al medio -> filo lunar HDR arriba
-        float crimsonBand = smoothstep(0.32, 0.56, vUv.y) * (1.0 - smoothstep(0.76, 0.9, vUv.y));
-        float edgeRim = smoothstep(0.74, 0.95, vUv.y) * tipMask * smoothstep(erosion * 0.8 - 0.08, erosion * 0.8 + 0.08, n + 0.48);
-
-        vec3 col = mix(uColorInk, uColorCrimson, crimsonBand * 0.92);
-        col = mix(col, uColorEdge * 1.75, clamp(edgeRim * 1.1, 0.0, 1.0));
-
-        float fade = 1.0 - smoothstep(0.7, 1.0, uProgress);
-        float alpha = clamp(mainMask * 0.94 + edgeRim * 0.98, 0.0, 1.0) * fade * uOpacity;
-        if (alpha < 0.015) discard;
-        gl_FragColor = vec4(col, alpha);
-      }
-    `,
-    transparent: true,
-    side: THREE.DoubleSide,
-    blending: THREE.NormalBlending,
-    depthWrite: false,
-    toneMapped: false,
-  });
-}
-
-/**
  * Pilar de luz / brasa erosionada HDR para la Ultimate de Vaelen (Juicio Solar):
- * Reemplaza el cilindro plano de MeshBasicMaterial con un haz gótico-alquímico
+ * Reemplaza el cilindro plano de MeshBasicMaterial con un haz gÃ³tico-alquÃ­mico
  * de Pergamino Incandescente (#FFF4D6), Brasa (#C89B54) y Sangre Seca (#8F2426).
  */
 export function createVaelenSolarBeaconMaterial(): THREE.ShaderMaterial {
@@ -756,7 +462,7 @@ export function createVaelenSolarBeaconMaterial(): THREE.ShaderMaterial {
 
       void main() {
         if (uOpacity <= 0.01) discard;
-        // Perfil radial suave del haz (más brillante en el núcleo)
+        // Perfil radial suave del haz (mÃ¡s brillante en el nÃºcleo)
         float across = 1.0 - abs(vUv.x - 0.5) * 2.0;
         float verticalFade = smoothstep(0.0, 0.14, vUv.y) * (1.0 - smoothstep(0.68, 1.0, vUv.y));
         // Filamentos descendentes de ceniza y brasa
@@ -785,8 +491,8 @@ export function createVaelenSolarBeaconMaterial(): THREE.ShaderMaterial {
 }
 
 /**
- * Sello Alquímico Solar HDR en el suelo bajo Vaelen durante su Ultimate:
- * Anillos rúnicos concéntricos erosionados por FBM en paleta Ash & Cinder (0 GC).
+ * Sello AlquÃ­mico Solar HDR en el suelo bajo Vaelen durante su Ultimate:
+ * Anillos rÃºnicos concÃ©ntricos erosionados por FBM en paleta Ash & Cinder (0 GC).
  */
 export function createVaelenUltimateSealMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -822,7 +528,7 @@ export function createVaelenUltimateSealMaterial(): THREE.ShaderMaterial {
         if (r > 1.0) discard;
         float ang = atan(p.y, p.x);
 
-        // Anillos concéntricos góticos + 8 rayos solares
+        // Anillos concÃ©ntricos gÃ³ticos + 8 rayos solares
         float outerRing = 1.0 - smoothstep(0.0, 0.055, abs(r - 0.86));
         float midRing = 1.0 - smoothstep(0.0, 0.038, abs(r - 0.58));
         float innerRing = 1.0 - smoothstep(0.0, 0.032, abs(r - 0.30));
@@ -853,9 +559,9 @@ export function createVaelenUltimateSealMaterial(): THREE.ShaderMaterial {
 }
 
 /**
- * Sello Astrolabio Rúnico HDR para la Ultimate de Lyra (Tejedora Rúnica):
+ * Sello Astrolabio RÃºnico HDR para la Ultimate de Lyra (Tejedora RÃºnica):
  * Paleta Jade Espectral (#1B5E54 -> #5B9A8B/#56F0D2 -> #E8FFF9) + Pergamino (#E6DFD3),
- * con 12 marcas astronómicas, anillos orbitales excéntricos y erosión FBM (0 GC).
+ * con 12 marcas astronÃ³micas, anillos orbitales excÃ©ntricos y erosiÃ³n FBM (0 GC).
  */
 export function createLyraAstrolabeSealMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -891,14 +597,14 @@ export function createLyraAstrolabeSealMaterial(): THREE.ShaderMaterial {
         if (r > 1.0) discard;
         float ang = atan(p.y, p.x);
 
-        // Anillos de astrolabio + órbita excéntrica de eclipse
+        // Anillos de astrolabio + Ã³rbita excÃ©ntrica de eclipse
         float outerRing = 1.0 - smoothstep(0.0, 0.042, abs(r - 0.88));
         float midRing = 1.0 - smoothstep(0.0, 0.032, abs(r - 0.62));
         float innerRing = 1.0 - smoothstep(0.0, 0.026, abs(r - 0.34));
         vec2 eccP = p - vec2(cos(uTime * 1.1) * 0.12, sin(uTime * 1.1) * 0.12);
         float eccRing = 1.0 - smoothstep(0.0, 0.024, abs(length(eccP) - 0.52));
 
-        // 12 divisiones astronómicas + runas giratorias
+        // 12 divisiones astronÃ³micas + runas giratorias
         float zodiacTicks = pow(max(0.0, cos(ang * 12.0 + uTime * 1.2)), 14.0) * smoothstep(0.58, 0.88, r) * (1.0 - smoothstep(0.88, 0.94, r));
         float starSpokes = pow(max(0.0, cos(ang * 6.0 - uTime * 0.8)), 18.0) * smoothstep(0.24, 0.62, r) * (1.0 - smoothstep(0.62, 0.72, r));
         float runeBand = smoothstep(0.35, 0.65, sin(ang * 36.0 - uTime * 2.4)) * (1.0 - smoothstep(0.0, 0.052, abs(r - 0.75)));
@@ -927,7 +633,7 @@ export function createLyraAstrolabeSealMaterial(): THREE.ShaderMaterial {
 }
 
 /**
- * Onda expansiva rúnica HDR erosionada para la detonación de Lyra:
+ * Onda expansiva rÃºnica HDR erosionada para la detonaciÃ³n de Lyra:
  * Reemplaza los planos MeshBasicMaterial con borde HDR en Jade Espectral y filamentos FBM.
  */
 export function createLyraArcaneWaveMaterial(): THREE.ShaderMaterial {
@@ -971,7 +677,7 @@ export function createLyraArcaneWaveMaterial(): THREE.ShaderMaterial {
         float erosion = mix(0.24, 0.92, clamp(uProgress, 0.0, 1.0));
         float erodedBand = band * smoothstep(erosion - 0.12, erosion + 0.12, n + 0.36);
 
-        // Destellos rúnicos a lo largo del frente de onda
+        // Destellos rÃºnicos a lo largo del frente de onda
         float runes = pow(max(0.0, sin(ang * 18.0 + uTime * 3.2)), 6.0) * leadingEdge;
 
         vec3 col = mix(uColorDeep, uColorMid, clamp(erodedBand * 1.15, 0.0, 1.0));
@@ -992,7 +698,7 @@ export function createLyraArcaneWaveMaterial(): THREE.ShaderMaterial {
 }
 
 /**
- * Cúpula Fresnel de Eclipse HDR para Lyra:
+ * CÃºpula Fresnel de Eclipse HDR para Lyra:
  * Interior 100% limpio para visibilidad de combate, contorno Fresnel en Jade Espectral con venas FBM.
  */
 export function createLyraEclipseDomeMaterial(): THREE.ShaderMaterial {

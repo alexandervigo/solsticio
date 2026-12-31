@@ -1,7 +1,8 @@
 export function normalizeAngle(a: number): number {
-  let out = a;
-  while (out > Math.PI) out -= Math.PI * 2;
-  while (out < -Math.PI) out += Math.PI * 2;
+  if (!Number.isFinite(a)) return 0;
+  const twoPi = Math.PI * 2;
+  let out = ((a + Math.PI) % twoPi + twoPi) % twoPi - Math.PI;
+  if (out === -Math.PI && a > 0) out = Math.PI;
   return out;
 }
 

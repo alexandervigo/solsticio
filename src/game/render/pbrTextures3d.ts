@@ -50,22 +50,23 @@ function fbmTileable(u: number, v: number, baseFreq: number, octaves: number, se
 }
 
 /** Converts a float [0..1] tileable heightmap into a tangent-space normal DataTexture via Sobel filter */
-function heightToNormalTexture(
+export function heightToNormalTextureRect(
   height: Float32Array,
-  size: number,
+  w: number,
+  h: number,
   strength: number,
   repeatX = 1,
   repeatY = 1
 ): THREE.DataTexture {
-  const data = new Uint8Array(size * size * 4);
+  const data = new Uint8Array(w * h * 4);
   const sample = (x: number, y: number) => {
-    const wx = ((x % size) + size) % size;
-    const wy = ((y % size) + size) % size;
-    return height[wy * size + wx];
+    const wx = ((x % w) + w) % w;
+    const wy = ((y % h) + h) % h;
+    return height[wy * w + wx];
   };
 
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
       const tl = sample(x - 1, y - 1);
       const t = sample(x, y - 1);
       const tr = sample(x + 1, y - 1);
@@ -80,7 +81,7 @@ function heightToNormalTexture(
       const dz = 1.0;
       const invLen = 1 / Math.hypot(dx, dy, dz);
 
-      const idx = (y * size + x) * 4;
+      const idx = (y * w + x) * 4;
       data[idx] = Math.round((-dx * invLen * 0.5 + 0.5) * 255);
       data[idx + 1] = Math.round((dy * invLen * 0.5 + 0.5) * 255);
       data[idx + 2] = Math.round((dz * invLen * 0.5 + 0.5) * 255);
@@ -88,7 +89,44 @@ function heightToNormalTexture(
     }
   }
 
-  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function heightToNormalTexture(
+  height: Float32Array,
+  size: number,
+  strength: number,
+  repeatX = 1,
+  repeatY = 1
+): THREE.DataTexture {
+  return heightToNormalTextureRect(height, size, size, strength, repeatX, repeatY);
+}
+
+export function scalarToRoughnessTextureRect(
+  rough: Float32Array,
+  w: number,
+  h: number,
+  repeatX = 1,
+  repeatY = 1
+): THREE.DataTexture {
+  const data = new Uint8Array(w * h * 4);
+  for (let i = 0; i < w * h; i++) {
+    const v = Math.max(0, Math.min(255, Math.round(rough[i] * 255)));
+    const idx = i * 4;
+    data[idx] = v;
+    data[idx + 1] = v;
+    data[idx + 2] = v;
+    data[idx + 3] = 255;
+  }
+  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
@@ -105,24 +143,7 @@ function scalarToRoughnessTexture(
   repeatX = 1,
   repeatY = 1
 ): THREE.DataTexture {
-  const data = new Uint8Array(size * size * 4);
-  for (let i = 0; i < size * size; i++) {
-    const v = Math.max(0, Math.min(255, Math.round(rough[i] * 255)));
-    const idx = i * 4;
-    data[idx] = v;
-    data[idx + 1] = v;
-    data[idx + 2] = v;
-    data[idx + 3] = 255;
-  }
-  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(repeatX, repeatY);
-  tex.generateMipmaps = true;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.needsUpdate = true;
-  return tex;
+  return scalarToRoughnessTextureRect(rough, size, size, repeatX, repeatY);
 }
 
 /**

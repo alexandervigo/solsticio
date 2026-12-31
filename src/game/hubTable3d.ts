@@ -4,7 +4,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { createCathedralEnvironment } from './models3d';
+import { createCathedralEnvironment } from './render/materials3d';
 import {
   createCandleFlameMaterial,
   createEmberDustMaterial,
@@ -22,7 +22,7 @@ import {
   type PbrTextureSet,
 } from './render/pbrTextures3d';
 import { createGlowTexture, createGothicCoinGeometry } from './render/proceduralAssets3d';
-import { isWebGLHardwareSupported } from './renderer3d';
+import { isWebGLHardwareSupported } from './perf';
 import type { CharacterId, GraphicsSettings } from './types';
 import { createGraphicsPreset } from './storage';
 
@@ -84,6 +84,12 @@ const HERO_ACCENT_HEX: Record<CharacterId | 'none', number> = {
  * - Objetos esculpidos con físicas de vidrio (`MeshPhysicalMaterial`), grimorio iluminado curvo, reliquia gótica, yelmo, monedas y astrolabio armilar de 3 ejes.
  * - Cero alocaciones por frame y pausa automática al entrar a combate.
  */
+const HUB_ZONES: ReadonlyArray<Exclude<HubTableZone, 'table'>> = [
+  'expedition',
+  'sanctuary',
+  'settings',
+];
+
 export class HubTable3D {
   private readonly container: HTMLElement;
   private readonly callbacks: HubTableCallbacks;
@@ -91,12 +97,17 @@ export class HubTable3D {
   private readonly composer: EffectComposer;
   private readonly bloomPass: UnrealBloomPass;
   private readonly gradePass: ShaderPass;
+  private readonly outputPass: OutputPass;
   private readonly moonKey: THREE.DirectionalLight;
   private readonly dustPoints: THREE.Points;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
-  private readonly envTex: THREE.Texture;
+  private readonly envRt: THREE.WebGLRenderTarget;
   private graphicsSettings: GraphicsSettings = createGraphicsPreset('high');
+  private maxDpr = 1.5;
+  private viewW = 1280;
+  private viewH = 720;
+  private resizeObserver: ResizeObserver | null = null;
 
   private readonly woodPbr: TablePbrSet;
   private readonly mapPbr: TablePbrSet;
@@ -152,6 +163,7 @@ export class HubTable3D {
   private readonly onPointerMoveBound: (e: PointerEvent) => void;
   private readonly onClickBound: (e: MouseEvent) => void;
   private readonly onPointerLeaveBound: () => void;
+  private readonly loopBound: (t: number) => void;
 
   public static isSupported(): boolean {
     return isWebGLHardwareSupported();
@@ -178,9 +190,10 @@ export class HubTable3D {
     container.appendChild(el);
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(0x09080c, 0.088);
-    this.envTex = createCathedralEnvironment(this.renderer);
-    this.scene.environment = this.envTex;
+    // Usar THREE.Fog lineal en la Mesa 3D para que el parche FOG_EXP2 de la catedral nunca anule su niebla
+    this.scene.fog = new THREE.Fog(0x09080c, 4.2, 13.5);
+    this.envRt = createCathedralEnvironment(this.renderer);
+    this.scene.environment = this.envRt.texture;
 
     this.camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 30);
     this.camera.position.copy(this.currentPos);
@@ -193,7 +206,8 @@ export class HubTable3D {
     this.composer.addPass(this.bloomPass);
     this.gradePass = new ShaderPass(HubTableGradeShader);
     this.composer.addPass(this.gradePass);
-    this.composer.addPass(new OutputPass());
+    this.outputPass = new OutputPass();
+    this.composer.addPass(this.outputPass);
 
     // Sets PBR procedurales
     this.woodPbr = createOakWoodPBR();
@@ -211,8 +225,9 @@ export class HubTable3D {
       this.grimoireTex,
       this.glowTex,
       this.shadowTex,
-      this.envTex
+      this.envRt
     );
+    this.loopBound = (t: number) => this.loop(t);
 
     // Iluminación gótica de cámara de guerra (contraste claroscuro luna fría vs. velas/chimenea cálidas)
     const hemi = new THREE.HemisphereLight(0x6e85b0, 0x1a100a, 0.42);
@@ -276,6 +291,15 @@ export class HubTable3D {
       this.hoveredZone = null;
       this.renderer.domElement.style.cursor = 'default';
     };
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver((entries) => {
+        const cr = entries[0]?.contentRect;
+        if (cr) this.syncViewportSize(cr.width, cr.height);
+      });
+      this.resizeObserver.observe(this.container);
+    }
+    const initRect = this.container.getBoundingClientRect();
+    this.syncViewportSize(initRect.width, initRect.height);
 
     el.addEventListener('pointermove', this.onPointerMoveBound);
     el.addEventListener('click', this.onClickBound);
@@ -1058,8 +1082,10 @@ export class HubTable3D {
     this.active = active;
     this.renderer.domElement.style.display = active ? 'block' : 'none';
     if (active && this.rafId === null) {
+      const r = this.container.getBoundingClientRect();
+      this.syncViewportSize(r.width, r.height);
       this.lastTime = performance.now();
-      this.rafId = requestAnimationFrame((t) => this.loop(t));
+      this.rafId = requestAnimationFrame(this.loopBound);
     } else if (!active && this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
@@ -1103,36 +1129,41 @@ export class HubTable3D {
     }
   }
 
+  private syncViewportSize(w: number, h: number): void {
+    const iw = Math.floor(w);
+    const ih = Math.floor(h);
+    if (iw < 10 || ih < 10) return;
+    this.viewW = iw;
+    this.viewH = ih;
+    const dpr = Math.min(window.devicePixelRatio || 1, this.maxDpr);
+    this.renderer.setPixelRatio(dpr);
+    this.renderer.setSize(iw, ih, false);
+    this.composer.setPixelRatio(dpr);
+    this.composer.setSize(iw, ih);
+    this.bloomPass.setSize(iw, ih);
+    this.dustMat.uniforms.uPixelRatio.value = dpr;
+    this.camera.aspect = iw / ih;
+    this.camera.updateProjectionMatrix();
+  }
+
   private loop(now: number): void {
     if (!this.active) {
       this.rafId = null;
       return;
     }
-    this.rafId = requestAnimationFrame((t) => this.loop(t));
+    this.rafId = requestAnimationFrame(this.loopBound);
 
-    const dt = Math.min(0.05, (now - this.lastTime) / 1000);
+    const dt = Math.max(0, Math.min(0.05, (now - this.lastTime) / 1000));
     this.lastTime = now;
     this.elapsed += dt;
 
-    const rect = this.container.getBoundingClientRect();
-    if (rect.width < 10 || rect.height < 10) return;
-
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-    const w = Math.floor(rect.width);
-    const h = Math.floor(rect.height);
-    if (
-      this.renderer.domElement.width !== Math.floor(w * dpr) ||
-      this.renderer.domElement.height !== Math.floor(h * dpr)
-    ) {
-      this.renderer.setPixelRatio(dpr);
-      this.renderer.setSize(w, h, false);
-      this.composer.setPixelRatio(dpr);
-      this.composer.setSize(w, h);
-      this.bloomPass.setSize(w, h);
-      this.dustMat.uniforms.uPixelRatio.value = dpr;
-      this.camera.aspect = w / h;
-      this.camera.updateProjectionMatrix();
+    if (this.viewW < 10 || this.viewH < 10) {
+      const rect = this.container.getBoundingClientRect();
+      this.syncViewportSize(rect.width, rect.height);
+      if (this.viewW < 10 || this.viewH < 10) return;
     }
+    const w = this.viewW;
+    const h = this.viewH;
 
     const lerpAlpha = this.reducedMotion ? 1 : 1 - Math.exp(-5.4 * dt);
     this.currentPos.lerp(this.targetPos, lerpAlpha);
@@ -1178,13 +1209,16 @@ export class HubTable3D {
       }
     }
 
-    this.zoneSigils.forEach((mat, zone) => {
+    for (let i = 0; i < HUB_ZONES.length; i++) {
+      const zone = HUB_ZONES[i];
+      const mat = this.zoneSigils.get(zone);
+      if (!mat) continue;
       mat.uniforms.uTime.value = this.elapsed;
       const isHighlight = this.hoveredZone === zone || this.activeZone === zone;
       const targetIntensity =
         this.activeZone === 'table' ? (isHighlight ? 0.92 : 0.36) : this.activeZone === zone ? 0.72 : 0.08;
       mat.uniforms.uIntensity.value += (targetIntensity - mat.uniforms.uIntensity.value) * Math.min(1, dt * 8);
-    });
+    }
 
     if (!this.coarseDevice && (this.graphicsSettings.bloom || this.graphicsSettings.colorGrading)) {
       this.composer.render();
@@ -1193,8 +1227,8 @@ export class HubTable3D {
     }
 
     if (this.callbacks.onProjectAnchors) {
-      const zones: Array<Exclude<HubTableZone, 'table'>> = ['expedition', 'sanctuary', 'settings'];
-      for (const z of zones) {
+      for (let i = 0; i < HUB_ZONES.length; i++) {
+        const z = HUB_ZONES[i];
         const anchor = this.zoneAnchors.get(z);
         if (!anchor) continue;
         this.projVec.copy(anchor).project(this.camera);
@@ -1229,8 +1263,9 @@ export class HubTable3D {
     this.gradePass.enabled = settings.colorGrading && !this.coarseDevice;
     this.dustPoints.visible = settings.volumetricFog && !this.coarseDevice;
 
-    if (this.scene.fog instanceof THREE.FogExp2) {
-      this.scene.fog.density = settings.volumetricFog ? 0.088 : 0.042;
+    if (this.scene.fog instanceof THREE.Fog) {
+      this.scene.fog.near = settings.volumetricFog ? 4.2 : 5.6;
+      this.scene.fog.far = settings.volumetricFog ? 13.5 : 18.5;
     }
 
     // 2, 3 y 7: Mapas PBR (normales) y barniz transparente selectivo en frascos de vidrio (solo en Altos)
@@ -1250,7 +1285,7 @@ export class HubTable3D {
       }
     });
 
-    const maxDpr = this.coarseDevice
+    this.maxDpr = this.coarseDevice
       ? 1.15
       : !settings.highDensityMesh
         ? 1
@@ -1259,14 +1294,13 @@ export class HubTable3D {
           : tier === 'medium'
             ? 1.5
             : 1;
-    const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
-    this.renderer.setPixelRatio(dpr);
-    this.composer.setPixelRatio(dpr);
-    this.dustMat.uniforms.uPixelRatio.value = dpr;
+    this.syncViewportSize(this.viewW, this.viewH);
   }
 
   public dispose(): void {
     this.setActive(false);
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
     const el = this.renderer.domElement;
     el.removeEventListener('pointermove', this.onPointerMoveBound);
     el.removeEventListener('click', this.onClickBound);
@@ -1274,6 +1308,13 @@ export class HubTable3D {
     for (const d of this.disposables) {
       d.dispose();
     }
+    this.moonKey.shadow.map?.dispose();
+    this.moonKey.dispose();
+    this.hearthLight.dispose();
+    this.heroAccentLight.dispose();
+    this.bloomPass.dispose();
+    this.gradePass.dispose();
+    this.outputPass.dispose();
     this.composer.dispose();
     this.renderer.dispose();
     el.remove();

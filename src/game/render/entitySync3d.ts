@@ -43,12 +43,50 @@ export class EntitySync3D {
   private readonly activeEnemies = new Map<number, { rig: Rig3D; kind: EnemyKind; shadowActive: boolean }>();
   private readonly freeEnemyPools = new Map<EnemyKind, Rig3D[]>();
   private readonly aliveIds = new Set<number>();
+  private readonly deadEnemyIds: number[] = [];
   private readonly cullSphere = new THREE.Sphere();
   private frameCounter = 0;
+  private disposed = false;
+  private heroAccentColor = new THREE.Color(0xc89b54);
+  private readonly heroAnimOpts: Parameters<typeof animateRig>[1];
+  private readonly enemyAnimOpts: Parameters<typeof animateRig>[1];
 
   constructor(scene: THREE.Scene, materials: SharedMaterials) {
     this.scene = scene;
     this.materials = materials;
+    this.heroAnimOpts = {
+      time: 0,
+      walkPhase: 0,
+      isMoving: false,
+      attackProgress: 0,
+      attackAnimKind: 'normal',
+      attackComboStep: 0,
+      spinProgress: 0,
+      dodgeProgress: 0,
+      ultProgress: 0,
+      ultReady: false,
+      voidBladeActive: false,
+      voltBodyActive: false,
+      moveForwardDot: 1,
+      moveRightDot: 0,
+      rootYaw: 0,
+      characterId: 'vaelen',
+      hitFlash: false,
+      flashMat: materials.hitFlash,
+      dt: 0.016,
+    };
+    this.enemyAnimOpts = {
+      time: 0,
+      walkPhase: 0,
+      isMoving: true,
+      attackProgress: 0,
+      hitFlash: false,
+      flashMat: materials.hitFlash,
+      isFloating: false,
+      isBoss: false,
+      bossAnimKind: undefined,
+      bossAnimProgress: 0,
+    };
 
     this.heroRingGroup = new THREE.Group();
     this.heroRingGroup.position.y = 0.04;
@@ -63,6 +101,7 @@ export class EntitySync3D {
     });
     this.heroRing = new THREE.Mesh(ringGeo, ringMat);
     this.heroRing.rotation.x = -Math.PI * 0.5;
+    this.heroRing.layers.set(1);
 
     // Puntero direccional estilo Hades integrado al anillo del héroe (muestra hacia dónde apuntás)
     const arrowShape = new THREE.Shape();
@@ -82,6 +121,7 @@ export class EntitySync3D {
     this.heroAimArrow = new THREE.Mesh(arrowGeo, arrowMat);
     this.heroAimArrow.rotation.x = Math.PI * 0.5;
     this.heroAimArrow.position.set(0, 0.005, 0.78);
+    this.heroAimArrow.layers.set(1);
 
     // Arco radial diegético de 5s para "Filo del Vacío" (se vacía limpiamente alrededor del anillo del héroe, 0 GC)
     const voidArcGeo = new THREE.PlaneGeometry(1.92, 1.92);
@@ -126,6 +166,7 @@ export class EntitySync3D {
     this.voidArcMesh.rotation.x = -Math.PI * 0.5;
     this.voidArcMesh.position.y = 0.012;
     this.voidArcMesh.visible = false;
+    this.voidArcMesh.layers.set(1);
 
     this.heroRingGroup.add(this.heroRing, this.heroAimArrow, this.voidArcMesh);
     this.scene.add(this.heroRingGroup);
@@ -142,6 +183,7 @@ export class EntitySync3D {
     this.contactShadowIM = new THREE.InstancedMesh(shadowGeo, shadowMat, 160);
     this.contactShadowIM.count = 0;
     this.contactShadowIM.frustumCulled = false;
+    this.contactShadowIM.layers.set(1);
     this.scene.add(this.contactShadowIM);
   }
 
@@ -202,18 +244,19 @@ export class EntitySync3D {
   }
 
   private syncHero(state: RenderState3D, px: number, pz: number, dt: number): void {
-    const activeSkin = getSkinDef(state.player.characterId, state.player.skinId);
     if (
       this.heroCharId !== state.player.characterId ||
-      this.heroSkinId !== activeSkin.id ||
+      this.heroSkinId !== state.player.skinId ||
       !this.heroRig
     ) {
+      const activeSkin = getSkinDef(state.player.characterId, state.player.skinId);
       if (this.heroRig) {
         this.scene.remove(this.heroRig.root);
         disposeRigGeometries(this.heroRig);
       }
       this.heroCharId = state.player.characterId;
       this.heroSkinId = activeSkin.id;
+      this.heroAccentColor.set(activeSkin.accentColor);
 
       // Cuando Modelos HD está activo para Jayce, no construir ni mostrar el rig procedural;
       // mantener un contenedor vacío hasta que cargue jayce.glb (fallback procedural solo si falla).
@@ -232,7 +275,7 @@ export class EntitySync3D {
       const seq = ++this.heroLoadSeq;
       if (this.highDensityMesh) {
         void tryLoadExternalHeroRig(state.player.characterId, activeSkin.id, this.materials).then((extRig) => {
-          if (seq !== this.heroLoadSeq || !this.highDensityMesh) {
+          if (this.disposed || seq !== this.heroLoadSeq || !this.highDensityMesh) {
             extRig?.dispose?.();
             return;
           }
@@ -269,31 +312,30 @@ export class EntitySync3D {
     const inCinematic = inBossIntro || inVictory;
     this.heroRig.root.position.set(px, 0, pz);
     this.heroRig.root.rotation.y = this.heroAngle;
-    animateRig(this.heroRig, {
-      time: state.elapsed,
-      walkPhase: inCinematic ? 0 : state.player.walkPhase,
-      isMoving: inCinematic ? false : state.player.isMoving,
-      attackProgress: inCinematic ? 0 : state.player.attackProgress,
-      attackAnimKind: inCinematic ? 'normal' : state.player.attackAnimKind,
-      attackComboStep: inCinematic ? 0 : state.player.attackComboStep,
-      spinProgress: inCinematic ? 0 : state.player.spinProgress,
-      dodgeProgress: inCinematic ? 0 : state.player.dodgeProgress,
-      ultProgress: inCinematic ? 0 : state.player.ultProgress,
-      ultReady: inCinematic ? false : state.player.ultReady,
-      voidBladeActive: inCinematic ? false : state.player.voidBladeActive,
-      voltBodyActive: inCinematic ? false : state.player.voltBodyActive,
-      moveForwardDot: inCinematic ? 1 : state.player.moveForwardDot,
-      moveRightDot: inCinematic ? 0 : state.player.moveRightDot,
-      speedRatio: inCinematic ? 0 : state.player.moveSpeedRatio,
-      targetDist: inCinematic ? 0 : state.player.targetDist,
-      hitDirLocalX: inCinematic ? 0 : state.player.hitDirLocalX,
-      hitDirLocalZ: inCinematic ? -1 : state.player.hitDirLocalZ,
-      rootYaw: this.heroAngle,
-      characterId: state.player.characterId,
-      hitFlash: inCinematic ? false : state.player.hurtFlash,
-      flashMat: this.materials.hitFlash,
-      dt,
-    });
+    const hOpts = this.heroAnimOpts;
+    hOpts.time = state.elapsed;
+    hOpts.walkPhase = inCinematic ? 0 : state.player.walkPhase;
+    hOpts.isMoving = inCinematic ? false : state.player.isMoving;
+    hOpts.attackProgress = inCinematic ? 0 : state.player.attackProgress;
+    hOpts.attackAnimKind = inCinematic ? 'normal' : state.player.attackAnimKind;
+    hOpts.attackComboStep = inCinematic ? 0 : state.player.attackComboStep;
+    hOpts.spinProgress = inCinematic ? 0 : state.player.spinProgress;
+    hOpts.dodgeProgress = inCinematic ? 0 : state.player.dodgeProgress;
+    hOpts.ultProgress = inCinematic ? 0 : state.player.ultProgress;
+    hOpts.ultReady = inCinematic ? false : state.player.ultReady;
+    hOpts.voidBladeActive = inCinematic ? false : state.player.voidBladeActive;
+    hOpts.voltBodyActive = inCinematic ? false : state.player.voltBodyActive;
+    hOpts.moveForwardDot = inCinematic ? 1 : state.player.moveForwardDot;
+    hOpts.moveRightDot = inCinematic ? 0 : state.player.moveRightDot;
+    hOpts.speedRatio = inCinematic ? 0 : state.player.moveSpeedRatio;
+    hOpts.targetDist = inCinematic ? 0 : state.player.targetDist;
+    hOpts.hitDirLocalX = inCinematic ? 0 : state.player.hitDirLocalX;
+    hOpts.hitDirLocalZ = inCinematic ? -1 : state.player.hitDirLocalZ;
+    hOpts.rootYaw = this.heroAngle;
+    hOpts.characterId = state.player.characterId;
+    hOpts.hitFlash = inCinematic ? false : state.player.hurtFlash;
+    hOpts.dt = dt;
+    animateRig(this.heroRig, hOpts);
 
     this.heroRingGroup.visible = !inVictory;
     this.heroRingGroup.position.set(px, 0.04, pz);
@@ -304,7 +346,7 @@ export class EntitySync3D {
     if (state.player.voidBladeActive) {
       ringMat.color.setHex(0x818cf8);
     } else {
-      ringMat.color.set(activeSkin.accentColor);
+      ringMat.color.copy(this.heroAccentColor);
     }
 
     // Lectura diegética del puntero direccional: carmesí si tenés Crítico Garantizado (Paso del Cuervo), blanco brillante si Desenvaine está listo
@@ -319,7 +361,7 @@ export class EntitySync3D {
       arrowMat.color.setHex(0xc7d2fe);
       this.heroAimArrow.scale.setScalar(1.12);
     } else {
-      arrowMat.color.set(activeSkin.accentColor);
+      arrowMat.color.copy(this.heroAccentColor);
       this.heroAimArrow.scale.setScalar(1.0);
     }
 
@@ -421,32 +463,45 @@ export class EntitySync3D {
           hitLocalX = pushX * cosY - pushZ * sinY;
         }
 
-        animateRig(entry.rig, {
-          time: state.elapsed,
-          walkPhase: inIntroBoss ? 0 : lock.walkPhase + e.id * 1.1,
-          isMoving: inIntroBoss ? e.bossAnimKind === 'intro_walk_drag' : lock.isMoving,
-          speedRatio: inIntroBoss ? (e.bossAnimKind === 'intro_walk_drag' ? 0.55 : 0) : lock.speedRatio,
-          targetDist: distToPlayer,
-          hitDirLocalX: hitLocalX,
-          hitDirLocalZ: hitLocalZ,
-          rootYaw: entry.rig.root.rotation.y,
-          attackProgress: 0,
-          hitFlash: e.hitFlash,
-          flashMat: this.materials.hitFlash,
-          isFloating: e.kind === 'wisp' || e.kind === 'wraith',
-          isBoss: e.kind === 'boss',
-          bossAnimKind: e.bossAnimKind,
-          bossAnimProgress: e.bossAnimProgress,
-          dt,
-        });
+        const eOpts = this.enemyAnimOpts;
+        eOpts.time = state.elapsed;
+        eOpts.walkPhase = inIntroBoss ? 0 : lock.walkPhase + e.id * 1.1;
+        eOpts.isMoving = inIntroBoss ? e.bossAnimKind === 'intro_walk_drag' : lock.isMoving;
+        eOpts.speedRatio = inIntroBoss ? (e.bossAnimKind === 'intro_walk_drag' ? 0.55 : 0) : lock.speedRatio;
+        eOpts.targetDist = distToPlayer;
+        eOpts.hitDirLocalX = hitLocalX;
+        eOpts.hitDirLocalZ = hitLocalZ;
+        eOpts.rootYaw = entry.rig.root.rotation.y;
+        eOpts.hitFlash = e.hitFlash;
+        eOpts.isFloating = e.kind === 'wisp' || e.kind === 'wraith';
+        eOpts.isBoss = e.kind === 'boss';
+        eOpts.bossAnimKind = e.bossAnimKind;
+        eOpts.bossAnimProgress = e.bossAnimProgress;
+        eOpts.dt = dt;
+        animateRig(entry.rig, eOpts);
       }
     }
 
-    for (const [id, entry] of this.activeEnemies.entries()) {
+    this.deadEnemyIds.length = 0;
+    for (const id of this.activeEnemies.keys()) {
       if (!this.aliveIds.has(id)) {
+        this.deadEnemyIds.push(id);
+      }
+    }
+    for (let i = 0; i < this.deadEnemyIds.length; i++) {
+      const id = this.deadEnemyIds[i];
+      const entry = this.activeEnemies.get(id);
+      if (entry) {
         this.releaseEnemyRig(entry.kind, entry.rig);
         this.activeEnemies.delete(id);
       }
+    }
+  }
+
+  public reset(): void {
+    this.heroAngle = 0;
+    if (this.fallenBossRig) {
+      this.fallenBossRig.root.visible = false;
     }
   }
 
@@ -560,10 +615,17 @@ export class EntitySync3D {
   }
 
   public dispose(): void {
+    this.disposed = true;
+    this.heroLoadSeq++;
     if (this.heroRig) {
       this.scene.remove(this.heroRig.root);
       disposeRigGeometries(this.heroRig);
       this.heroRig = null;
+    }
+    if (this.fallenBossRig) {
+      this.scene.remove(this.fallenBossRig.root);
+      disposeRigGeometries(this.fallenBossRig);
+      this.fallenBossRig = null;
     }
     for (const entry of this.activeEnemies.values()) {
       this.scene.remove(entry.rig.root);
@@ -590,6 +652,7 @@ export class EntitySync3D {
     this.scene.remove(this.contactShadowIM);
     this.contactShadowIM.geometry.dispose();
     (this.contactShadowIM.material as THREE.Material).dispose();
+    this.contactShadowIM.dispose();
     this.contactShadowTex.dispose();
   }
 }

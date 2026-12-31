@@ -1,8 +1,8 @@
 import { DEFAULT_SKIN_IDS, getSkinDef } from './catalog';
+import { createGraphicsPreset, resolveGraphicsPreset } from './core/graphicsPresets';
 import { detectDeviceQuality } from './perf';
 import type {
   CharacterId,
-  GraphicsPresetId,
   GraphicsQuality,
   GraphicsSettings,
   Language,
@@ -10,61 +10,9 @@ import type {
   SaveData,
 } from './types';
 
+export { createGraphicsPreset, resolveGraphicsPreset };
+
 const STORAGE_KEY = 'solsticio_ceniza_save_v1';
-
-export function createGraphicsPreset(quality: GraphicsQuality): GraphicsSettings {
-  if (quality === 'low') {
-    return {
-      preset: 'low',
-      baseTier: 'low',
-      shadows: false,
-      bloom: false,
-      colorGrading: false,
-      volumetricFog: false,
-      highDensityMesh: false,
-      motionBlur: false,
-    };
-  }
-  if (quality === 'medium') {
-    return {
-      preset: 'medium',
-      baseTier: 'medium',
-      shadows: true,
-      bloom: true,
-      colorGrading: true,
-      volumetricFog: false,
-      highDensityMesh: true,
-      motionBlur: false,
-    };
-  }
-  return {
-    preset: 'high',
-    baseTier: 'high',
-    shadows: true,
-    bloom: true,
-    colorGrading: true,
-    volumetricFog: true,
-    highDensityMesh: true,
-    motionBlur: false,
-  };
-}
-
-export function resolveGraphicsPreset(s: GraphicsSettings): GraphicsPresetId {
-  for (const q of ['low', 'medium', 'high'] as const) {
-    const p = createGraphicsPreset(q);
-    if (
-      s.shadows === p.shadows &&
-      s.bloom === p.bloom &&
-      s.colorGrading === p.colorGrading &&
-      s.volumetricFog === p.volumetricFog &&
-      s.highDensityMesh === p.highDensityMesh &&
-      s.motionBlur === p.motionBlur
-    ) {
-      return q;
-    }
-  }
-  return 'custom';
-}
 
 const DEFAULT_SAVE: SaveData = {
   gold: 0,
@@ -101,7 +49,11 @@ export function loadSave(): SaveData {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return firstRunSave();
-    const parsed = JSON.parse(raw) as Partial<SaveData>;
+    const rawParsed: unknown = JSON.parse(raw);
+    if (!rawParsed || typeof rawParsed !== 'object' || Array.isArray(rawParsed)) {
+      return firstRunSave();
+    }
+    const parsed = rawParsed as Partial<SaveData>;
     const meta: Record<MetaUpgradeId, number> = {
       vitality: clampInt(parsed.metaLevels?.vitality, 0, 5),
       might: clampInt(parsed.metaLevels?.might, 0, 5),
@@ -119,10 +71,10 @@ export function loadSave(): SaveData {
     const baseQuality = parseGraphicsQuality(parsed.graphicsQuality);
     const graphicsSettings = parseGraphicsSettings(parsed.graphicsSettings, baseQuality);
     return {
-      gold: Math.max(0, Math.floor(Number(parsed.gold) || 0)),
-      bestTime: Math.max(0, Number(parsed.bestTime) || 0),
-      bestKills: Math.max(0, Math.floor(Number(parsed.bestKills) || 0)),
-      victories: Math.max(0, Math.floor(Number(parsed.victories) || 0)),
+      gold: safeNonNegInt(parsed.gold),
+      bestTime: safeNonNegFloat(parsed.bestTime),
+      bestKills: safeNonNegInt(parsed.bestKills),
+      victories: safeNonNegInt(parsed.victories),
       metaLevels: meta,
       selectedSkins,
       muted: Boolean(parsed.muted),
@@ -135,7 +87,7 @@ export function loadSave(): SaveData {
       language: parseLanguage(parsed.language),
     };
   } catch {
-    return structuredClone(DEFAULT_SAVE);
+    return firstRunSave();
   }
 }
 
@@ -147,9 +99,22 @@ export function persistSave(data: SaveData): void {
   }
 }
 
+function safeNonNegInt(val: unknown): number {
+  const n = Number(val);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.floor(n);
+}
+
+function safeNonNegFloat(val: unknown): number {
+  const n = Number(val);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return n;
+}
+
 function clampInt(val: unknown, min: number, max: number): number {
-  const n = Math.floor(Number(val) || 0);
-  return Math.max(min, Math.min(max, n));
+  const n = Number(val);
+  if (!Number.isFinite(n)) return min;
+  return Math.max(min, Math.min(max, Math.floor(n)));
 }
 
 function clampFloat(val: unknown, min: number, max: number, fallback: number): number {

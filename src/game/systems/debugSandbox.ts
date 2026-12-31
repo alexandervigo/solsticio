@@ -1,7 +1,12 @@
 import type { SoundEngine } from '../audio';
 import { CHARACTER_MAP, getSkinDef } from '../catalog';
 import type { EnemyKind } from '../core/entities';
-import { PLAYER_TIMINGS, type WorldState } from '../core/worldState';
+import {
+  clearCombatVfxAndHazards,
+  PLAYER_TIMINGS,
+  resetPlayerCombatState,
+  type WorldState,
+} from '../core/worldState';
 import type { CharacterId, WeaponId } from '../types';
 import { triggerPlayerDodge } from './playerSystem';
 import { computeMaxHpForCharacter } from './stats';
@@ -47,13 +52,13 @@ export class DebugSandbox {
     p.skinId = getSkinDef(id, this.world.saveSnapshot?.selectedSkins?.[id]).id;
     p.maxHp = computeMaxHpForCharacter(this.world, id);
     p.hp = p.maxHp;
-    p.attackComboStep = 0;
-    p.attackAnimKind = 'normal';
+    resetPlayerCombatState(p);
+    clearCombatVfxAndHazards(this.world);
 
-    this.world.shadowClones.length = 0;
     this.world.weaponLevels.clear();
     this.world.evolvedWeapons.clear();
     this.world.weaponTimers.clear();
+    this.world.weaponCooldownMax.clear();
     this.world.weaponLevels.set(char.startWeapon, 1);
     this.world.weaponTimers.set(char.startWeapon, 0.1);
 
@@ -242,6 +247,7 @@ export class DebugSandbox {
         this.world.weaponLevels.delete(wId);
         this.world.evolvedWeapons.delete(wId);
         this.world.weaponTimers.delete(wId);
+        this.world.weaponCooldownMax.delete(wId);
       }
       this.hooks.emitHud();
       return false;

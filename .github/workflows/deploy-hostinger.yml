@@ -1,4 +1,4 @@
-﻿name: Deploy Solsticio to Hostinger
+name: Deploy Solsticio to Hostinger
 
 on:
   push:
@@ -20,10 +20,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -42,11 +42,12 @@ jobs:
           FTP_SERVER: ${{ secrets.HOSTINGER_FTP_SERVER }}
           FTP_USERNAME: ${{ secrets.HOSTINGER_FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.HOSTINGER_FTP_PASSWORD }}
+          RAW_FTP_DIR: ${{ secrets.HOSTINGER_FTP_DIR }}
           FTP_DIR: ${{ secrets.HOSTINGER_FTP_DIR || '.' }}
         run: |
           # Solo borra archivos remotos si definiste una carpeta de destino explícita (HOSTINGER_FTP_DIR)
           DELETE_FLAG=""
-          if [ -n "${{ secrets.HOSTINGER_FTP_DIR }}" ]; then DELETE_FLAG="--delete"; fi
+          if [ -n "$RAW_FTP_DIR" ]; then DELETE_FLAG="--delete"; fi
           export DELETE_FLAG
           lftp -u "$FTP_USERNAME","$FTP_PASSWORD" "$FTP_SERVER" <<EOF
           set cmd:fail-exit yes
@@ -57,7 +58,7 @@ jobs:
           set net:max-retries 3
           set net:reconnect-interval-base 3
           set net:timeout 20
-          mirror --reverse $DELETE_FLAG --only-newer --parallel=4 --verbose ./dist "$FTP_DIR"
+          mirror --reverse $DELETE_FLAG --ignore-time --parallel=4 --verbose ./dist "$FTP_DIR"
           bye
           EOF
 
