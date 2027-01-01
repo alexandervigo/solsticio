@@ -59,6 +59,8 @@ jobs:
           set net:reconnect-interval-base 3
           set net:timeout 20
           mirror --reverse $DELETE_FLAG --ignore-time --parallel=4 --verbose ./dist "$FTP_DIR"
+          put -O "$FTP_DIR" ./dist/index.html
+          put -O "$FTP_DIR" ./dist/.htaccess
           bye
           EOF
 
